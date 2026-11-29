@@ -16,8 +16,12 @@ import { assertLocalDemoSeedTarget } from "../scripts/local-demo-seed-safety";
 
 const prisma = new PrismaClient();
 
+function isUnitTestRuntime(): boolean {
+  return process.env.NODE_ENV === "test" || process.env.VITEST === "true";
+}
+
 function getInitialDemoPassword(): string {
-  if (process.env.NODE_ENV === "test") return generatePassword(24);
+  if (isUnitTestRuntime()) return generatePassword(24);
 
   const password = process.env.SAAS_DEMO_INITIAL_PASSWORD;
   if (typeof password !== "string" || password.length < 16 || password.length > 200) {
@@ -30,7 +34,7 @@ function getInitialDemoPassword(): string {
 
 export async function seedMultiTenantData(db: PrismaClient) {
   // Unit tests use a fake Prisma client and never execute the CLI entry point.
-  if (process.env.NODE_ENV !== "test") assertLocalDemoSeedTarget();
+  if (!isUnitTestRuntime()) assertLocalDemoSeedTarget();
   const defaultPasswordHash = await bcrypt.hash(getInitialDemoPassword(), 10);
 
   console.log("Seeding Platform Super Admin...");
@@ -398,7 +402,7 @@ async function main() {
   await seedMultiTenantData(prisma);
 }
 
-if (process.env.NODE_ENV !== "test") {
+if (!isUnitTestRuntime()) {
   main()
     .catch((e) => {
       console.error(e);

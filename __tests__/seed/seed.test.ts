@@ -68,6 +68,9 @@ const { fakePrisma, records, resetRecords } = vi.hoisted(() => {
     {
       get(_target, property: string | symbol) {
         if (typeof property !== "string") return undefined;
+        if (property === "$disconnect" || property === "$connect") {
+          return async () => {};
+        }
         return modelApi(property);
       },
     },

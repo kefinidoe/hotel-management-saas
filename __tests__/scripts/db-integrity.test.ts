@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -10,6 +12,8 @@ import {
   wrapAsJson,
   formatReport,
   EXPECTED_TABLES,
+  HOTEL_OWNED_TABLES,
+  TENANT_RELATIONS,
 } from "../../scripts/db-integrity.mjs";
 
 /**
@@ -40,10 +44,55 @@ describe("db-integrity — pure helpers", () => {
   it("builds one check per tenant table and per relation", () => {
     expect(checks[0].id).toBe("tables.present");
     expect(checks.some((check) => check.id === "hotel.null:Reservation")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:SubscriptionInvoice")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:HotelPricingSettings")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:ReservationPriceSnapshot")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:ReservationPriceChange")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:ReservationExtension")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:InventoryRequest")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:OccupancyType")).toBe(true);
+    expect(checks.some((check) => check.id === "hotel.null:TaxRule")).toBe(true);
     expect(checks.some((check) => check.id === "tenant.mismatch:ReservationRoom.roomId")).toBe(true);
-    // AuditLog.hotelId is nullable by design; FolioItem has no hotelId at all.
+    expect(checks.some((check) => check.id === "tenant.mismatch:SubscriptionInvoice.subscriptionId")).toBe(true);
+    // AuditLog.hotelId is nullable by design; FolioItem & AuthRateLimitBucket have no hotelId.
     expect(checks.some((check) => check.id === "hotel.null:AuditLog")).toBe(false);
     expect(checks.some((check) => check.id === "hotel.null:FolioItem")).toBe(false);
+    expect(checks.some((check) => check.id === "hotel.null:AuthRateLimitBucket")).toBe(false);
+  });
+
+  it("tracks every model defined in prisma/schema.prisma", () => {
+    const schema = fs.readFileSync(path.resolve(__dirname, "../../prisma/schema.prisma"), "utf8");
+    const schemaModels = Array.from(schema.matchAll(/^model\s+(\w+)\s+\{/gm), (match) => match[1]).sort();
+    expect([...EXPECTED_TABLES].sort()).toEqual(schemaModels);
+
+    for (const requiredTable of [
+      "SubscriptionInvoice",
+      "AuthRateLimitBucket",
+      "HotelPricingSettings",
+      "ReservationPriceSnapshot",
+      "ReservationPriceChange",
+      "ReservationExtension",
+      "InventoryRequest",
+      "OccupancyType",
+      "RoomTypeOccupancy",
+      "MealPlanConfig",
+      "MealPlanRoomType",
+      "RateAdjustment",
+      "ExtraBedRule",
+      "ChildPricingRule",
+      "TaxRule",
+      "HotelMealPricing",
+      "MealPlanRate",
+      "OccupancyRateRule",
+    ]) {
+      expect(EXPECTED_TABLES).toContain(requiredTable);
+    }
+
+    // Every model except global/inherited/nullable-hotel tables must be in HOTEL_OWNED_TABLES
+    const nonRequiredHotelTables = new Set(["Hotel", "User", "FolioItem", "AuthRateLimitBucket", "AuditLog"]);
+    const expectedHotelOwned = schemaModels.filter((model) => !nonRequiredHotelTables.has(model)).sort();
+    expect([...HOTEL_OWNED_TABLES].sort()).toEqual(expectedHotelOwned);
+    expect(TENANT_RELATIONS.some((rel) => rel.child === "SubscriptionInvoice" && rel.parent === "Subscription")).toBe(true);
   });
 
   it("treats a non-zero count as a failure", () => {

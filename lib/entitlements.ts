@@ -162,6 +162,7 @@ function evaluatePaidOverdueDays(end: Date, now: Date): {
 export function evaluateSubscriptionStatus(
   sub: {
     status: SubscriptionStatus;
+    hotelStatus?: HotelStatus | string | null;
     trialEndsAt?: Date | null;
     currentPeriodEndsAt?: Date | null;
   },
@@ -176,6 +177,29 @@ export function evaluateSubscriptionStatus(
     value == null || Number.isFinite(new Date(value).getTime());
   if (!validDate(sub.trialEndsAt) || !validDate(sub.currentPeriodEndsAt)) {
     throw new SubscriptionStatusUnavailableError("Subscription dates are invalid.");
+  }
+
+  if (sub.hotelStatus === HotelStatus.SUSPENDED) {
+    return { effectiveStatus: "SUSPENDED", isOperational: false, isOverdue: false, daysRemaining: null };
+  }
+  if (sub.hotelStatus === HotelStatus.CANCELLED) {
+    return { effectiveStatus: "CANCELLED", isOperational: false, isOverdue: false, daysRemaining: null };
+  }
+  if (sub.hotelStatus === HotelStatus.TRIALING && sub.trialEndsAt) {
+    const trialEnd = new Date(sub.trialEndsAt);
+    if (now > trialEnd) {
+      const overdueMs = now.getTime() - trialEnd.getTime();
+      if (overdueMs <= TRIAL_EXPIRED_WINDOW_DAYS * MS_PER_DAY) {
+        return { effectiveStatus: "TRIAL_EXPIRED", isOperational: false, isOverdue: true, daysRemaining: 0 };
+      }
+      if (overdueMs <= TRIAL_RESTRICTED_END_DAY * MS_PER_DAY) {
+        return { effectiveStatus: "RESTRICTED", isOperational: false, isOverdue: true, daysRemaining: 0 };
+      }
+      if (overdueMs <= TRIAL_READ_ONLY_END_DAY * MS_PER_DAY) {
+        return { effectiveStatus: "READ_ONLY", isOperational: false, isOverdue: true, daysRemaining: 0 };
+      }
+      return { effectiveStatus: "SUSPENDED", isOperational: false, isOverdue: true, daysRemaining: 0 };
+    }
   }
 
   if (sub.status === SubscriptionStatus.SUSPENDED) {
@@ -442,9 +466,18 @@ export async function getOrBootstrapSubscription(hotelId: string): Promise<Hotel
 
   let hotel: any;
   try {
-    hotel = await prisma.hotel.findUnique({ where: { id: hotelId }, select: { id: true, status: true, createdAt: true, currency: true } });
-  } catch { throw new SubscriptionStatusUnavailableError("Hotel lifecycle status is unavailable."); }
-  if (!hotel) throw new SubscriptionStatusUnavailableError("Hotel not found.");
+    if (typeof (prisma as any).hotel?.findUnique !== "function") {
+      throw new Error("Hotel storage unavailable");
+    }
+    hotel = await (prisma as any).hotel.findUnique({
+      where: { id: hotelId },
+      select: { id: true, status: true, createdAt: true, currency: true },
+    });
+    if (!hotel) throw new SubscriptionStatusUnavailableError("Hotel was not found while checking its subscription.");
+  } catch (error) {
+    if (error instanceof SubscriptionStatusUnavailableError) throw error;
+    throw new SubscriptionStatusUnavailableError("Hotel status could not be verified safely.");
+  }
 
   if (!sub) {
     let activeRoomsCount: number;
@@ -510,19 +543,12 @@ export async function getOrBootstrapSubscription(hotelId: string): Promise<Hotel
   if (!sub || sub.hotelId !== hotelId || !knownPlan || !sub.id) {
     throw new SubscriptionStatusUnavailableError("Subscription record is incomplete or invalid.");
   }
-  let evaluation = evaluateSubscriptionStatus({
+  const evaluation = evaluateSubscriptionStatus({
     status: sub.status,
+    hotelStatus: hotel.status,
     trialEndsAt: sub.trialEndsAt,
     currentPeriodEndsAt: sub.currentPeriodEndsAt,
   });
-  // During legacy divergence, the more restrictive hotel lifecycle wins; never
-  // let a live subscription bypass a hotel suspension or cancellation.
-  if (hotel.status === HotelStatus.SUSPENDED || hotel.status === HotelStatus.CANCELLED) {
-    evaluation = { effectiveStatus: hotel.status, isOperational: false, isOverdue: false, daysRemaining: null };
-  } else if (hotel.status === HotelStatus.TRIALING && (sub.status === SubscriptionStatus.ACTIVE || sub.status === SubscriptionStatus.PAST_DUE)) {
-    const trial = evaluateSubscriptionStatus({ status: SubscriptionStatus.TRIALING, trialEndsAt: sub.trialEndsAt });
-    if (!trial.isOperational || (sub.status === SubscriptionStatus.ACTIVE && evaluation.isOperational)) evaluation = trial;
-  }
   const trialStartsAt = sub.trialStartsAt ? new Date(sub.trialStartsAt) : null;
   const currentPeriodStartsAt = sub.currentPeriodStartsAt ? new Date(sub.currentPeriodStartsAt) : null;
   if (!trialStartsAt || !currentPeriodStartsAt || !Number.isFinite(trialStartsAt.getTime()) || !Number.isFinite(currentPeriodStartsAt.getTime())) {
