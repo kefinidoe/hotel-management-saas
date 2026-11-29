@@ -70,6 +70,8 @@ export const SubscriptionStatus = {
   TRIALING: "TRIALING",
   ACTIVE: "ACTIVE",
   PAST_DUE: "PAST_DUE",
+  RESTRICTED: "RESTRICTED",
+  READ_ONLY: "READ_ONLY",
   SUSPENDED: "SUSPENDED",
   CANCELLED: "CANCELLED",
 } as const;
@@ -92,6 +94,9 @@ vi.doMock("@prisma/client", () => ({
 let mockSession: any = null;
 let forceRegistrationUniqueConflict = false;
 let forceHotelSlugUniqueConflict = false;
+let forceExistingSubscription = false;
+let forceSubscriptionCreateUniqueConflict = false;
+let forcePaymentMethodFailure = false;
 
 vi.doMock("next-auth", () => ({
   getServerSession: async () => mockSession,
@@ -106,6 +111,7 @@ interface DBState {
   users: Map<string, any>;
   hotels: Map<string, any>;
   memberships: Map<string, any>;
+  subscriptions: Map<string, any>;
   paymentMethods: Map<string, any>;
 }
 
@@ -115,6 +121,7 @@ function resetDB(): DBState {
   const users = new Map<string, any>();
   const hotels = new Map<string, any>();
   const memberships = new Map<string, any>();
+  const subscriptions = new Map<string, any>();
   const paymentMethods = new Map<string, any>();
 
   // Seed initial user
@@ -127,7 +134,7 @@ function resetDB(): DBState {
     isActive: true,
   });
 
-  return { users, hotels, memberships, paymentMethods };
+  return { users, hotels, memberships, subscriptions, paymentMethods };
 }
 
 vi.doMock("@/lib/prisma", () => ({
@@ -199,6 +206,16 @@ vi.doMock("@/lib/prisma", () => ({
         return created;
       },
     },
+    subscription: {
+      findUnique: async ({ where }: any) => {
+        if (where?.hotelId) {
+          for (const s of db.subscriptions.values()) {
+            if (s.hotelId === where.hotelId) return s;
+          }
+        }
+        return null;
+      },
+    },
     paymentMethod: {
       create: async ({ data }: any) => {
         const id = data.id || `pm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -208,46 +225,88 @@ vi.doMock("@/lib/prisma", () => ({
       },
     },
     $transaction: async (fn: any) => {
-      // Execute transaction with in-memory db
-      return await fn({
-        hotel: {
-          findUnique: async ({ where }: any) => {
-            if (where?.slug) {
-              for (const h of db.hotels.values()) {
-                if (h.slug === where.slug) return h;
+      // Snapshot state so thrown errors simulate an atomic PostgreSQL rollback
+      const snapshot = {
+        hotels: new Map(db.hotels),
+        memberships: new Map(db.memberships),
+        subscriptions: new Map(db.subscriptions),
+        paymentMethods: new Map(db.paymentMethods),
+      };
+      try {
+        return await fn({
+          hotel: {
+            findUnique: async ({ where }: any) => {
+              if (where?.slug) {
+                for (const h of db.hotels.values()) {
+                  if (h.slug === where.slug) return h;
+                }
+                return null;
               }
               return null;
-            }
-            return null;
+            },
+            create: async ({ data }: any) => {
+              if (forceHotelSlugUniqueConflict) {
+                forceHotelSlugUniqueConflict = false;
+                throw { code: "P2002", meta: { target: ["slug"] } };
+              }
+              const id = `hotel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+              const created = { id, createdAt: new Date(), updatedAt: new Date(), ...data };
+              db.hotels.set(id, created);
+              return created;
+            },
           },
-          create: async ({ data }: any) => {
-            if (forceHotelSlugUniqueConflict) {
-              forceHotelSlugUniqueConflict = false;
-              throw { code: "P2002", meta: { target: ["slug"] } };
-            }
-            const id = `hotel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            const created = { id, createdAt: new Date(), updatedAt: new Date(), ...data };
-            db.hotels.set(id, created);
-            return created;
+          hotelMembership: {
+            create: async ({ data }: any) => {
+              const id = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+              const created = { id, createdAt: new Date(), updatedAt: new Date(), ...data };
+              db.memberships.set(id, created);
+              return created;
+            },
           },
-        },
-        hotelMembership: {
-          create: async ({ data }: any) => {
-            const id = `mem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            const created = { id, createdAt: new Date(), updatedAt: new Date(), ...data };
-            db.memberships.set(id, created);
-            return created;
+          subscription: {
+            findUnique: async ({ where }: any) => {
+              if (forceExistingSubscription) {
+                forceExistingSubscription = false;
+                return { id: "sub-existing", hotelId: where?.hotelId };
+              }
+              if (where?.hotelId) {
+                for (const s of db.subscriptions.values()) {
+                  if (s.hotelId === where.hotelId) return s;
+                }
+              }
+              return null;
+            },
+            create: async ({ data }: any) => {
+              if (forceSubscriptionCreateUniqueConflict) {
+                forceSubscriptionCreateUniqueConflict = false;
+                throw { code: "P2002", meta: { target: ["hotelId"] } };
+              }
+              const id = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+              const created = { id, createdAt: new Date(), updatedAt: new Date(), ...data };
+              db.subscriptions.set(id, created);
+              return created;
+            },
           },
-        },
-        paymentMethod: {
-          create: async ({ data }: any) => {
-            const id = `pm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            const created = { id, ...data };
-            db.paymentMethods.set(id, created);
-            return created;
+          paymentMethod: {
+            create: async ({ data }: any) => {
+              if (forcePaymentMethodFailure) {
+                forcePaymentMethodFailure = false;
+                throw new Error("Simulated payment method bootstrap failure");
+              }
+              const id = `pm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+              const created = { id, ...data };
+              db.paymentMethods.set(id, created);
+              return created;
+            },
           },
-        },
-      });
+        });
+      } catch (error) {
+        db.hotels = snapshot.hotels;
+        db.memberships = snapshot.memberships;
+        db.subscriptions = snapshot.subscriptions;
+        db.paymentMethods = snapshot.paymentMethods;
+        throw error;
+      }
     },
   },
 }));
@@ -264,6 +323,9 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
     db = resetDB();
     forceRegistrationUniqueConflict = false;
     forceHotelSlugUniqueConflict = false;
+    forceExistingSubscription = false;
+    forceSubscriptionCreateUniqueConflict = false;
+    forcePaymentMethodFailure = false;
     mockSession = { user: { id: "user-1", email: "alice@example.com" } };
     if (!registerRoute) {
       registerRoute = (await import("../../app/api/auth/register/route")).POST;
@@ -374,7 +436,7 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
   });
 
   describe("2. Hotel Workspace Onboarding (POST /api/hotel/onboarding)", () => {
-    it("atomically creates hotel workspace, HOTEL_OWNER membership, and bootstraps payment methods", async () => {
+    it("atomically creates hotel workspace, HOTEL_OWNER membership, TRIALING subscription, and bootstraps payment methods", async () => {
       const req = new Request("http://localhost:3000/api/hotel/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -394,16 +456,21 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
       const data = await res.json();
       expect(data.hotel.name).toBe("Lakeview Safari Lodge");
       expect(data.hotel.slug).toBe("lakeview-safari");
+      expect(data.hotel.status).toBe("TRIALING");
       expect(data.role).toBe("HOTEL_OWNER");
+      expect(data.subscription.planId).toBe("BAND_1_10");
+      expect(data.subscription.status).toBe("TRIALING");
+      expect(data.subscription.currency).toBe("KES");
+      expect(data.subscription.amount).toBe(3500);
 
       // Verify cookies set active_hotel_id
       const cookieHeader = res.headers.get("set-cookie");
       expect(cookieHeader).toContain("active_hotel_id=");
 
-      // Verify database state: Hotel exists
+      // Verify database state: Hotel exists in TRIALING status matching trial lifecycle
       const hotel = Array.from(db.hotels.values()).find((h) => h.slug === "lakeview-safari");
       expect(hotel).toBeDefined();
-      expect(hotel.status).toBe("ACTIVE");
+      expect(hotel.status).toBe("TRIALING");
 
       // Verify membership exists linking user-1 as HOTEL_OWNER
       const membership = Array.from(db.memberships.values()).find(
@@ -413,12 +480,108 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
       expect(membership.role).toBe("HOTEL_OWNER");
       expect(membership.status).toBe("ACTIVE");
 
+      // Verify atomic Subscription record created inside the same transaction
+      const subscription = Array.from(db.subscriptions.values()).find((s) => s.hotelId === hotel.id);
+      expect(subscription).toBeDefined();
+      expect(subscription.planId).toBe("BAND_1_10");
+      expect(subscription.status).toBe("TRIALING");
+      expect(subscription.billingInterval).toBe("MONTHLY");
+      expect(subscription.currency).toBe("KES");
+      expect(subscription.amount).toBe(3500);
+      expect(subscription.trialStartsAt).toBeInstanceOf(Date);
+      expect(subscription.trialEndsAt).toBeInstanceOf(Date);
+      expect(subscription.currentPeriodStartsAt.getTime()).toBe(subscription.trialStartsAt.getTime());
+      expect(subscription.currentPeriodEndsAt.getTime()).toBe(subscription.trialEndsAt.getTime());
+      const trialDays = Math.round(
+        (subscription.trialEndsAt.getTime() - subscription.trialStartsAt.getTime()) / 86_400_000
+      );
+      expect(trialDays).toBe(30);
+
       // Verify standard payment methods bootstrapped
       const pms = Array.from(db.paymentMethods.values()).filter((pm) => pm.hotelId === hotel.id);
       expect(pms.length).toBe(4);
       const methodNames = pms.map((p) => p.name);
       expect(methodNames).toContain("Cash");
       expect(methodNames).toContain("Mobile Money / M-Pesa");
+    });
+
+    it("normalises non-USD billing currency to KES while preserving USD billing when selected", async () => {
+      const usdRes = await onboardingRoute(
+        new Request("http://localhost:3000/api/hotel/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "USD Coast Hotel", slug: "usd-coast", currency: "USD" }),
+        })
+      );
+      expect(usdRes.status).toBe(201);
+      const usdSub = Array.from(db.subscriptions.values()).find(
+        (s) => s.hotelId === Array.from(db.hotels.values()).find((h) => h.slug === "usd-coast")?.id
+      );
+      expect(usdSub.currency).toBe("USD");
+      expect(usdSub.amount).toBe(28);
+
+      const eurRes = await onboardingRoute(
+        new Request("http://localhost:3000/api/hotel/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Euro Lodge", slug: "euro-lodge", currency: "EUR" }),
+        })
+      );
+      expect(eurRes.status).toBe(201);
+      const eurSub = Array.from(db.subscriptions.values()).find(
+        (s) => s.hotelId === Array.from(db.hotels.values()).find((h) => h.slug === "euro-lodge")?.id
+      );
+      expect(eurSub.currency).toBe("KES");
+      expect(eurSub.amount).toBe(3500);
+    });
+
+    it("prevents duplicate subscriptions and rolls back hotel and membership on conflict", async () => {
+      forceExistingSubscription = true;
+      const res1 = await onboardingRoute(
+        new Request("http://localhost:3000/api/hotel/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Duplicate Sub Hotel 1", slug: "dup-sub-1" }),
+        })
+      );
+      expect(res1.status).toBe(409);
+      expect((await res1.json()).error).toBe("SUBSCRIPTION_ALREADY_EXISTS");
+      expect(db.hotels.size).toBe(0);
+      expect(db.memberships.size).toBe(0);
+      expect(db.subscriptions.size).toBe(0);
+
+      forceSubscriptionCreateUniqueConflict = true;
+      const res2 = await onboardingRoute(
+        new Request("http://localhost:3000/api/hotel/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Duplicate Sub Hotel 2", slug: "dup-sub-2" }),
+        })
+      );
+      expect(res2.status).toBe(409);
+      expect((await res2.json()).error).toBe("SUBSCRIPTION_ALREADY_EXISTS");
+      expect(db.hotels.size).toBe(0);
+      expect(db.memberships.size).toBe(0);
+      expect(db.subscriptions.size).toBe(0);
+    });
+
+    it("rolls back hotel, membership, and subscription when a later transaction step fails", async () => {
+      forcePaymentMethodFailure = true;
+      const res = await onboardingRoute(
+        new Request("http://localhost:3000/api/hotel/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Rollback Resort", slug: "rollback-resort" }),
+        })
+      );
+
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBe("SERVER_ERROR");
+      expect(res.headers.get("set-cookie")).toBeNull();
+      expect(db.hotels.size).toBe(0);
+      expect(db.memberships.size).toBe(0);
+      expect(db.subscriptions.size).toBe(0);
+      expect(db.paymentMethods.size).toBe(0);
     });
 
     it("auto-generates slug from name if slug not provided", async () => {

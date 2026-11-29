@@ -40,44 +40,63 @@ import { loadEnvFiles } from "./env-file.mjs";
 /** Every application table the migrations should create. */
 export const EXPECTED_TABLES = [
   "AuditLog",
+  "AuthRateLimitBucket",
+  "ChildPricingRule",
   "Expense",
+  "ExtraBedRule",
   "Folio",
   "FolioItem",
   "Guest",
   "Hotel",
+  "HotelMealPricing",
   "HotelMembership",
+  "HotelPricingSettings",
   "HousekeepingTask",
   "InventoryItem",
+  "InventoryRequest",
   "MaintenanceTicket",
+  "MealPlanConfig",
+  "MealPlanRate",
+  "MealPlanRoomType",
   "MenuCategory",
   "MenuItem",
   "Notification",
+  "OccupancyRateRule",
+  "OccupancyType",
   "Order",
   "OrderItem",
   "Payment",
   "PaymentMethod",
   "Purchase",
+  "RateAdjustment",
   "Recipe",
   "RecipeIngredient",
   "Reservation",
+  "ReservationExtension",
+  "ReservationPriceChange",
+  "ReservationPriceSnapshot",
   "ReservationRoom",
   "Room",
   "RoomType",
+  "RoomTypeOccupancy",
   "StockMovement",
   "Subscription",
+  "SubscriptionInvoice",
+  "TaxRule",
   "User",
   "Wastage",
 ];
 
 /**
- * Tables that carry their own `hotelId`.
+ * Tables that carry their own required `hotelId`.
  *
- * `AuditLog` is nullable on purpose: platform-level events have no hotel.
- * `FolioItem` has no `hotelId` at all — it is scoped through its folio, which is
- * why the cross-tenant checks below join through the parent instead.
+ * `AuditLog.hotelId` is nullable on purpose: platform-level events have no hotel.
+ * `AuthRateLimitBucket` is global by design (keyed by SHA-256 digests).
+ * `FolioItem` has no `hotelId` at all — it is scoped through its folio.
  */
 export const HOTEL_OWNED_TABLES = [
   "Subscription",
+  "SubscriptionInvoice",
   "HotelMembership",
   "RoomType",
   "Room",
@@ -94,6 +113,7 @@ export const HOTEL_OWNED_TABLES = [
   "Order",
   "OrderItem",
   "InventoryItem",
+  "InventoryRequest",
   "Recipe",
   "RecipeIngredient",
   "StockMovement",
@@ -101,6 +121,21 @@ export const HOTEL_OWNED_TABLES = [
   "Wastage",
   "Expense",
   "Notification",
+  "HotelMealPricing",
+  "MealPlanRate",
+  "OccupancyRateRule",
+  "OccupancyType",
+  "RoomTypeOccupancy",
+  "MealPlanConfig",
+  "MealPlanRoomType",
+  "RateAdjustment",
+  "ExtraBedRule",
+  "ChildPricingRule",
+  "TaxRule",
+  "HotelPricingSettings",
+  "ReservationPriceSnapshot",
+  "ReservationPriceChange",
+  "ReservationExtension",
 ];
 
 /** Hotel-owned tables whose `hotelId` may legitimately be null. */
@@ -113,6 +148,7 @@ export const NULLABLE_HOTEL_ID = new Set(["AuditLog"]);
  * missing or the data predates it — both are integrity failures worth reporting.
  */
 export const TENANT_RELATIONS = [
+  { child: "SubscriptionInvoice", column: "subscriptionId", parent: "Subscription" },
   { child: "Room", column: "roomTypeId", parent: "RoomType" },
   { child: "Reservation", column: "guestId", parent: "Guest" },
   { child: "ReservationRoom", column: "reservationId", parent: "Reservation" },
@@ -126,13 +162,23 @@ export const TENANT_RELATIONS = [
   { child: "MenuItem", column: "categoryId", parent: "MenuCategory" },
   { child: "OrderItem", column: "orderId", parent: "Order" },
   { child: "OrderItem", column: "menuItemId", parent: "MenuItem" },
+  { child: "Order", column: "paymentMethodId", parent: "PaymentMethod" },
+  { child: "Order", column: "folioId", parent: "Folio" },
   { child: "Recipe", column: "menuItemId", parent: "MenuItem" },
   { child: "RecipeIngredient", column: "recipeId", parent: "Recipe" },
   { child: "RecipeIngredient", column: "inventoryItemId", parent: "InventoryItem" },
   { child: "StockMovement", column: "inventoryItemId", parent: "InventoryItem" },
   { child: "Purchase", column: "inventoryItemId", parent: "InventoryItem" },
   { child: "Wastage", column: "inventoryItemId", parent: "InventoryItem" },
-  { child: "Order", column: "folioId", parent: "Folio" },
+  { child: "RoomTypeOccupancy", column: "roomTypeId", parent: "RoomType" },
+  { child: "RoomTypeOccupancy", column: "occupancyTypeId", parent: "OccupancyType" },
+  { child: "MealPlanRoomType", column: "mealPlanId", parent: "MealPlanConfig" },
+  { child: "MealPlanRoomType", column: "roomTypeId", parent: "RoomType" },
+  { child: "RateAdjustment", column: "roomTypeId", parent: "RoomType" },
+  { child: "ExtraBedRule", column: "roomTypeId", parent: "RoomType" },
+  { child: "ReservationPriceSnapshot", column: "reservationId", parent: "Reservation" },
+  { child: "ReservationPriceChange", column: "reservationId", parent: "Reservation" },
+  { child: "ReservationExtension", column: "reservationId", parent: "Reservation" },
 ];
 
 const q = (identifier) => `"${identifier}"`;

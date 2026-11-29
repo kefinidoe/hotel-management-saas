@@ -98,7 +98,7 @@ export async function generateNextInvoiceNumber(
   const year = now.getUTCFullYear();
   const prefix = `SUB-INV-${year}-`;
   if (typeof (tx as any).$queryRaw === "function") {
-    await (tx as any).$queryRaw`SELECT pg_advisory_xact_lock(hashtext('subscription-invoice-seq'))`;
+    await (tx as any).$queryRaw`SELECT pg_advisory_xact_lock(hashtext('subscription-invoice-seq'))::text AS locked`;
   }
   const latest =
     typeof (tx as any).subscriptionInvoice?.findFirst === "function"
