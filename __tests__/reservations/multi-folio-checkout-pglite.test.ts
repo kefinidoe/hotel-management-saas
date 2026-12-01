@@ -11,6 +11,12 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
     await db.exec("BEGIN");
     const tx = {
       $queryRaw: async (query: TemplateStringsArray) => query.join("").includes("AS invalid") ? [{ invalid: false }] : [],
+      // Handwritten PGlite adapter has no deferred evidence constraints;
+      // native migrated-database suites cover constraint enforcement.
+      $executeRaw: async (query: TemplateStringsArray) => {
+        if (query.join("") !== "SET CONSTRAINTS ALL IMMEDIATE") throw new Error("Unexpected raw statement");
+        return 0;
+      },
       reservation: {
         findUnique: async ({ where }: any) => {
           const { id, hotelId } = where.id_hotelId;

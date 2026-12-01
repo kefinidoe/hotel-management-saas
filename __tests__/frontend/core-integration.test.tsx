@@ -12,6 +12,9 @@ import FolioModal from "@/components/frontdesk/FolioModal";
 import FrontDeskClient from "@/components/frontdesk/FrontDeskClient";
 import { addDays, isoDay, startOfWeek } from "@/lib/dates";
 
+// Correction history has its own integration tests; keep settlement fetches isolated.
+vi.mock("@/components/frontdesk/ClosedFolioCorrection", () => ({ default: () => null }));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 vi.mock("@/components/reservations/CreateReservationModal", () => ({

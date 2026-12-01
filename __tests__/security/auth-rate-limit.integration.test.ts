@@ -392,41 +392,12 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     const checkoutAudit = await db.query(`SELECT count(*)::int AS count FROM "AuditLog" WHERE "hotelId"=$1 AND action='CHECK_OUT_WITH_BALANCE' AND "entityId"=$2`, [fixtures.hotels.a.id, stay.id]);
     expect(checkoutAudit.rows[0].count).toBe(1);
 
-    const reverse = (paymentId: string, key: string, cookie = owner) => post(base, `/api/payments/${paymentId}/reverse`, { reason: "Incorrect receipt", idempotencyKey: key }, { cookie });
-    const receptionist = await newAccount("reversal-receptionist");
-    await db.query(`INSERT INTO "HotelMembership" (id, "userId", "hotelId", role, status, "createdAt", "updatedAt")
-      SELECT $1, id, $2, 'RECEPTIONIST', 'ACTIVE', now(), now() FROM "User" WHERE email=$3`, [randomUUID(), fixtures.hotels.a.id, receptionist.email]);
-    const receptionistCookie = await signIn(receptionist);
-    expect((await reverse(receiptPayment.id, `ci-reception-${instanceTag}`, receptionistCookie)).status).toBe(403);
-    const otherHotel = randomUUID(), otherGuest = randomUUID(), otherFolio = randomUUID(), otherMethod = randomUUID(), otherPayment = randomUUID();
-    await db.query(`INSERT INTO "Hotel" (id,name,slug,"updatedAt") VALUES ($1,'Fictional other hotel',$2,now())`, [otherHotel, `ci-other-${instanceTag}`]);
-    await db.query(`INSERT INTO "Guest" (id,"hotelId","fullName","updatedAt") VALUES ($1,$2,'Fictional guest',now())`, [otherGuest, otherHotel]);
-    await db.query(`INSERT INTO "Folio" (id,"hotelId","guestId","updatedAt") VALUES ($1,$2,$3,now())`, [otherFolio, otherHotel, otherGuest]);
-    await db.query(`INSERT INTO "PaymentMethod" (id,"hotelId",name,"isActive") VALUES ($1,$2,'Fictional method',true)`, [otherMethod, otherHotel]);
-    await db.query(`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId")
-      SELECT $1,$2,$3,$4,10,'COMPLETED',id FROM "User" WHERE email=$5`, [otherPayment, otherHotel, otherFolio, otherMethod, receptionist.email]);
-    expect((await reverse(otherPayment, `ci-cross-${instanceTag}`)).status).toBe(404);
-    const beforeReverse = await expectJson(await fetch(base + `/api/folios/${checkedIn.folioId}`, { headers }), 200);
-    await db.query('REVOKE INSERT ON "AuditLog" FROM hotel_saas_runtime');
-    try {
-      expect((await reverse(receiptPayment.id, `ci-reversal-audit-denied-${instanceTag}`)).status).toBe(500);
-    } finally { await db.query('GRANT INSERT ON "AuditLog" TO hotel_saas_runtime'); }
-    const noReversal = await db.query('SELECT count(*)::int AS count FROM "Payment" WHERE "hotelId"=$1 AND "reversalOfId"=$2', [fixtures.hotels.a.id, receiptPayment.id]);
-    expect(noReversal.rows[0].count).toBe(0);
-    const reversalRace = await Promise.all([0, 1].map(i => reverse(receiptPayment.id, `ci-reverse-${instanceTag}-${i}`)));
-    expect(reversalRace.map(r => r.status).sort()).toEqual([201, 409]);
-    const winningIndex = reversalRace.findIndex(r => r.status === 201);
-    const reversal = await reversalRace[winningIndex].json();
-    const reversalReplay = await expectJson(await reverse(receiptPayment.id, `ci-reverse-${instanceTag}-${winningIndex}`), 200);
-    expect(reversalReplay.id).toBe(reversal.id);
-    expect((await reverse(reversal.id, `ci-reverse-reversal-${instanceTag}`)).status).toBe(409);
-    const afterReverse = await expectJson(await fetch(base + `/api/folios/${checkedIn.folioId}`, { headers }), 200);
-    expect(afterReverse.isClosed).toBe(true);
-    expect(afterReverse.balance).toBe(beforeReverse.balance + 25);
-    const reversalRow = await db.query(`SELECT count(*)::int AS count FROM "Payment" WHERE id=$1 AND "reversalOfId"=$2 AND amount=-25 AND reference IS NULL`, [reversal.id, receiptPayment.id]);
-    expect(reversalRow.rows[0].count).toBe(1);
-    const reversalAudit = await db.query(`SELECT count(*)::int AS count FROM "AuditLog" WHERE "hotelId"=$1 AND action='PAYMENT_REVERSED' AND "entityId"=$2 AND metadata->>'folioWasClosed'='true' AND (metadata->>'balanceAfter')::numeric=$3`, [fixtures.hotels.a.id, reversal.id, afterReverse.balance]);
-    expect(reversalAudit.rows[0].count).toBe(1);
+    // The retired endpoint must not create or modify financial history.
+    const beforeRetired = await db.query('SELECT count(*)::int AS count FROM "Payment" WHERE "hotelId"=$1', [fixtures.hotels.a.id]);
+    const retired = await post(base, `/api/payments/${receiptPayment.id}/reverse`, { reason: "Incorrect receipt", idempotencyKey: `ci-retired-${instanceTag}` }, headers);
+    expect(retired.status).toBe(410);
+    const afterRetired = await db.query('SELECT count(*)::int AS count FROM "Payment" WHERE "hotelId"=$1', [fixtures.hotels.a.id]);
+    expect(afterRetired.rows).toEqual(beforeRetired.rows);
     await expectJson(await fetch(base + "/api/guests", { headers }), 200);
     await expectJson(await fetch(base + "/api/inventory", { headers }), 200);
     await expectJson(await fetch(base + "/api/reservations", { headers }), 200);
@@ -546,8 +517,10 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     expect(rollbackTicket.rows[0]).toMatchObject({ count: 1, attempts: 1 });
     await expectJson(await finishTicket(), 200);
     const finishedTicket = await db.query(`SELECT (SELECT count(*) FROM "MaintenanceTicket" WHERE id=$1 AND status='COMPLETED')::int AS count,
-      (SELECT count(*) FROM "Room" WHERE id=$2 AND status='AVAILABLE')::int AS attempts`, [ticket.id, room.id]);
+      (SELECT count(*) FROM "Room" WHERE id=$2 AND status='DIRTY')::int AS attempts`, [ticket.id, room.id]);
     expect(finishedTicket.rows[0]).toMatchObject({ count: 1, attempts: 1 });
+    const cleaning = await db.query(`SELECT count(*)::int AS count FROM "HousekeepingTask" WHERE "hotelId"=$1 AND "roomId"=$2 AND status='NEEDS_CLEANING'`, [fixtures.hotels.a.id, room.id]);
+    expect(cleaning.rows[0].count).toBeGreaterThan(0);
 
     const settingsFingerprint = async () => (await db.query(`SELECT md5(
       (SELECT row_to_json(h)::text FROM "Hotel" h WHERE id=$1) ||
@@ -556,7 +529,7 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     const beforeSettings = await settingsFingerprint();
     const updateSettings = () => fetch(base + "/api/hotel/settings", {
       method: "PATCH", headers: { ...headers, origin: base, "content-type": "application/json" },
-      body: JSON.stringify({ name: `Fictional CI Hotel ${instanceTag}`, currency: "USD" }),
+      body: JSON.stringify({ name: `Fictional CI Hotel ${instanceTag}` }),
     });
     await db.query('REVOKE INSERT ON "AuditLog" FROM hotel_saas_runtime');
     try {

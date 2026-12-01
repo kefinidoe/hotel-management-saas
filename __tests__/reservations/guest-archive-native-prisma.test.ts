@@ -413,6 +413,22 @@ describe.skipIf(!enabled)("guest archive and reservation on native Prisma local 
     }
     expect((await detail(id)).status).toBe(200);
   });
+  it("keeps the reservation detail snapshot open through a slow database round trip", async () => {
+    const id = await seedDetail();
+    let reached!: () => void;
+    const read = new Promise<void>(resolve => { reached = resolve; });
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    detailGate = { read: reached, release: wait };
+    const pending = detail(id);
+    try {
+      await read;
+      await new Promise(resolve => setTimeout(resolve, 5500));
+    } finally { detailGate = null; release(); }
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect((await response.json()).guest.fullName).toBe("Guest");
+  }, 15000);
   it("detail retains one snapshot when room data changes mid-read", async () => {
     const id = await seedDetail();
     let release!: () => void, reached!: () => void;

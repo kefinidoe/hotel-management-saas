@@ -9,7 +9,7 @@ const state=vi.hoisted(() => ({ db:null as any, tenant:{hotelId:"",userId:"",rol
 vi.mock("@/lib/prisma", () => ({prisma:state.db}));
 vi.mock("@/lib/authz", () => ({getTenantFromRoute:async()=>state.tenant, requireRole:(role:string, allowed:string[])=>allowed.includes(role)?null:new Response("Forbidden",{status:403}), requireModule:async()=>null, ROLE_GROUPS:{GUEST_STAYS:["HOTEL_OWNER","HOTEL_ADMIN","MANAGER","RECEPTIONIST"],ACCOMMODATION_PAYMENTS:["HOTEL_OWNER","HOTEL_ADMIN","MANAGER"],MANAGEMENT:["HOTEL_OWNER","HOTEL_ADMIN","MANAGER"]}}));
 const enabled=process.env.LOCAL_FINANCIAL_CAPABILITY_PROBE==="capabilities";
-let admin:PrismaClient, writer:PrismaClient, POST:typeof import("@/app/api/payments/route").POST, REVERSE:typeof import("@/app/api/payments/[id]/reverse/route").POST, CORRECT:typeof import("@/lib/closed-folio-adjustment-handler").proposedAdjustmentPost, CHECKOUT:typeof import("@/lib/stay-service").executeCheckOut;
+let admin:PrismaClient, writer:PrismaClient, POST:typeof import("@/app/api/payments/route").POST, CORRECT:typeof import("@/lib/closed-folio-adjustment-handler").proposedAdjustmentPost, CHECKOUT:typeof import("@/lib/stay-service").executeCheckOut;
 let fixture:{hotelId:string;guestId:string;actorId:string;role:string;methodId:string};
 let signingKey:string;
 beforeAll(async()=>{
@@ -25,7 +25,7 @@ beforeAll(async()=>{
   state.db=writer; state.tenant={hotelId:fixture.hotelId,userId:fixture.actorId,role:fixture.role};
   vi.stubEnv("NEXTAUTH_URL","http://localhost:3000"); vi.stubEnv("FINANCIAL_REVISIONS_ENABLED","false");
   vi.stubEnv("FINANCIAL_SETTLEMENT_CAPABILITY_REQUIRED","true"); vi.stubEnv("FINANCIAL_REVERSAL_CAPABILITY_REQUIRED","true"); vi.stubEnv("FINANCIAL_CORRECTION_CAPABILITY_REQUIRED","true"); vi.stubEnv("FINANCIAL_CHECKOUT_CAPABILITY_REQUIRED","true"); vi.stubEnv("FINANCIAL_SETTLEMENT_SIGNING_KEY",signingKey);
-  ({POST}=await import("@/app/api/payments/route")); ({POST:REVERSE}=await import("@/app/api/payments/[id]/reverse/route")); ({proposedAdjustmentPost:CORRECT}=await import("@/lib/closed-folio-adjustment-handler")); ({executeCheckOut:CHECKOUT}=await import("@/lib/stay-service"));
+  ({POST}=await import("@/app/api/payments/route")); ({proposedAdjustmentPost:CORRECT}=await import("@/lib/closed-folio-adjustment-handler")); ({executeCheckOut:CHECKOUT}=await import("@/lib/stay-service"));
 },30000);
 afterAll(async()=>{vi.unstubAllEnvs(); if(writer) await writer.$disconnect(); if(admin) await admin.$disconnect();});
 async function closedFolio() {
@@ -50,49 +50,6 @@ describe.skipIf(!enabled)("signed settlement route prototype on migrated Postgre
     try { const result=await POST(request(f,randomUUID())); expect(result.status).toBe(503); }
     finally { await admin.$executeRaw`ALTER TABLE "Payment" ENABLE TRIGGER "Payment_01_signed_settlement_prototype"`; }
     const rows=await admin.$queryRaw<Array<{p:number;a:number}>>`SELECT (SELECT count(*)::int FROM "Payment" WHERE "folioId"=${f}) p,(SELECT count(*)::int FROM "AuditLog" WHERE metadata->>'folioId'=${f}) a`;
-    expect(rows[0]).toEqual({p:0,a:0});
-  },30000);
-});
-
-async function paidFolio() {
-  const folio=randomUUID(), payment=randomUUID();
-  await admin.$executeRaw`INSERT INTO "Folio" (id,"hotelId","guestId","isClosed","createdAt","updatedAt") VALUES (${folio},${fixture.hotelId},${fixture.guestId},false,now(),now())`;
-  await admin.$executeRaw`INSERT INTO "FolioItem" (id,"folioId",type,description,quantity,"unitPrice","taxRate",total,"createdAt") VALUES (${randomUUID()},${folio},'ROOM_CHARGE','Reversal fixture',1,100,0,100,now())`;
-  await admin.$executeRaw`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId","createdAt") VALUES (${payment},${fixture.hotelId},${folio},${fixture.methodId},40,'COMPLETED',${fixture.actorId},now())`;
-  await admin.$executeRaw`UPDATE "Folio" SET "isClosed"=true WHERE id=${folio}`;
-  return {folio,payment};
-}
-function reverseRequest(key:string) { return new Request("http://localhost/api/payments/test/reverse",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({reason:"Reversal test",idempotencyKey:key})}); }
-describe.skipIf(!enabled)("signed reversal route prototype on migrated PostgreSQL",()=>{
-  it("rejects an unsigned direct writer, commits the signed route, and replays without duplication",async()=>{
-    const {folio,payment}=await paidFolio(), key=randomUUID();
-    await expect(writer.$executeRaw`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId","reversalOfId","reversalReason","createdAt") VALUES (${randomUUID()},${fixture.hotelId},${folio},${fixture.methodId},-40,'COMPLETED',${fixture.actorId},${payment},'Reversal test',now())`).rejects.toThrow();
-    const first=await REVERSE(reverseRequest(key),{params:Promise.resolve({id:payment})}); expect(first.status).toBe(201);
-    const result=await first.json(); const again=await REVERSE(reverseRequest(key),{params:Promise.resolve({id:payment})}); expect(again.status).toBe(200); expect((await again.json()).id).toBe(result.id);
-    const rows=await admin.$queryRaw<Array<{p:number;a:number}>>`SELECT (SELECT count(*)::int FROM "Payment" WHERE "reversalOfId"=${payment}) p,(SELECT count(*)::int FROM "AuditLog" WHERE "entityId"=${result.id}) a`;
-    expect(rows[0]).toEqual({p:1,a:1});
-  },30000);
-  it("rejects expired, forged and altered reversal capabilities",async()=>{
-    const {folio,payment}=await paidFolio(), id=randomUUID();
-    const claim={paymentId:id,hotelId:fixture.hotelId,actorId:fixture.actorId,folioId:folio,methodId:fixture.methodId,amount:"-40.00",originalId:payment,reason:"Reversal test",idempotencyKey:null,requestFingerprint:null,expires:Math.floor(Date.now()/1000)+20};
-    const attempt=async(expires:number,signature:string)=>writer.$transaction(async tx=>{
-      await tx.$queryRaw`SELECT set_config('app.reversal_expires',${String(expires)},true),set_config('app.reversal_signature',${signature},true)`;
-      await tx.$executeRaw`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId","reversalOfId","reversalReason","createdAt") VALUES (${id},${fixture.hotelId},${folio},${fixture.methodId},-40,'COMPLETED',${fixture.actorId},${payment},'Reversal test',now())`;
-    });
-    await expect(attempt(claim.expires,"0".repeat(64))).rejects.toThrow();
-    for (const altered of [{paymentId:randomUUID()},{hotelId:"other"},{actorId:"other"},{folioId:"other"},{methodId:"other"},{amount:"-39.00"},{originalId:randomUUID()},{reason:"Wrong reason"},{idempotencyKey:"other"},{requestFingerprint:"other"}]) {
-      await expect(attempt(claim.expires,signReversal(Buffer.from(signingKey,"hex"),{...claim,...altered}))).rejects.toThrow();
-    }
-    const expired={...claim,expires:Math.floor(Date.now()/1000)-1};
-    await expect(attempt(expired.expires,signReversal(Buffer.from(signingKey,"hex"),expired))).rejects.toThrow();
-    const rows=await admin.$queryRaw<Array<{n:number}>>`SELECT count(*)::int AS n FROM "Payment" WHERE id=${id}`; expect(rows[0].n).toBe(0);
-  },30000);
-  it("blocks a disabled reversal verifier and rolls back",async()=>{
-    const {folio,payment}=await paidFolio();
-    await admin.$executeRaw`ALTER TABLE "Payment" DISABLE TRIGGER "Payment_02_signed_reversal_prototype"`;
-    try { const result=await REVERSE(reverseRequest(randomUUID()),{params:Promise.resolve({id:payment})}); expect(result.status).toBe(503); }
-    finally { await admin.$executeRaw`ALTER TABLE "Payment" ENABLE TRIGGER "Payment_02_signed_reversal_prototype"`; }
-    const rows=await admin.$queryRaw<Array<{p:number;a:number}>>`SELECT (SELECT count(*)::int FROM "Payment" WHERE "reversalOfId"=${payment}) p,(SELECT count(*)::int FROM "AuditLog" WHERE metadata->>'folioId'=${folio} AND action='PAYMENT_REVERSED') a`;
     expect(rows[0]).toEqual({p:0,a:0});
   },30000);
 });

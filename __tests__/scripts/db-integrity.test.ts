@@ -60,9 +60,9 @@ describe("db-integrity — pure helpers", () => {
     expect(checks.some((check) => check.id === "hotel.null:AuthRateLimitBucket")).toBe(false);
   });
 
-  it("tracks every model defined in prisma/schema.prisma", () => {
+  it("tracks migrated Prisma models (receipt storage is a separate default-off proposal)", () => {
     const schema = fs.readFileSync(path.resolve(__dirname, "../../prisma/schema.prisma"), "utf8");
-    const schemaModels = Array.from(schema.matchAll(/^model\s+(\w+)\s+\{/gm), (match) => match[1]).sort();
+    const schemaModels = Array.from(schema.matchAll(/^model\s+(\w+)\s+\{/gm), (match) => match[1]).filter((name) => name !== "NotificationReceipt").sort();
     expect([...EXPECTED_TABLES].sort()).toEqual(schemaModels);
 
     for (const requiredTable of [

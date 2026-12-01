@@ -232,13 +232,13 @@ describe("Phase 3 Cross-Tenant Referential Integrity Test Suite", () => {
           `INSERT INTO "Folio" (id, "hotelId", "guestId", "reservationId", "updatedAt") VALUES ('folio-mal-2', $1, $2, $3, NOW())`,
           [alphaHotelId, alphaGuestId, betaReservationId]
         )
-      ).rejects.toThrow(/Folio_reservationId_hotelId_fkey|foreign key/i);
+      ).rejects.toThrow(/Folio_reservationId_hotelId_fkey|foreign key|Folio reservation not found for hotel/i);
     });
 
     it("DATABASE REJECTS: Updating Alpha Folio to reference Beta Reservation", async () => {
       await expect(
         db.query(`UPDATE "Folio" SET "reservationId" = $1 WHERE id = $2`, [betaReservationId, alphaFolioId])
-      ).rejects.toThrow(/Folio_reservationId_hotelId_fkey|foreign key/i);
+      ).rejects.toThrow(/Folio_reservationId_hotelId_fkey|foreign key|Folio reservation not found for hotel/i);
     });
   });
 
@@ -253,7 +253,7 @@ describe("Phase 3 Cross-Tenant Referential Integrity Test Suite", () => {
            VALUES ('pay-mal-1', $1, $2, $3, $4, 100.00)`,
           [alphaHotelId, betaFolioId, alphaPayMethodId, alphaUserId]
         )
-      ).rejects.toThrow(/Payment_folioId_hotelId_fkey|foreign key/i);
+      ).rejects.toThrow(/Payment_folioId_hotelId_fkey|foreign key|Payment folio not found for hotel/i);
     });
 
     it("DATABASE REJECTS: Alpha Payment referencing Beta PaymentMethod on CREATE", async () => {
@@ -277,7 +277,7 @@ describe("Phase 3 Cross-Tenant Referential Integrity Test Suite", () => {
       // Attempt update to Beta folio
       await expect(
         db.query(`UPDATE "Payment" SET "folioId" = $1 WHERE id = 'pay-alpha-valid'`, [betaFolioId])
-      ).rejects.toThrow(/Payment_folioId_hotelId_fkey|foreign key/i);
+      ).rejects.toThrow(/Payment_folioId_hotelId_fkey|foreign key|Payment folio not found for hotel/i);
     });
   });
 

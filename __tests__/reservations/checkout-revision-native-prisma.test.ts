@@ -42,7 +42,6 @@ function instrument(client: PrismaClient, kind: "checkout" | "writer"): PrismaCl
 let getReview: typeof import("@/proposals/financial-engine/checkout-review-handler").GET;
 let checkout: typeof import("@/app/api/check-out/route").POST;
 let payment: typeof import("@/app/api/payments/route").POST;
-let reverse: typeof import("@/app/api/payments/[id]/reverse/route").POST;
 let roomCharge: typeof import("@/app/api/restaurant/charge-to-room/route").POST;
 let extend: typeof import("@/app/api/reservations/[id]/extend/route").POST;
 let checkIn: typeof import("@/app/api/check-in/route").POST;
@@ -103,7 +102,6 @@ beforeAll(async () => {
   getReview = (await import("@/proposals/financial-engine/checkout-review-handler")).GET;
   checkout = (await import("@/app/api/check-out/route")).POST;
   payment = (await import("@/app/api/payments/route")).POST;
-  reverse = (await import("@/app/api/payments/[id]/reverse/route")).POST;
   roomCharge = (await import("@/app/api/restaurant/charge-to-room/route")).POST;
   extend = (await import("@/app/api/reservations/[id]/extend/route")).POST;
   checkIn = (await import("@/app/api/check-in/route")).POST;
@@ -124,56 +122,32 @@ beforeEach(async () => {
 afterAll(async () => { vi.unstubAllEnvs(); if (enabled && db) { await db.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`); await db.$disconnect(); } });
 describe.skipIf(!enabled)("checkout revision against native Prisma and handwritten fixture", () => {
   const keyedCheckout = (review: { revision: string; folios: Array<{ id: string; balance: string; fingerprint: string }> }, key = "checkout-recovery", overrides: Record<string, unknown> = {}, headers: Record<string, string> = {}) => checkout(new Request("http://localhost/api/check-out", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key, "x-expected-hotel-id": "hotel", "x-expected-actor-id": "manager", ...headers }, body: JSON.stringify({ reservationId: "stay", allowOutstandingBalance: false, expectedFinancialRevision: review.revision, expectedFolioBalances: review.folios.map(f => ({ folioId: f.id, balance: f.balance, fingerprint: f.fingerprint })), ...overrides }) }));
-  it("blocks checkout, review and reversal when a payment method link is foreign or missing", async () => {
+  it("blocks checkout and review when a payment method link is foreign or missing", async () => {
     await db.$executeRawUnsafe(`INSERT INTO "FolioItem" (id,"folioId",type,description,quantity,"unitPrice","taxRate",total) VALUES ('charge','folio','ROOM_CHARGE','Room',1,10,0,10)`);
     await db.$executeRawUnsafe(`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId") VALUES ('original','hotel','folio','cash',10,'COMPLETED','manager')`);
     const review = await (await get()).json();
-    const reversal = () => reverse(new Request("http://localhost/api/payments/original/reverse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "Incorrect receipt", idempotencyKey: "bad-method" }) }), { params: Promise.resolve({ id: "original" }) });
     await db.$executeRawUnsafe(`INSERT INTO "PaymentMethod" (id,"hotelId",name,"isActive") VALUES ('foreign-method','other','Foreign',true)`);
     for (const method of ["foreign-method", "missing"]) {
       await db.$executeRawUnsafe(`UPDATE "Payment" SET "paymentMethodId"=$1 WHERE id='original'`, method);
       expect((await get()).status).toBe(503);
       vi.stubEnv("FINANCIAL_REVISIONS_ENABLED", "false"); expect((await keyedCheckout(review, "bad-method-checkout")).status).toBe(409); vi.stubEnv("FINANCIAL_REVISIONS_ENABLED", "true");
-      expect((await reversal()).status).toBe(409);
     }
     expect(await db.$queryRawUnsafe(`SELECT (SELECT status::text FROM "Reservation" WHERE id='stay') AS status,(SELECT "isClosed" FROM "Folio" WHERE id='folio') AS closed,(SELECT count(*)::int FROM "Payment") AS payments,(SELECT count(*)::int FROM "AuditLog") AS audits`)).toEqual([{ status: "CHECKED_IN", closed: false, payments: 1, audits: 0 }]);
     await db.$executeRawUnsafe(`UPDATE "Payment" SET "paymentMethodId"='cash' WHERE id='original'`);
-    expect((await reversal()).status).toBe(201);
   });
-  it("refuses reversal replay when its payment or linked audit no longer matches", async () => {
-    await db.$executeRawUnsafe(`INSERT INTO "FolioItem" (id,"folioId",type,description,quantity,"unitPrice","taxRate",total) VALUES ('charge','folio','ROOM_CHARGE','Room',1,10,0,10)`);
-    await db.$executeRawUnsafe(`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId") VALUES ('original','hotel','folio','cash',10,'COMPLETED','manager')`);
-    await db.$executeRawUnsafe(`INSERT INTO "PaymentMethod" (id,"hotelId",name,"isActive") VALUES ('other-cash','hotel','Other',true)`);
-    const call = () => reverse(new Request("http://localhost/api/payments/original/reverse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "Incorrect receipt", idempotencyKey: "reversal-integrity" }) }), { params: Promise.resolve({ id: "original" }) });
-    const created = await call(); expect(created.status).toBe(201); const { id } = await created.json();
-    const changes = [
-      [`UPDATE "Payment" SET amount=-9 WHERE id=$1`, `UPDATE "Payment" SET amount=-10 WHERE id=$1`],
-      [`UPDATE "Payment" SET "paymentMethodId"='other-cash' WHERE id=$1`, `UPDATE "Payment" SET "paymentMethodId"='cash' WHERE id=$1`],
-      [`UPDATE "Payment" SET "reversalReason"='Changed reason' WHERE id=$1`, `UPDATE "Payment" SET "reversalReason"='Incorrect receipt' WHERE id=$1`],
-      [`UPDATE "Payment" SET reference='different' WHERE id=$1`, `UPDATE "Payment" SET reference=null WHERE id=$1`],
-      [`UPDATE "AuditLog" SET metadata=jsonb_set(metadata,'{amount}','"-9.00"') WHERE "entityId"=$1`, `UPDATE "AuditLog" SET metadata=jsonb_set(metadata,'{amount}','"-10.00"') WHERE "entityId"=$1`],
-      [`UPDATE "AuditLog" SET "userId"='other' WHERE "entityId"=$1`, `UPDATE "AuditLog" SET "userId"='manager' WHERE "entityId"=$1`],
-    ];
-    for (const [damage, repair] of changes) { await db.$executeRawUnsafe(damage, id); expect((await call()).status, damage).toBe(409); await db.$executeRawUnsafe(repair, id); }
-    expect(await (await call()).json()).toMatchObject({ id, replay: true });
-    expect(await db.$queryRawUnsafe(`SELECT (SELECT count(*)::int FROM "Payment") AS payments,(SELECT count(*)::int FROM "AuditLog" WHERE action='PAYMENT_REVERSED') AS audits`)).toEqual([{ payments: 2, audits: 1 }]);
-  });
-  it("blocks checkout, review and reversal for corrupted folio numbers even when revision enforcement is disabled", async () => {
+  it("blocks checkout and review for corrupted folio numbers even when revision enforcement is disabled", async () => {
     await db.$executeRawUnsafe(`INSERT INTO "FolioItem" (id,"folioId",type,description,quantity,"unitPrice","taxRate",total) VALUES ('charge','folio','ROOM_CHARGE','Room',1,10,0,10)`);
     await db.$executeRawUnsafe(`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId") VALUES ('original','hotel','folio','cash',10,'COMPLETED','manager')`);
     const review = await (await get()).json();
-    const reversal = () => reverse(new Request("http://localhost/api/payments/original/reverse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "Incorrect receipt", idempotencyKey: "nan-reversal" }) }), { params: Promise.resolve({ id: "original" }) });
     for (const column of ["total", "unitPrice", "taxRate"]) {
       await db.$executeRawUnsafe(`UPDATE "FolioItem" SET "${column}"='NaN' WHERE id='charge'`);
       expect((await get()).status).toBe(503);
       vi.stubEnv("FINANCIAL_REVISIONS_ENABLED", "false"); expect((await keyedCheckout(review, "nan-checkout")).status).toBe(409); vi.stubEnv("FINANCIAL_REVISIONS_ENABLED", "true");
-      expect((await reversal()).status).toBe(409);
       await db.$executeRawUnsafe(`UPDATE "FolioItem" SET "${column}"=${column === "taxRate" ? 0 : 10} WHERE id='charge'`);
     }
     await db.$executeRawUnsafe(`UPDATE "Payment" SET amount='NaN' WHERE id='original'`);
     expect((await get()).status).toBe(503);
     vi.stubEnv("FINANCIAL_REVISIONS_ENABLED", "false"); expect((await keyedCheckout(review, "nan-checkout")).status).toBe(409); vi.stubEnv("FINANCIAL_REVISIONS_ENABLED", "true");
-    expect((await reversal()).status).toBe(409);
     expect(await db.$queryRawUnsafe(`SELECT (SELECT status::text FROM "Reservation" WHERE id='stay') AS status, (SELECT "isClosed" FROM "Folio" WHERE id='folio') AS closed, (SELECT count(*)::int FROM "Payment") AS payments, (SELECT count(*)::int FROM "AuditLog") AS audits, (SELECT count(*)::int FROM "InventoryRequest") AS requests`)).toEqual([{ status: "CHECKED_IN", closed: false, payments: 1, audits: 0, requests: 0 }]);
     await db.$executeRawUnsafe(`UPDATE "Payment" SET amount=10 WHERE id='original'`);
     const fresh = await (await get()).json(); expect((await keyedCheckout(fresh, "nan-checkout")).status).toBe(200);
@@ -433,58 +407,6 @@ describe.skipIf(!enabled)("checkout revision against native Prisma and handwritt
         const remaining = await db.$queryRawUnsafe<Array<{ count: number }>>(`SELECT count(*)::int AS count FROM "Payment"`);
         expect(remaining[0].count).toBe(0);
       }
-    } finally {
-      gate = null;
-      await db.$executeRawUnsafe('ALTER TABLE "Payment" ENABLE TRIGGER fixture_payment_revision');
-    }
-  }, 15000);
-  it.each(["writer", "checkout"] as const)("coordinates actual reversal and checkout handlers when %s holds the lock first", async first => {
-    await db.$executeRawUnsafe('ALTER TABLE "Payment" DISABLE TRIGGER fixture_payment_revision');
-    try {
-      await db.$executeRawUnsafe(`INSERT INTO "FolioItem" (id,"folioId",type,description,quantity,"unitPrice","taxRate",total) VALUES ('charge','folio','ROOM_CHARGE','Room',1,10,0,10)`);
-      await db.$executeRawUnsafe(`INSERT INTO "Payment" (id,"hotelId","folioId","paymentMethodId",amount,status,"cashierId") VALUES ('original','hotel','folio','cash',10,'COMPLETED','manager')`);
-      const review = await (await get()).json();
-      let acquired!: () => void, attempted!: () => void, release!: () => void;
-      const locked = new Promise<void>(resolve => { acquired = resolve; });
-      const waiting = new Promise<void>(resolve => { attempted = resolve; });
-      gate = { first, acquired, attempted, release: new Promise<void>(resolve => { release = resolve; }) };
-      const reversal = () => operationContext.run("writer", () => reverse(new Request("http://localhost/api/payments/original/reverse", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reason: "Incorrect receipt", idempotencyKey: "checkout-reversal-race" }),
-      }), { params: Promise.resolve({ id: "original" }) }));
-      const checkOut = () => operationContext.run("checkout", () => post(review));
-      const winner = first === "writer" ? reversal() : checkOut();
-      await locked;
-      const loser = first === "writer" ? checkOut() : reversal();
-      await waiting; release();
-      const [firstResponse, secondResponse] = await Promise.all([winner, loser]);
-      gate = null;
-      expect(firstResponse.status).toBe(first === "writer" ? 201 : 200);
-      if (first === "writer") {
-        expect(secondResponse.status).toBe(409);
-        expect(await (await reversal()).json()).toMatchObject({ replay: true });
-        const fresh = await (await get()).json();
-        expect(fresh.revision).toBe("2");
-        expect(fresh.folios[0].balance).toBe("10.00");
-        expect((await post(fresh)).status).not.toBe(200);
-      } else {
-        // A stale serializable transaction may abort; retry is allowed on a
-        // closed folio and creates debt, not an external refund.
-        expect([201, 409]).toContain(secondResponse.status);
-        if (secondResponse.status === 409) expect((await reversal()).status).toBe(201);
-        expect(await (await reversal()).json()).toMatchObject({ replay: true, closed: true });
-      }
-      const rows = await db.$queryRawUnsafe<Array<{ status: string; revision: string; closed: boolean; payments: number; total: string }>>(`SELECT status::text, "ledgerRevision"::text AS revision, (SELECT "isClosed" FROM "Folio" WHERE id='folio') AS closed, (SELECT count(*)::int FROM "Payment") AS payments, (SELECT sum(amount)::text FROM "Payment") AS total FROM "Reservation" WHERE id='stay'`);
-      expect(rows[0]).toEqual(first === "writer" ? { status: "CHECKED_IN", revision: "2", closed: false, payments: 2, total: "0.00" } : { status: "CHECKED_OUT", revision: "3", closed: true, payments: 2, total: "0.00" });
-      const settle = () => payment(new Request("http://localhost/api/payments", {
-        method: "POST", headers: { "content-type": "application/json", "idempotency-key": "race-debt-settlement" },
-        body: JSON.stringify({ folioId: "folio", paymentMethodId: "cash", amount: 10, ...(first === "checkout" ? { closedFolioSettlement: { reason: "Resolve reversal debt" } } : {}) }),
-      }));
-      expect((await settle()).status).toBe(201);
-      expect(await (await settle()).json()).toMatchObject({ isIdempotentReplay: true });
-      const resolved = await db.$queryRawUnsafe<Array<{ revision: string; total: string; closed: boolean }>>(`SELECT "ledgerRevision"::text AS revision, (SELECT sum(amount)::text FROM "Payment") AS total, (SELECT "isClosed" FROM "Folio" WHERE id='folio') AS closed FROM "Reservation" WHERE id='stay'`);
-      expect(resolved[0]).toEqual({ revision: first === "writer" ? "3" : "4", total: "10.00", closed: first === "checkout" });
-      if (first === "writer") expect((await post(await (await get()).json())).status).toBe(200);
     } finally {
       gate = null;
       await db.$executeRawUnsafe('ALTER TABLE "Payment" ENABLE TRIGGER fixture_payment_revision');
