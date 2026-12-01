@@ -12,11 +12,14 @@ export async function assertFolioFinancialNumbers(tx: Prisma.TransactionClient, 
     SELECT EXISTS (
       SELECT 1 FROM "Folio" f JOIN "FolioItem" i ON i."folioId"=f.id
       WHERE f."hotelId"=${hotelId} AND (${folioId}::text IS NULL OR f.id=${folioId}) AND (${reservationId}::text IS NULL OR f."reservationId"=${reservationId})
-        AND (i.total::text IN ('NaN','Infinity','-Infinity') OR i."unitPrice"::text IN ('NaN','Infinity','-Infinity') OR i."taxRate"::text IN ('NaN','Infinity','-Infinity'))
+        AND (i.total::text IN ('NaN','Infinity','-Infinity') OR i."unitPrice"::text IN ('NaN','Infinity','-Infinity') OR i."taxRate"::text IN ('NaN','Infinity','-Infinity')
+          OR abs(i.total) > 99999999.99 OR i.total <> round(i.total, 2)
+          OR abs(i."unitPrice") > 99999999.99 OR i."unitPrice" <> round(i."unitPrice", 2)
+          OR abs(i."taxRate") > 999.99 OR i."taxRate" <> round(i."taxRate", 2))
       UNION ALL
       SELECT 1 FROM "Folio" f JOIN "Payment" p ON p."folioId"=f.id
       WHERE f."hotelId"=${hotelId} AND (${folioId}::text IS NULL OR f.id=${folioId}) AND (${reservationId}::text IS NULL OR f."reservationId"=${reservationId})
-        AND p.amount::text IN ('NaN','Infinity','-Infinity')
+        AND (p.amount::text IN ('NaN','Infinity','-Infinity') OR abs(p.amount) > 99999999.99 OR p.amount <> round(p.amount, 2))
     ) AS invalid
   `;
   if (result.length !== 1 || result[0].invalid !== false) throw new InvalidFinancialNumericError();

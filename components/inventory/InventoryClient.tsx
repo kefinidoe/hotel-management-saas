@@ -10,6 +10,8 @@ import WastageTab from "./WastageTab";
 import MovementsTab from "./MovementsTab";
 import AddItemModal from "./AddItemModal";
 import AdjustStockModal from "./AdjustStockModal";
+import EditInventoryModal from "./EditInventoryModal";
+import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 
 export type InventoryItemRow = {
   id: string;
@@ -57,13 +59,18 @@ export default function InventoryClient({
   hotelId: string;
   actorId: string;
 }) {
+  const { submit: submitDurable, blocked: recoveryBlocked } = useDurableMutation();
   const [items, setItems] = useState(initialItems);
   const [tab, setTab] = useState<Tab>("Stock Overview");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | StockStatus>("ALL");
   const [addOpen, setAddOpen] = useState(false);
   const [adjustItem, setAdjustItem] = useState<InventoryItemRow | null>(null);
+  const [editItem, setEditItem] = useState<InventoryItemRow | null>(null);
   const [stockError, setStockError] = useState<string | null>(null);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const alertInFlight = useRef(false);
   const [removing, setRemoving] = useState(false);
   const removalInFlight = useRef(false);
   const [stockLoading, setStockLoading] = useState(false);
@@ -102,8 +109,22 @@ export default function InventoryClient({
     }
   }
 
+  async function refreshAlerts() {
+    if (alertInFlight.current) return;
+    alertInFlight.current = true; setAlertBusy(true); setAlertMessage(null);
+    try {
+      const response = await fetch("/api/inventory/alerts/sync", { method: "POST", cache: "no-store", headers: { "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId } });
+      const data: unknown = await response.json();
+      if (!response.ok || !data || typeof data !== "object" || Array.isArray(data) || (data as {ok?: unknown}).ok !== true || !Number.isSafeInteger((data as {created?: unknown}).created) || Number((data as {created?: unknown}).created) < 0) throw new Error("Alert refresh was not confirmed.");
+      const created = (data as {created:number}).created;
+      setAlertMessage(`Alert check completed: ${created} new notification${created === 1 ? "" : "s"}. Alerts reflect a stock snapshot and may become stale.`);
+    } catch {
+      setAlertMessage("Alert refresh was not confirmed. Check inventory data and retry; no stock operation was repeated.");
+    } finally { alertInFlight.current = false; setAlertBusy(false); }
+  }
+
   async function deleteItem(item: InventoryItemRow) {
-    if (removalInFlight.current || stockLoading || stockError) return;
+    if (removalInFlight.current || stockLoading || stockError || recoveryBlocked) return;
     if (
       !confirm(
         `Remove "${item.name}"? If it's never been purchased, wasted, adjusted, or used in a recipe, it's deleted for good. If it has any history, it's hidden instead so past records still make sense.`
@@ -114,10 +135,10 @@ export default function InventoryClient({
     removalInFlight.current = true;
     setRemoving(true);
     try {
-      const data = await requestJson<{ mode?: unknown }>(`/api/inventory/${item.id}`, {
-        method: "DELETE", headers: { "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId },
-      });
-      if (data.mode !== "deleted" && data.mode !== "deactivated") throw new Error("Invalid removal response.");
+      const response = await submitDurable("INVENTORY_REMOVE", `/api/inventory/${item.id}`, "DELETE", { expectedSku: item.sku, expectedStockVersion: item.stockVersion });
+      if (!response.ok) throw new Error("Removal could not be confirmed.");
+      const data = await response.json() as { id?: unknown; mode?: unknown };
+      if (data.id !== item.id || (data.mode !== "deleted" && data.mode !== "deactivated")) throw new Error("Invalid removal response.");
       await refreshItems();
     } catch {
       setStockError("Removal was not confirmed. Refresh the stock list and verify the item and its history before another attempt.");
@@ -143,6 +164,10 @@ export default function InventoryClient({
         Monitor stock, ingredient consumption, recipes, purchases and kitchen usage.
       </p>
       <p className="text-xs text-text-secondary mb-4">Historical currency is not recorded; amounts may combine currencies. Consumption is estimated using current item costs. Today&apos;s figures reflect the page load; refresh for a new snapshot.</p>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-secondary" disabled={alertBusy} onClick={() => void refreshAlerts()}>{alertBusy ? "Checking stock alerts..." : "Check stock alerts"}</button>
+        {alertMessage && <p role="status" className="text-sm">{alertMessage}</p>}
+      </div>
       {stockLoading && <p role="status" className="mb-3 text-sm">Refreshing stock...</p>}
       {stockError && <p role="alert" className="mb-3 text-sm text-danger">{stockError} <button type="button" className="underline" onClick={() => void refreshItems()}>Retry stock refresh</button></p>}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -229,16 +254,17 @@ export default function InventoryClient({
                     </td>
                     <td className="px-4 py-3">{i.stockValue.toLocaleString()}</td>
                     <td className="px-4 py-3 text-right">
+                      <button onClick={() => setEditItem(i)} disabled={stockLoading || !!stockError || removing || recoveryBlocked} className="text-primary-600 text-xs font-medium hover:underline mr-3 disabled:opacity-50">Edit</button>
                       <button
                         onClick={() => setAdjustItem(i)}
-                        disabled={stockLoading || !!stockError || removing}
+                        disabled={stockLoading || !!stockError || removing || recoveryBlocked}
                         className="text-primary-600 text-xs font-medium hover:underline disabled:opacity-50"
                       >
                         Adjust
                       </button>
                       <button
                         onClick={() => deleteItem(i)}
-                        disabled={stockLoading || !!stockError || removing}
+                        disabled={stockLoading || !!stockError || removing || recoveryBlocked}
                         className="text-danger text-xs font-medium hover:underline ml-3 disabled:opacity-50"
                       >
                         Delete
@@ -274,6 +300,7 @@ export default function InventoryClient({
           }}
         />
       )}
+      {editItem && <EditInventoryModal item={editItem} currency={currency} onClose={() => setEditItem(null)} onSaved={() => { setEditItem(null); void refreshItems(); }} />}
       {adjustItem && (
         <AdjustStockModal
           item={adjustItem}

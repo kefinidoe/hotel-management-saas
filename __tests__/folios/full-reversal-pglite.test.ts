@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: async (fn: (tx: any) =>
   const db = state.db;
   await db.exec("BEGIN");
   const tx = {
+    $executeRaw: async (strings: TemplateStringsArray) => { if (strings.join("").trim() !== "SET CONSTRAINTS ALL IMMEDIATE") throw new Error("Unexpected raw SQL"); await db.exec("SET CONSTRAINTS ALL IMMEDIATE"); return 0; },
     $queryRaw: async (strings: TemplateStringsArray) => strings.join("").includes("to_regclass") ? [{ name: null }] : strings.join("").includes("AS invalid") ? [{ invalid: false }] : [],
     payment: {
       findUnique: async ({ where }: any) => {

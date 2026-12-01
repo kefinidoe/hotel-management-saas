@@ -6,6 +6,7 @@ import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { syncLowStockAlerts } from "@/lib/notifications";
+import { assertInventoryReplayEvidence } from "@/lib/inventory-replay-evidence";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { findActiveHotelStaff } from "@/lib/hotel-staff";
 import { inventoryRequest, InvalidStockBalanceError } from "@/lib/inventory-idempotency";
@@ -196,7 +197,7 @@ export async function POST(req: Request) {
       },
     });
     return { status: 201, body: { ...wastage, accountableName } };
-  });
+  }, { fingerprintVersion: "inventory-evidence-v1", expectedStatus: 201, validateReplay: (tx, saved) => assertInventoryReplayEvidence(tx, "WASTAGE", tenant.hotelId, tenant.userId, body, saved) });
 
   if (response.ok) await syncLowStockAlerts(tenant.hotelId);
   return response;

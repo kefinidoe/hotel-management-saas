@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import Decimal from "decimal.js";
 import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
+import ClosedFolioCorrection from "@/components/frontdesk/ClosedFolioCorrection";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
-import RefundHistory from "@/components/frontdesk/RefundHistory";
 
 type FolioDetail = {
   id: string;
@@ -700,6 +700,10 @@ export default function FolioModal({
               </div>
             )}
 
+            {folio.isClosed && canOverrideBalance && (
+              <ClosedFolioCorrection hotelId={activeTenantId} actorId={activeUserId} folioId={folio.id} sources={folio.items.map(item => ({ id: item.id, description: item.description }))} onVerified={async () => { await loadFolio(); onDone(); }} />
+            )}
+
             {folio.settlementAudit && folio.settlementAudit.events.length > 0 && (
               <section aria-label="Closed-folio settlement audit" className="border border-border rounded-control px-3 py-3 text-sm space-y-2">
                 <p className="font-medium">Closed-folio settlement audit</p>
@@ -710,7 +714,6 @@ export default function FolioModal({
                 {folio.settlementAudit.truncated && <p>Only the latest 200 settlement audit events are shown.</p>}
               </section>
             )}
-            <RefundHistory key={`${activeTenantId}:${folio.id}`} folioId={folio.id} />
 
             {error && (
               <p role="alert" className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2">

@@ -1,5 +1,7 @@
 # Master Hotel SaaS status — repository snapshot
 
+> **Current product decision:** Automated refunds and provider payouts are not part of this system. Refund-specific prototypes have been removed; references below are historical and are not implementation requirements. Existing payment reversals are accounting entries, not payouts.
+
 ### Multi-room financial stay journey and input integrity (2026-11-03)
 
 Check-in, repricing and stay extension now inspect persisted reservation monetary inputs and tenant links before Prisma reads or mutations. Raw SQL text catches non-finite reservation discounts, assigned rates and frozen price components; mismatched/missing guests, rooms, cross-tenant assignment/snapshot/folio links and duplicate room assignments are rejected. Extension also checks folio items, payments and method/tenant links before computing the existing balance. Check-in rejects malformed posted breakdown quantities or unit prices rather than silently converting them to zero. Checks run under the existing hotel advisory lock and do not constrain direct writers that ignore it.

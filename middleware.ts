@@ -6,11 +6,17 @@ import { isSameOriginRequest } from "@/lib/request-origin";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 function hasCanonicalOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
-  if (!origin) return false;
   try {
     const expected = process.env.NEXTAUTH_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:3000");
+    const canonical = new URL(expected);
+    if (!origin) {
+      // Chromium may omit Origin for same-origin fetches. Require both the
+      // browser's exact same-origin fetch metadata and the canonical Host;
+      // never fall back on Host alone or the optional preview-host override.
+      return req.headers.get("sec-fetch-site") === "same-origin" && req.headers.get("host") === canonical.host;
+    }
     const parsed = new URL(origin);
-    return origin === parsed.origin && parsed.origin === new URL(expected).origin;
+    return origin === parsed.origin && parsed.origin === canonical.origin;
   } catch {
     return false;
   }
@@ -31,7 +37,7 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith("/api/auth/")) return NextResponse.next();
 
   if (pathname.startsWith("/api/") && MUTATING_METHODS.has(req.method)) {
-    // Require Origin even when fetch metadata or Host alone looks trustworthy.
+    // Require a canonical Origin or the strict same-origin fetch-metadata fallback.
     if (!hasCanonicalOrigin(req) || !isSameOriginRequest(req)) {
       return NextResponse.json({ error: "CSRF_ORIGIN_INVALID" }, { status: 403 });
     }

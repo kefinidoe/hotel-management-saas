@@ -10,7 +10,7 @@ export default async function RestaurantPage() {
   const session = await requirePageRole(ROLE_GROUPS.RESTAURANT_POS, "RESTAURANT_POS");
 
   let data: Awaited<ReturnType<typeof getRestaurantDashboardData>>;
-  try { data = await getRestaurantDashboardData(session.hotelId); }
+  try { data = await getRestaurantDashboardData(session.hotelId, session.hotel.timezone); }
   catch (error) {
     if (error instanceof InvalidRestaurantActivityError) return <div role="alert"><h1>Restaurant activity unavailable</h1><p>Activity data is inconsistent. Contact an administrator before relying on totals.</p></div>;
     throw error;

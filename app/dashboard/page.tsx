@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import Decimal from "decimal.js";
 import { getDashboardFinancials } from "@/lib/dashboard-financials";
+import { hotelBusinessDay } from "@/lib/business-day";
 import { requirePageRole } from "@/lib/page-auth";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 import Link from "next/link";
@@ -15,26 +16,11 @@ import {
   Boxes,
 } from "lucide-react";
 
-function startOfToday() {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function endOfToday() {
-  const d = startOfToday();
-  d.setDate(d.getDate() + 1);
-  return d;
-}
-
 export default async function DashboardPage() {
   const context = await requirePageRole(ROLE_GROUPS.ALL_STAFF, "RESERVATIONS");
   const canViewFinancials = hasRole(context.role, ROLE_GROUPS.FINANCIAL_REPORTS);
   const hotelId = context.hotelId;
-  const currencySymbol = context.hotel.currency || "KES";
-
-  const todayStart = startOfToday();
-  const todayEnd = endOfToday();
+  const { calendarStart, calendarEnd, instantStart, instantEnd } = hotelBusinessDay(context.hotel.timezone);
 
   const [
     totalRooms,
@@ -52,18 +38,18 @@ export default async function DashboardPage() {
     prisma.reservation.count({
       where: {
         hotelId,
-        checkInDate: { gte: todayStart, lt: todayEnd },
+        checkInDate: { gte: calendarStart, lt: calendarEnd },
         status: { in: ["CONFIRMED", "PENDING"] },
       },
     }),
     prisma.reservation.count({
       where: {
         hotelId,
-        checkOutDate: { gte: todayStart, lt: todayEnd },
+        checkOutDate: { gte: calendarStart, lt: calendarEnd },
         status: "CHECKED_IN",
       },
     }),
-    canViewFinancials ? getDashboardFinancials(prisma, hotelId, todayStart, todayEnd) : Promise.resolve(null),
+    canViewFinancials ? getDashboardFinancials(prisma, hotelId, instantStart, instantEnd) : Promise.resolve(null),
     prisma.hotelMembership.count({
       where: { hotelId, status: "ACTIVE" },
     }),
@@ -75,7 +61,7 @@ export default async function DashboardPage() {
   const todaysRevenue = financials ? new Decimal(financials.revenue).toNumber() : null;
   const outstandingBalance = financials ? new Decimal(financials.debt).toNumber() : null;
   const guestCredit = financials ? new Decimal(financials.credit).toNumber() : null;
-  const financialValue = (amount: number | null) => amount === null ? "Unavailable" : `${currencySymbol} ${amount.toLocaleString()}`;
+  const financialValue = (amount: number | null) => amount === null ? "Unavailable" : amount.toLocaleString();
   const occupancyPct = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
 
   const kpis = [
@@ -117,6 +103,7 @@ export default async function DashboardPage() {
       </div>
 
       {canViewFinancials && !financials && <div role="alert" className="text-sm text-red-700">Financial totals are unavailable because the underlying records are inconsistent. Contact an administrator before relying on them.</div>}
+      {canViewFinancials && financials && <p className="text-xs text-text-secondary">Historical transaction currency is unverified; financial totals may combine currencies.</p>}
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {kpis.map((kpi) => (

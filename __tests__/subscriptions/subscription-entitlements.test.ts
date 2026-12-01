@@ -580,7 +580,8 @@ vi.doMock("@/lib/prisma", () => ({
       const beforeSubscriptions = new Map(db.subscriptions);
       const beforeAudit = [...db.auditLogs];
       try { return await fnOrArray({
-        $queryRaw: async (query: TemplateStringsArray) => query.join("?").includes("AS invalid") ? [{ invalid: false }] : [{ locked: "true" }],
+        $queryRaw: async (query: TemplateStringsArray) => query.join("?").includes("AS invalid") ? [{ invalid: false }] : query.join("?").includes('SELECT i.id FROM "SubscriptionInvoice" i') ? [] : [{ locked: "true" }],
+        subscriptionInvoice: { findMany: async () => [] },
         expense: { findMany: async () => [] },
         inventoryItem: { findMany: async () => [] },
         maintenanceTicket: { findMany: async () => [] },

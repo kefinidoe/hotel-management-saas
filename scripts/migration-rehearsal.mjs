@@ -10,7 +10,8 @@
  *
  * Scenarios (see docs/migration-strategy.md and docs/saas-migration-rehearsal.md):
  *
- *   fresh-chain          apply all reviewed migrations to an empty database and
+ *   fresh-psql-no-adoption apply the manifest-matched chain and probe selected schema effects; no ledger
+ *   fresh-chain          legacy scenario; currently fails because adoption is disabled; it attempts to
  *                        confirm the result is exactly the approved schema
  *   legacy-upgrade       original single-hotel schema + representative data,
  *                        then adopt + deploy through the tenancy conversion
@@ -34,6 +35,7 @@
  */
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { assertNoLibpqTargetOverrides } from "./rehearsal-target-safety.mjs";
 import { queryJson, queryScalar, resolvePsql, psqlVersion, runPsql, PsqlError } from "./psql.mjs";
 import {
   buildFeatureQuery,
@@ -124,6 +126,7 @@ function requireLocalBaseUrl(baseUrl) {
     );
   }
   if (parsed.password) throw new Error("Rehearsal connection strings must not contain a password.");
+  assertNoLibpqTargetOverrides(parsed);
   return parsed;
 }
 
@@ -242,8 +245,26 @@ function createContext(options, psqlBin) {
 
 const scenarios = [
   {
+    id: "fresh-psql-no-adoption",
+    description: "Apply all migration SQL to a fresh disposable database and inspect selected effects; no adoption or Prisma ledger",
+    async run(ctx, assert) {
+      const db = await ctx.createDatabase("fresh_psql");
+      ctx.applyMigrations(db, ctx.migrations);
+      assert.equal(ctx.ledger(db).length, 0, "psql application does not create a Prisma ledger");
+      assert.equal(ctx.query(db, `SELECT enum_range(NULL::"SubscriptionStatus")::text;`), "{TRIALING,ACTIVE,PAST_DUE,RESTRICTED,READ_ONLY,SUSPENDED,CANCELLED}", "subscription lifecycle enum includes both new states");
+      assert.equal(ctx.query(db, `SELECT enum_range(NULL::"SubscriptionInvoiceStatus")::text;`), "{ISSUED,PAID,PAST_DUE,VOID}", "invoice status enum values match migration");
+      assert.equal(ctx.query(db, `SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='SubscriptionInvoice';`), "25", "invoice table has 25 columns");
+      assert.equal(ctx.query(db, `SELECT count(*) FROM pg_constraint WHERE conrelid='public."SubscriptionInvoice"'::regclass AND contype='f';`), "3", "invoice table has three foreign keys");
+      assert.equal(ctx.query(db, `SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='SubscriptionInvoice';`), "6", "invoice table has primary key and five indexes");
+      assert.equal(ctx.query(db, `SELECT count(*) FROM pg_constraint WHERE conrelid='public."SubscriptionInvoice"'::regclass AND conname='SubscriptionInvoice_amounts_nonnegative' AND contype='c';`), "1", "nonnegative amount check exists");
+      const adoption = ctx.adopt(db);
+      assert.ok(adoption.status !== 0 && adoption.stderr.includes("Migration adoption disabled"), "adoption remains disabled and is not bypassed");
+      assert.equal(ctx.ledger(db).length, 0, "failed adoption creates no ledger");
+    },
+  },
+  {
     id: "fresh-chain",
-    description: "All reviewed migrations apply cleanly to an empty database and match the approved schema",
+    description: "Legacy adoption scenario (expected to fail while adoption is disabled)",
     async run(ctx, assert) {
       const db = await ctx.createDatabase("fresh");
       ctx.applyMigrations(db, ctx.migrations);
@@ -558,6 +579,10 @@ async function main() {
   }
 
   const manifestCheck = verifyReleaseManifest(ctx.migrations, ctx.manifest);
+  if (manifestCheck.problems.length > 0) {
+    process.stderr.write(`Refusing rehearsal: release manifest problems: ${manifestCheck.problems.join("; ")}\n`);
+    return 2;
+  }
   const selected = options.only ? scenarios.filter((scenario) => scenario.id === options.only) : scenarios;
   if (selected.length === 0) {
     process.stderr.write(`No scenario named '${options.only}'. Known: ${scenarios.map((s) => s.id).join(", ")}\n`);
@@ -579,7 +604,7 @@ async function main() {
     process.stdout.write(`PostgreSQL rehearsal (${SCRIPT_SOURCE})\n`);
     process.stdout.write(`  server : ${ctx.serverVersion} at ${ctx.serverAddress}\n`);
     process.stdout.write(`  client : ${ctx.clientVersion}\n`);
-    process.stdout.write(`  files  : ${ctx.migrations.length} reviewed migrations\n`);
+    process.stdout.write(`  files  : ${ctx.migrations.length} manifest-matched migrations (not independently approved)\n`);
     if (manifestCheck.problems.length > 0) {
       process.stdout.write(`  WARNING: release manifest problems: ${manifestCheck.problems.join("; ")}\n`);
     }

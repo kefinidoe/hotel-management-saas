@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ db: null as any, hotelId: "hotel-a", role: "MANAGER" }));
-vi.mock("@/lib/page-auth", () => ({ requirePageRole: async () => ({ hotelId: state.hotelId, userId: "user-a", role: state.role }) }));
+vi.mock("@/lib/page-auth", () => ({ requirePageRole: async () => ({ hotelId: state.hotelId, userId: "user-a", role: state.role, hotel: { timezone: "UTC" } }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: state.db }));
 vi.mock("@/lib/authz", async () => { const { NextResponse } = await import("next/server"); return { getTenantFromRoute: async () => ({ hotelId: state.hotelId, userId: "user-a", role: state.role }), requireRole: (role: string, roles: string[]) => roles.includes(role) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 }), requireModule: async () => null, ROLE_GROUPS: { MANAGEMENT: ["MANAGER"], RESTAURANT_POS: ["MANAGER"] } }; });
 const enabled = process.env.LOCAL_NATIVE_FINANCIAL_FIXTURE === "1";

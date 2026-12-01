@@ -18,6 +18,7 @@
  *   3. client     the generated Prisma client actually runs on the native
  *                 engine (not the WASM one) — detected from the client's
  *                 `engineType`/`getConfig` and a live query;
+ *                 requires the installed tsx loader for application imports;
  *   4. queries    connectivity plus a transactional write/read/rollback against
  *                 the configured database.
  *
@@ -38,6 +39,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { probeAuditRollback } from "./native-engine-audit-probe.mjs";
+import { assessNativeClient } from "./native-engine-client-check.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(ROOT, "package.json"));
@@ -59,10 +61,16 @@ const {
 
 const pinned = PINNED_ARTIFACTS.queryEngineLibrary;
 const expectSha256 = arg("expect-sha256", pinned.sha256);
+if (expectSha256 !== pinned.sha256) {
+  process.stderr.write("The expected digest must equal the repository's pinned native-engine digest.\n");
+  process.exit(2);
+}
 
 function candidatePaths() {
   const paths = [];
-  if (process.env.PRISMA_QUERY_ENGINE_LIBRARY) paths.push(process.env.PRISMA_QUERY_ENGINE_LIBRARY);
+  // An explicit override is what Prisma will load; never silently verify an
+  // unrelated fallback after that file is missing or has the wrong digest.
+  if (process.env.PRISMA_QUERY_ENGINE_LIBRARY) return [resolve(process.env.PRISMA_QUERY_ENGINE_LIBRARY)];
   paths.push(
     join(ROOT, "node_modules", "@prisma", "engines", `libquery_engine-${PINNED_PLATFORM}.so.node`),
     join(ROOT, "node_modules", ".prisma", "client", `libquery_engine-${PINNED_PLATFORM}.so.node`),
@@ -154,14 +162,13 @@ if (enginePath) {
     if (process.env.PRISMA_QUERY_ENGINE_LIBRARY === undefined) {
       process.env.PRISMA_QUERY_ENGINE_LIBRARY = enginePath;
     }
-    ({ prisma } = await import("../lib/prisma.ts"));
-    const config = prisma?._engineConfig ?? {};
-    const clientEngineType = config.engineType ?? config.activeProvider;
-    const usesLibrary = config.engineType === "library" || String(config.engineType ?? "").includes("library");
-    record("client", "the application's Prisma client is bound to the native library engine", usesLibrary ? "PASS" : "FAIL", {
-      engineType: clientEngineType ?? "(unknown)",
-      note: usesLibrary ? undefined : "A WASM/adapter client cannot be evidence for the native production path.",
-    });
+    // Node's native TypeScript support does not resolve the application's
+    // extensionless imports; use the project's TypeScript loader explicitly.
+    const { register } = await import("tsx/esm/api");
+    register();
+    const application = await import("../lib/prisma.ts");
+    prisma = application.prisma ?? application.default?.prisma;
+    if (!prisma) throw new Error("Application Prisma client export not found.");
   } catch (error) {
     record("client", "the application's Prisma client is bound to the native library engine", "FAIL", {
       error: String(error.message).slice(0, 400),
@@ -176,6 +183,8 @@ if (prisma) {
   try {
     const started = Date.now();
     const [{ version }] = await prisma.$queryRaw`SELECT version() AS version`;
+    const native = assessNativeClient(prisma, PINNED_ENGINE_COMMIT);
+    record("client", "the application's Prisma client is bound to the native library engine", native.ok ? "PASS" : "FAIL", native);
     record("connectivity", "connect to PostgreSQL through the native engine", "PASS", {
       server: String(version).split(" ").slice(0, 2).join(" "),
       ms: Date.now() - started,

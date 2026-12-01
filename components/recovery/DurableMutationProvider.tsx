@@ -1,15 +1,18 @@
 "use client";
 
 import Decimal from "decimal.js";
+import { validInventoryRecoveryResponse } from "@/lib/inventory-recovery-response";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-type Operation = "RESERVATION_CHECK_OUT" | "OPENING_BALANCE" | "PURCHASE" | "WASTAGE" | "ADJUSTMENT" | "EXPENSE_CREATE" | "EXPENSE_REVIEW" | "RESERVATION_CREATE" | "RESERVATION_UPDATE" | "GUEST_ARCHIVE" | "HOUSEKEEPING_UPDATE" | "STAFF_INVITATION" | "STAFF_INVITATION_CREATE" | "STAFF_MEMBERSHIP_UPDATE" | "STAFF_MEMBERSHIP_REMOVE";
+type Operation = "INVENTORY_METADATA" | "INVENTORY_REMOVE" | "RESERVATION_CHECK_OUT" | "OPENING_BALANCE" | "PURCHASE" | "WASTAGE" | "ADJUSTMENT" | "EXPENSE_CREATE" | "EXPENSE_REVIEW" | "RESERVATION_CREATE" | "RESERVATION_UPDATE" | "GUEST_ARCHIVE" | "HOUSEKEEPING_UPDATE" | "STAFF_INVITATION" | "STAFF_INVITATION_CREATE" | "STAFF_MEMBERSHIP_UPDATE" | "STAFF_MEMBERSHIP_REMOVE";
 type Attempt = { version: 1; hotelId: string; actorId: string; operation: Operation; path: string; method: "POST" | "PATCH" | "PUT" | "DELETE"; key: string; body: string; createdAt: number };
 type Context = { blocked: boolean; submit: (operation: Operation, path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body: unknown) => Promise<Response> };
 const RecoveryContext = createContext<Context | null>(null);
 
 function matchesPath(a: Attempt): boolean {
   if (a.operation === "OPENING_BALANCE") return a.method === "POST" && a.path === "/api/inventory";
+  if (a.operation === "INVENTORY_METADATA") return a.method === "PATCH" && /^\/api\/inventory\/[a-zA-Z0-9_-]{1,100}$/.test(a.path);
+  if (a.operation === "INVENTORY_REMOVE") return a.method === "DELETE" && /^\/api\/inventory\/[a-zA-Z0-9_-]{1,100}$/.test(a.path);
   if (a.operation === "PURCHASE") return a.method === "POST" && a.path === "/api/purchases";
   if (a.operation === "WASTAGE") return a.method === "POST" && a.path === "/api/wastage";
   if (a.operation === "RESERVATION_CHECK_OUT") return a.method === "POST" && a.path === "/api/check-out";
@@ -93,6 +96,27 @@ export function DurableMutationProvider({ hotelId, actorId, children }: { hotelI
       // Do not discard a claim on an invalid or truncated success response.
       const value: unknown = await response.clone().json();
       if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Unrecognized response; keep the saved attempt and retry it.");
+      if (attempt.operation === "INVENTORY_METADATA") {
+        const expected = JSON.parse(attempt.body) as {data?: {name?: unknown;category?: unknown;supplier?: unknown;reorderLevel?: unknown;costPerUnit?: unknown}};
+        const actual = value as {id?: unknown;name?: unknown;category?: unknown;supplier?: unknown;reorderLevel?: unknown;costPerUnit?: unknown;auditId?: unknown};
+        const desired=expected.data;
+        let numericMatches=false;
+        try {
+          if (desired && [desired.reorderLevel,desired.costPerUnit,actual.reorderLevel,actual.costPerUnit].every(x=>(typeof x === "string" && !!x.trim()) || typeof x === "number")) {
+            const a=new Decimal(desired.reorderLevel as string|number), b=new Decimal(desired.costPerUnit as string|number), c=new Decimal(actual.reorderLevel as string|number), d=new Decimal(actual.costPerUnit as string|number);
+            numericMatches=[a,b,c,d].every(x=>x.isFinite()) && a.eq(c) && b.eq(d);
+          }
+        } catch { numericMatches=false; }
+        if (response.status!==200 || actual.id!==attempt.path.slice("/api/inventory/".length) || !desired || typeof desired.name!=="string" || typeof desired.category!=="string" || actual.name!==desired.name.trim() || actual.category!==desired.category.trim() || actual.supplier!==(typeof desired.supplier === "string" ? desired.supplier.trim() || null : null) || typeof actual.auditId!=="string" || !actual.auditId.trim() || !numericMatches) throw new Error("Unrecognized inventory edit response; keep the saved attempt and retry it.");
+      }
+      if (attempt.operation === "INVENTORY_REMOVE") {
+        const actual = value as {id?: unknown; mode?: unknown};
+        if (response.status !== 200 || actual.id !== attempt.path.slice("/api/inventory/".length) || !["deleted", "deactivated"].includes(String(actual.mode))) throw new Error("Unrecognized removal response; keep the saved attempt and retry it.");
+      }
+      if (["OPENING_BALANCE", "PURCHASE", "WASTAGE", "ADJUSTMENT"].includes(attempt.operation)) {
+        const operation = attempt.operation as "OPENING_BALANCE" | "PURCHASE" | "WASTAGE" | "ADJUSTMENT";
+        if (!validInventoryRecoveryResponse(operation, attempt.path, response.status, JSON.parse(attempt.body), value, hotelId, actorId)) throw new Error("Unrecognized inventory response; keep the saved attempt and retry it.");
+      }
       if (attempt.operation === "RESERVATION_CHECK_OUT") {
         const expected = JSON.parse(attempt.body) as { reservationId?: unknown; expectedFolioBalances?: unknown };
         const actual = value as { ok?: unknown; reservationId?: unknown; folioId?: unknown; folioIds?: unknown; required?: unknown; paid?: unknown; balance?: unknown; replay?: unknown };

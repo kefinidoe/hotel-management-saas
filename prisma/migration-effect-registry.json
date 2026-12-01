@@ -510,10 +510,154 @@
       "sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
       "line_count": 47,
       "top_level_statement_count": 9,
-      "candidate_entry_count": 0,
-      "coverage_status": "INCOMPLETE — effects not decomposed or independently verified",
+      "candidate_entry_count": 39,
+      "coverage_status": "INCOMPLETE — source decomposed into unverified candidates; coverage and catalog mapping not independently reviewed",
       "unresolved_statements": [
-        "All 9 statements and table constraints require independently reviewed effect decomposition and exact catalog verification."
+        "Validate all 9 statements, 25 column and 5 inline constraint candidates against exact catalogs and conditional enum behavior; independent review and data/execution provenance remain required."
+      ]
+    },
+    {
+      "number": 35,
+      "name": "20261118120000_closed_folio_corrections",
+      "sha256": "9381253ba4cff50a732a3d3c795e7c1b9aece22ea5dbc572211aa5d642449309",
+      "line_count": 41,
+      "top_level_statement_count": 6,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Inspect table, indexes, foreign keys, checks and both trigger/function definitions; verify writer compatibility, roles and existing data."
+      ]
+    },
+    {
+      "number": 36,
+      "name": "20261119120000_invoice_financial_integrity",
+      "sha256": "940f3bb005423913d86a852d48faa0320880bc8a97d39824a9a7931ec34588f9",
+      "line_count": 23,
+      "top_level_statement_count": 3,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Inspect index, validated composite foreign key and finite-value check; verify historical tenant links and non-finite amounts before execution."
+      ]
+    },
+    {
+      "number": 37,
+      "name": "20261120120000_financial_numeric_guards",
+      "sha256": "fc1a4fd24256fee1d77bc01f9a6e8986d46ec1a5f28c10b66dd3ee6307bb5f64",
+      "line_count": 21,
+      "top_level_statement_count": 7,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Inspect validated finite-value checks, truncate trigger and historical data; verify role permissions, deployment locks and all financial writers."
+      ]
+    },
+    {
+      "number": 38,
+      "name": "20261121120000_payment_reversal_integrity",
+      "sha256": "635c611ef49e3eb8a8f729a937e910a26a8ac43084cf5401ce10f0d1262578fa",
+      "line_count": 80,
+      "top_level_statement_count": 7,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review historical reversal preflight, completed-payment immutability, manager membership and deferred audit checks, runtime role privileges and concurrency."
+      ]
+    },
+    {
+      "number": 39,
+      "name": "20261122120000_folio_correction_reversal_exclusion",
+      "sha256": "126c88a2e26e62a61b1425d91f07e29b84f2b698007fd313908c4cabc4e47b3e",
+      "line_count": 58,
+      "top_level_statement_count": 12,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review mixed-history preflight, immutable mode backfill and conflict-arbitration triggers, truncate prevention, privileges, data volume and concurrency."
+      ]
+    },
+    {
+      "number": 40,
+      "name": "20261123120000_closed_adjustment_evidence",
+      "sha256": "05f999c095b59789b6a69c0c4ed3acd80006175ecfcf776dfc744b665fab602d",
+      "line_count": 56,
+      "top_level_statement_count": 6,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review historical and deferred correction evidence checks, role membership, runtime permissions, locks and incompatibilities."
+      ]
+    },
+    {
+      "number": 41,
+      "name": "20261124120000_correction_capacity_reservations",
+      "sha256": "d5a91084f2c38f67dfb3e8d4f05ba94f3c7f191db76cf36ee0be1f8213041f09",
+      "line_count": 51,
+      "top_level_statement_count": 7,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review backfill, atomic capacity reservation, mutable counter permissions, source item mutation races and lock ordering."
+      ]
+    },
+    {
+      "number": 42,
+      "name": "20261125120000_closed_folio_immutability",
+      "sha256": "cb327b801b050d904bd4766fd179180906ef34f58ff0c9f151b4da3e7fb1a4fc",
+      "line_count": 31,
+      "top_level_statement_count": 4,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review closed-folio deletion/reopening behavior, item locks, writer compatibility, privileged roles and insert restrictions."
+      ]
+    },
+    {
+      "number": 43,
+      "name": "20261126120000_closed_folio_insertion_control",
+      "sha256": "825b08b4edb8f1b02a4771e14053d43456aa73bba6eb10554c6a5621f4a2c9e8",
+      "line_count": 23,
+      "top_level_statement_count": 4,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review deferred FK and new item trigger, role permissions, database/application deployment order, old-writer coexistence and parent-row lock ordering."
+      ]
+    },
+    {
+      "number": 44,
+      "name": "20261127120000_closed_folio_settlement_control",
+      "sha256": "f74d00e84f35648497818e4f248cb9fe077e0c4dec0f6c44b7fcf8b7f954e5ae",
+      "line_count": 46,
+      "top_level_statement_count": 2,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review payment lock ordering, settlement actor and audit evidence, direct-writer privileges, preexisting data and coordinated application/schema rollout."
+      ]
+    },
+    {
+      "number": 45,
+      "name": "20261128120000_closed_folio_correction_balance_control",
+      "sha256": "24c49c70875b5861873aa2b0a0bd41e0102bc04078293dfecedbece5d8ebae72",
+      "line_count": 37,
+      "top_level_statement_count": 4,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Independently review parent-row versioning, isolation/lock ordering, bulk writer throughput, deployment and database role privileges."
+      ]
+    },
+    {
+      "number": 46,
+      "name": "20261129120000_checkout_evidence_control",
+      "sha256": "7a12a974d82477a0c3a089e7e99c4a814c7970e3e1a2c83da2b1e0dea33cc104",
+      "line_count": 82,
+      "top_level_statement_count": 6,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — migration identified, effects not independently decomposed or reviewed",
+      "unresolved_statements": [
+        "Review checkout evidence, old-writer compatibility, database actor impersonation, lock ordering and deployed-data/currency semantics."
       ]
     }
   ],
@@ -27618,6 +27762,1098 @@
       "verification_status": "UNRESOLVED",
       "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
       "evidence_status": "DIRECT SQL OBSERVED; semantic interpretation and independent review pending"
+    },
+    {
+      "id": "M34-S001-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 4,
+        "end": 4
+      },
+      "statement_number": 1,
+      "sql_operation": "enum_value",
+      "conditional_branch": "ADD VALUE IF NOT EXISTS; existing label may be in a different position",
+      "object_name": "SubscriptionStatus.RESTRICTED",
+      "object_type": "enum_value",
+      "source_statement": "ALTER TYPE \"SubscriptionStatus\" ADD VALUE IF NOT EXISTS 'RESTRICTED' BEFORE 'SUSPENDED';",
+      "candidate_object_definition": "ALTER TYPE \"SubscriptionStatus\" ADD VALUE IF NOT EXISTS 'RESTRICTED' BEFORE 'SUSPENDED';",
+      "catalog_properties_to_check": [
+        "pg_type/pg_namespace identity and pg_enum label order; IF NOT EXISTS does not repair an existing wrong order"
+      ]
+    },
+    {
+      "id": "M34-S002-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 5,
+        "end": 5
+      },
+      "statement_number": 2,
+      "sql_operation": "enum_value",
+      "conditional_branch": "ADD VALUE IF NOT EXISTS; existing label may be in a different position",
+      "object_name": "SubscriptionStatus.READ_ONLY",
+      "object_type": "enum_value",
+      "source_statement": "ALTER TYPE \"SubscriptionStatus\" ADD VALUE IF NOT EXISTS 'READ_ONLY' BEFORE 'SUSPENDED';",
+      "candidate_object_definition": "ALTER TYPE \"SubscriptionStatus\" ADD VALUE IF NOT EXISTS 'READ_ONLY' BEFORE 'SUSPENDED';",
+      "catalog_properties_to_check": [
+        "pg_type/pg_namespace identity and pg_enum label order; IF NOT EXISTS does not repair an existing wrong order"
+      ]
+    },
+    {
+      "id": "M34-S003-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 7,
+        "end": 7
+      },
+      "statement_number": 3,
+      "sql_operation": "enum",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoiceStatus",
+      "object_type": "enum",
+      "source_statement": "CREATE TYPE \"SubscriptionInvoiceStatus\" AS ENUM ('ISSUED', 'PAID', 'PAST_DUE', 'VOID');",
+      "candidate_object_definition": "CREATE TYPE \"SubscriptionInvoiceStatus\" AS ENUM ('ISSUED', 'PAID', 'PAST_DUE', 'VOID');",
+      "catalog_properties_to_check": [
+        "pg_type/pg_namespace identity and exact ordered pg_enum labels"
+      ]
+    },
+    {
+      "id": "M34-S004-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 9,
+        "end": 41
+      },
+      "statement_number": 4,
+      "sql_operation": "table",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice",
+      "object_type": "table",
+      "source_statement": "CREATE TABLE \"SubscriptionInvoice\" (\n    \"id\" TEXT NOT NULL,\n    \"hotelId\" TEXT NOT NULL,\n    \"subscriptionId\" TEXT NOT NULL,\n    \"invoiceNumber\" TEXT NOT NULL,\n    \"status\" \"SubscriptionInvoiceStatus\" NOT NULL DEFAULT 'ISSUED',\n    \"planId\" TEXT NOT NULL,\n    \"planName\" TEXT NOT NULL,\n    \"billingInterval\" \"BillingInterval\" NOT NULL DEFAULT 'MONTHLY',\n    \"currency\" TEXT NOT NULL DEFAULT 'KES',\n    \"subtotal\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"taxAmount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"amount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"amountPaid\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"periodStartsAt\" TIMESTAMP(3) NOT NULL,\n    \"periodEndsAt\" TIMESTAMP(3) NOT NULL,\n    \"issuedAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"dueAt\" TIMESTAMP(3),\n    \"paidAt\" TIMESTAMP(3),\n    \"paymentMethod\" TEXT,\n    \"paymentReference\" TEXT,\n    \"recordedByUserId\" TEXT,\n    \"notes\" TEXT,\n    \"metadata\" JSONB,\n    \"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL,\n\n    CONSTRAINT \"SubscriptionInvoice_pkey\" PRIMARY KEY (\"id\"),\n    CONSTRAINT \"SubscriptionInvoice_hotelId_fkey\" FOREIGN KEY (\"hotelId\") REFERENCES \"Hotel\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE,\n    CONSTRAINT \"SubscriptionInvoice_subscriptionId_fkey\" FOREIGN KEY (\"subscriptionId\") REFERENCES \"Subscription\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE,\n    CONSTRAINT \"SubscriptionInvoice_recordedByUserId_fkey\" FOREIGN KEY (\"recordedByUserId\") REFERENCES \"User\"(\"id\") ON DELETE SET NULL ON UPDATE CASCADE,\n    CONSTRAINT \"SubscriptionInvoice_amounts_nonnegative\" CHECK (\"subtotal\" >= 0 AND \"taxAmount\" >= 0 AND \"amount\" >= 0 AND \"amountPaid\" >= 0)\n);",
+      "candidate_object_definition": "CREATE TABLE \"SubscriptionInvoice\" (\n    \"id\" TEXT NOT NULL,\n    \"hotelId\" TEXT NOT NULL,\n    \"subscriptionId\" TEXT NOT NULL,\n    \"invoiceNumber\" TEXT NOT NULL,\n    \"status\" \"SubscriptionInvoiceStatus\" NOT NULL DEFAULT 'ISSUED',\n    \"planId\" TEXT NOT NULL,\n    \"planName\" TEXT NOT NULL,\n    \"billingInterval\" \"BillingInterval\" NOT NULL DEFAULT 'MONTHLY',\n    \"currency\" TEXT NOT NULL DEFAULT 'KES',\n    \"subtotal\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"taxAmount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"amount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"amountPaid\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n    \"periodStartsAt\" TIMESTAMP(3) NOT NULL,\n    \"periodEndsAt\" TIMESTAMP(3) NOT NULL,\n    \"issuedAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"dueAt\" TIMESTAMP(3),\n    \"paidAt\" TIMESTAMP(3),\n    \"paymentMethod\" TEXT,\n    \"paymentReference\" TEXT,\n    \"recordedByUserId\" TEXT,\n    \"notes\" TEXT,\n    \"metadata\" JSONB,\n    \"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL,\n\n    CONSTRAINT \"SubscriptionInvoice_pkey\" PRIMARY KEY (\"id\"),\n    CONSTRAINT \"SubscriptionInvoice_hotelId_fkey\" FOREIGN KEY (\"hotelId\") REFERENCES \"Hotel\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE,\n    CONSTRAINT \"SubscriptionInvoice_subscriptionId_fkey\" FOREIGN KEY (\"subscriptionId\") REFERENCES \"Subscription\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE,\n    CONSTRAINT \"SubscriptionInvoice_recordedByUserId_fkey\" FOREIGN KEY (\"recordedByUserId\") REFERENCES \"User\"(\"id\") ON DELETE SET NULL ON UPDATE CASCADE,\n    CONSTRAINT \"SubscriptionInvoice_amounts_nonnegative\" CHECK (\"subtotal\" >= 0 AND \"taxAmount\" >= 0 AND \"amount\" >= 0 AND \"amountPaid\" >= 0)\n);",
+      "catalog_properties_to_check": [
+        "pg_class namespace, table identity and relation kind; inspect columns, defaults, constraints and indexes separately"
+      ]
+    },
+    {
+      "id": "M34-S004-E002",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 10,
+        "end": 10
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.id",
+      "object_type": "column",
+      "source_statement": "    \"id\" TEXT NOT NULL,",
+      "candidate_object_definition": "\"id\" TEXT NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E003",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 11,
+        "end": 11
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.hotelId",
+      "object_type": "column",
+      "source_statement": "    \"hotelId\" TEXT NOT NULL,",
+      "candidate_object_definition": "\"hotelId\" TEXT NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E004",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 12,
+        "end": 12
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.subscriptionId",
+      "object_type": "column",
+      "source_statement": "    \"subscriptionId\" TEXT NOT NULL,",
+      "candidate_object_definition": "\"subscriptionId\" TEXT NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E005",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 13,
+        "end": 13
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.invoiceNumber",
+      "object_type": "column",
+      "source_statement": "    \"invoiceNumber\" TEXT NOT NULL,",
+      "candidate_object_definition": "\"invoiceNumber\" TEXT NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E006",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 14,
+        "end": 14
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.status",
+      "object_type": "column",
+      "source_statement": "    \"status\" \"SubscriptionInvoiceStatus\" NOT NULL DEFAULT 'ISSUED',",
+      "candidate_object_definition": "\"status\" \"SubscriptionInvoiceStatus\" NOT NULL DEFAULT 'ISSUED'",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E007",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 15,
+        "end": 15
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.planId",
+      "object_type": "column",
+      "source_statement": "    \"planId\" TEXT NOT NULL,",
+      "candidate_object_definition": "\"planId\" TEXT NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E008",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 16,
+        "end": 16
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.planName",
+      "object_type": "column",
+      "source_statement": "    \"planName\" TEXT NOT NULL,",
+      "candidate_object_definition": "\"planName\" TEXT NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E009",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 17,
+        "end": 17
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.billingInterval",
+      "object_type": "column",
+      "source_statement": "    \"billingInterval\" \"BillingInterval\" NOT NULL DEFAULT 'MONTHLY',",
+      "candidate_object_definition": "\"billingInterval\" \"BillingInterval\" NOT NULL DEFAULT 'MONTHLY'",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E010",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 18,
+        "end": 18
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.currency",
+      "object_type": "column",
+      "source_statement": "    \"currency\" TEXT NOT NULL DEFAULT 'KES',",
+      "candidate_object_definition": "\"currency\" TEXT NOT NULL DEFAULT 'KES'",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E011",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 19,
+        "end": 19
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.subtotal",
+      "object_type": "column",
+      "source_statement": "    \"subtotal\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,",
+      "candidate_object_definition": "\"subtotal\" DECIMAL(10,2) NOT NULL DEFAULT 0.00",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E012",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 20,
+        "end": 20
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.taxAmount",
+      "object_type": "column",
+      "source_statement": "    \"taxAmount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,",
+      "candidate_object_definition": "\"taxAmount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E013",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 21,
+        "end": 21
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.amount",
+      "object_type": "column",
+      "source_statement": "    \"amount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,",
+      "candidate_object_definition": "\"amount\" DECIMAL(10,2) NOT NULL DEFAULT 0.00",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E014",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 22,
+        "end": 22
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.amountPaid",
+      "object_type": "column",
+      "source_statement": "    \"amountPaid\" DECIMAL(10,2) NOT NULL DEFAULT 0.00,",
+      "candidate_object_definition": "\"amountPaid\" DECIMAL(10,2) NOT NULL DEFAULT 0.00",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E015",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 23,
+        "end": 23
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.periodStartsAt",
+      "object_type": "column",
+      "source_statement": "    \"periodStartsAt\" TIMESTAMP(3) NOT NULL,",
+      "candidate_object_definition": "\"periodStartsAt\" TIMESTAMP(3) NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E016",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 24,
+        "end": 24
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.periodEndsAt",
+      "object_type": "column",
+      "source_statement": "    \"periodEndsAt\" TIMESTAMP(3) NOT NULL,",
+      "candidate_object_definition": "\"periodEndsAt\" TIMESTAMP(3) NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E017",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 25,
+        "end": 25
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.issuedAt",
+      "object_type": "column",
+      "source_statement": "    \"issuedAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,",
+      "candidate_object_definition": "\"issuedAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E018",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 26,
+        "end": 26
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.dueAt",
+      "object_type": "column",
+      "source_statement": "    \"dueAt\" TIMESTAMP(3),",
+      "candidate_object_definition": "\"dueAt\" TIMESTAMP(3)",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E019",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 27,
+        "end": 27
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.paidAt",
+      "object_type": "column",
+      "source_statement": "    \"paidAt\" TIMESTAMP(3),",
+      "candidate_object_definition": "\"paidAt\" TIMESTAMP(3)",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E020",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 28,
+        "end": 28
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.paymentMethod",
+      "object_type": "column",
+      "source_statement": "    \"paymentMethod\" TEXT,",
+      "candidate_object_definition": "\"paymentMethod\" TEXT",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E021",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 29,
+        "end": 29
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.paymentReference",
+      "object_type": "column",
+      "source_statement": "    \"paymentReference\" TEXT,",
+      "candidate_object_definition": "\"paymentReference\" TEXT",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E022",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 30,
+        "end": 30
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.recordedByUserId",
+      "object_type": "column",
+      "source_statement": "    \"recordedByUserId\" TEXT,",
+      "candidate_object_definition": "\"recordedByUserId\" TEXT",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E023",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 31,
+        "end": 31
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.notes",
+      "object_type": "column",
+      "source_statement": "    \"notes\" TEXT,",
+      "candidate_object_definition": "\"notes\" TEXT",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E024",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 32,
+        "end": 32
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.metadata",
+      "object_type": "column",
+      "source_statement": "    \"metadata\" JSONB,",
+      "candidate_object_definition": "\"metadata\" JSONB",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E025",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 33,
+        "end": 33
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.createdAt",
+      "object_type": "column",
+      "source_statement": "    \"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,",
+      "candidate_object_definition": "\"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E026",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 34,
+        "end": 34
+      },
+      "statement_number": 4,
+      "sql_operation": "column",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice.updatedAt",
+      "object_type": "column",
+      "source_statement": "    \"updatedAt\" TIMESTAMP(3) NOT NULL,",
+      "candidate_object_definition": "\"updatedAt\" TIMESTAMP(3) NOT NULL",
+      "catalog_properties_to_check": [
+        "pg_attribute type, typmod, attnotnull, attgenerated, collation; pg_attrdef expression and namespace"
+      ]
+    },
+    {
+      "id": "M34-S004-E027",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 36,
+        "end": 36
+      },
+      "statement_number": 4,
+      "sql_operation": "constraint",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_pkey",
+      "object_type": "constraint",
+      "source_statement": "    CONSTRAINT \"SubscriptionInvoice_pkey\" PRIMARY KEY (\"id\"),",
+      "candidate_object_definition": "CONSTRAINT \"SubscriptionInvoice_pkey\" PRIMARY KEY (\"id\")",
+      "catalog_properties_to_check": [
+        "pg_constraint type, validated/deferrable flags, key order, referenced relation/columns, update/delete actions or expression"
+      ]
+    },
+    {
+      "id": "M34-S004-E028",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 37,
+        "end": 37
+      },
+      "statement_number": 4,
+      "sql_operation": "constraint",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_hotelId_fkey",
+      "object_type": "constraint",
+      "source_statement": "    CONSTRAINT \"SubscriptionInvoice_hotelId_fkey\" FOREIGN KEY (\"hotelId\") REFERENCES \"Hotel\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE,",
+      "candidate_object_definition": "CONSTRAINT \"SubscriptionInvoice_hotelId_fkey\" FOREIGN KEY (\"hotelId\") REFERENCES \"Hotel\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE",
+      "catalog_properties_to_check": [
+        "pg_constraint type, validated/deferrable flags, key order, referenced relation/columns, update/delete actions or expression"
+      ]
+    },
+    {
+      "id": "M34-S004-E029",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 38,
+        "end": 38
+      },
+      "statement_number": 4,
+      "sql_operation": "constraint",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_subscriptionId_fkey",
+      "object_type": "constraint",
+      "source_statement": "    CONSTRAINT \"SubscriptionInvoice_subscriptionId_fkey\" FOREIGN KEY (\"subscriptionId\") REFERENCES \"Subscription\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE,",
+      "candidate_object_definition": "CONSTRAINT \"SubscriptionInvoice_subscriptionId_fkey\" FOREIGN KEY (\"subscriptionId\") REFERENCES \"Subscription\"(\"id\") ON DELETE RESTRICT ON UPDATE CASCADE",
+      "catalog_properties_to_check": [
+        "pg_constraint type, validated/deferrable flags, key order, referenced relation/columns, update/delete actions or expression"
+      ]
+    },
+    {
+      "id": "M34-S004-E030",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 39,
+        "end": 39
+      },
+      "statement_number": 4,
+      "sql_operation": "constraint",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_recordedByUserId_fkey",
+      "object_type": "constraint",
+      "source_statement": "    CONSTRAINT \"SubscriptionInvoice_recordedByUserId_fkey\" FOREIGN KEY (\"recordedByUserId\") REFERENCES \"User\"(\"id\") ON DELETE SET NULL ON UPDATE CASCADE,",
+      "candidate_object_definition": "CONSTRAINT \"SubscriptionInvoice_recordedByUserId_fkey\" FOREIGN KEY (\"recordedByUserId\") REFERENCES \"User\"(\"id\") ON DELETE SET NULL ON UPDATE CASCADE",
+      "catalog_properties_to_check": [
+        "pg_constraint type, validated/deferrable flags, key order, referenced relation/columns, update/delete actions or expression"
+      ]
+    },
+    {
+      "id": "M34-S004-E031",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 40,
+        "end": 40
+      },
+      "statement_number": 4,
+      "sql_operation": "constraint",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_amounts_nonnegative",
+      "object_type": "constraint",
+      "source_statement": "    CONSTRAINT \"SubscriptionInvoice_amounts_nonnegative\" CHECK (\"subtotal\" >= 0 AND \"taxAmount\" >= 0 AND \"amount\" >= 0 AND \"amountPaid\" >= 0)",
+      "candidate_object_definition": "CONSTRAINT \"SubscriptionInvoice_amounts_nonnegative\" CHECK (\"subtotal\" >= 0 AND \"taxAmount\" >= 0 AND \"amount\" >= 0 AND \"amountPaid\" >= 0)",
+      "catalog_properties_to_check": [
+        "pg_constraint type, validated/deferrable flags, key order, referenced relation/columns, update/delete actions or expression"
+      ]
+    },
+    {
+      "id": "M34-S005-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 43,
+        "end": 43
+      },
+      "statement_number": 5,
+      "sql_operation": "index",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_invoiceNumber_key",
+      "object_type": "index",
+      "source_statement": "CREATE UNIQUE INDEX \"SubscriptionInvoice_invoiceNumber_key\" ON \"SubscriptionInvoice\"(\"invoiceNumber\");",
+      "candidate_object_definition": "CREATE UNIQUE INDEX \"SubscriptionInvoice_invoiceNumber_key\" ON \"SubscriptionInvoice\"(\"invoiceNumber\");",
+      "catalog_properties_to_check": [
+        "pg_index uniqueness, validity/readiness, indexed key order, expressions/predicate, owning relation and namespace"
+      ]
+    },
+    {
+      "id": "M34-S006-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 44,
+        "end": 44
+      },
+      "statement_number": 6,
+      "sql_operation": "index",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_paymentReference_key",
+      "object_type": "index",
+      "source_statement": "CREATE UNIQUE INDEX \"SubscriptionInvoice_paymentReference_key\" ON \"SubscriptionInvoice\"(\"paymentReference\");",
+      "candidate_object_definition": "CREATE UNIQUE INDEX \"SubscriptionInvoice_paymentReference_key\" ON \"SubscriptionInvoice\"(\"paymentReference\");",
+      "catalog_properties_to_check": [
+        "pg_index uniqueness, validity/readiness, indexed key order, expressions/predicate, owning relation and namespace"
+      ]
+    },
+    {
+      "id": "M34-S007-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 45,
+        "end": 45
+      },
+      "statement_number": 7,
+      "sql_operation": "index",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_hotelId_issuedAt_idx",
+      "object_type": "index",
+      "source_statement": "CREATE INDEX \"SubscriptionInvoice_hotelId_issuedAt_idx\" ON \"SubscriptionInvoice\"(\"hotelId\", \"issuedAt\");",
+      "candidate_object_definition": "CREATE INDEX \"SubscriptionInvoice_hotelId_issuedAt_idx\" ON \"SubscriptionInvoice\"(\"hotelId\", \"issuedAt\");",
+      "catalog_properties_to_check": [
+        "pg_index uniqueness, validity/readiness, indexed key order, expressions/predicate, owning relation and namespace"
+      ]
+    },
+    {
+      "id": "M34-S008-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 46,
+        "end": 46
+      },
+      "statement_number": 8,
+      "sql_operation": "index",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_subscriptionId_issuedAt_idx",
+      "object_type": "index",
+      "source_statement": "CREATE INDEX \"SubscriptionInvoice_subscriptionId_issuedAt_idx\" ON \"SubscriptionInvoice\"(\"subscriptionId\", \"issuedAt\");",
+      "candidate_object_definition": "CREATE INDEX \"SubscriptionInvoice_subscriptionId_issuedAt_idx\" ON \"SubscriptionInvoice\"(\"subscriptionId\", \"issuedAt\");",
+      "catalog_properties_to_check": [
+        "pg_index uniqueness, validity/readiness, indexed key order, expressions/predicate, owning relation and namespace"
+      ]
+    },
+    {
+      "id": "M34-S009-E001",
+      "migration_name": "20261117120000_subscription_lifecycle_and_invoices",
+      "raw_sql_sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "schema_namespace": "UNQUALIFIED: resolve search_path, do not assume public",
+      "expected_before_state": "UNRESOLVED: inspect preceding migration effects, target schema and historical execution",
+      "expected_after_state": "Candidate definition only; compare exact catalog state in the correct namespace",
+      "expected_absence_or_removal_conditions": "UNRESOLVED: no later repository migration in this manifest; target may contain unmanaged changes",
+      "data_transformation_or_execution_history_requirements": "Catalog state alone does not establish migration execution, data correctness, or exclusive provenance",
+      "later_migrations_that_modify_or_supersede": "None later in the current 34-file release; re-evaluate on future changes",
+      "verification_status": "UNRESOLVED",
+      "reviewer_status": "NOT INDEPENDENTLY REVIEWED",
+      "evidence_status": "DIRECT SQL OBSERVED; candidate catalog mapping requires independent review",
+      "source_line_range": {
+        "start": 47,
+        "end": 47
+      },
+      "statement_number": 9,
+      "sql_operation": "index",
+      "conditional_branch": "top-level; no IF NOT EXISTS",
+      "object_name": "SubscriptionInvoice_status_idx",
+      "object_type": "index",
+      "source_statement": "CREATE INDEX \"SubscriptionInvoice_status_idx\" ON \"SubscriptionInvoice\"(\"status\");",
+      "candidate_object_definition": "CREATE INDEX \"SubscriptionInvoice_status_idx\" ON \"SubscriptionInvoice\"(\"status\");",
+      "catalog_properties_to_check": [
+        "pg_index uniqueness, validity/readiness, indexed key order, expressions/predicate, owning relation and namespace"
+      ]
     }
   ],
   "special_case_findings": {
@@ -27632,8 +28868,20 @@
     "30_and_33": "#30 UPPER(BTRIM(metadata referenceCode)) partial unique AuditLog index differs from #33 ASCII uppercase and removal of six ASCII whitespace characters from Payment.reference; #33 backfills only unique per-hotel groups.",
     "31": "Conditional repair can leave schema equivalent to a database where repair did not execute; require trustworthy execution history.",
     "32_and_33": "#32 dynamic function/triggers and FK replacements and #33 normalization function and trigger require exact full semantic comparison; body presence/name is insufficient.",
-    "34": "Adds RESTRICTED and READ_ONLY enum values, SubscriptionInvoiceStatus enum, SubscriptionInvoice table with three foreign keys and a nonnegative check, and five indexes including globally unique invoice number and nullable payment reference. IF NOT EXISTS enum additions do not prove enum order. Independent verification and reconciliation are required; independent foreign keys do not enforce matching hotel and subscription tenants, and CHECK does not establish all financial invariants."
+    "34": "Adds RESTRICTED and READ_ONLY enum values, SubscriptionInvoiceStatus enum, SubscriptionInvoice table with three foreign keys and a nonnegative check, and five indexes including globally unique invoice number and nullable payment reference. IF NOT EXISTS enum additions do not prove enum order. Independent verification and reconciliation are required; independent foreign keys do not enforce matching hotel and subscription tenants, and CHECK does not establish all financial invariants. Source-level candidate decomposition added; no independent review or target catalog validation is implied.",
+    "35": "Creates correction records and item immutability guards; catalog and all-writer review remain incomplete.",
+    "36": "Validates tenant linkage and finite invoice amounts without rewriting historical records; invalid legacy rows abort migration. Review exact catalog, data, permissions and locks.",
+    "37": "Adds six validated financial NaN checks and a correction truncate guard without modifying historical data. Not a comprehensive authorization or ledger enforcement system.",
+    "38": "Validates historical reversal links and protects completed payments; new reversals require management membership and matching deferred audit. Application actor authentication and role privileges remain essential.",
+    "39": "Backfills a durable per-folio mode and prevents corrections/reversals mixing via conflict arbitration; historical mixing aborts migration. Runtime grants and trigger bodies need review.",
+    "40": "Checks historical correction evidence and requires active management plus matching posting and audit at transaction commit; direct database actor identity is not authenticated.",
+    "41": "Backfills and reserves per-source correction capacity atomically; counter can be inflated by direct writers and source mutation/privileges require further review.",
+    "42": "Protects closed folio identity and existing items using parent locks; inserts to closed folios and other financial writers require separate controls.",
+    "43": "Closed folio item inserts require a reserved correction; posting FK is deferred. Walk-in POS and correction app changes require coordinated rollout.",
+    "44": "Serializes payment writes against folio closure and requires selected manager, balance, method and prior audit evidence for new closed-folio settlements. Direct writers can forge audit or actor identity.",
+    "45": "Serializes closed correction with payments via versioned parent writes and rejects balance-crossing corrections; does not establish authenticated database actors or all-writer checkout integrity.",
+    "46": "Requires selected active-staff, folio balance and audit evidence at new checkout; immutable checked-out reservation identity. Does not authenticate shared database actors."
   },
-  "registry_revision": "1E-A-partial-2026-11-03-mainline-34",
+  "registry_revision": "1E-A-partial-mainline-46-inventory",
   "stage_1ea_status": "STAGE 1E-A INCOMPLETE — SPECIFIC EFFECTS REMAIN"
 }

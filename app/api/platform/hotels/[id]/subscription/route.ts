@@ -18,7 +18,7 @@ import { hasMaxDecimalPlaces } from "@/lib/billing";
 import { manualSubscriptionPaymentSchema } from "@/lib/manual-subscription-payment";
 import { activateManualSubscription, ManualPaymentConflictError, ManualSubscriptionNotFoundError, ManualActivationForbiddenError, ManualSubscriptionIntegrityError } from "@/lib/activate-manual-subscription";
 import { hotelStatusForSubscription, isKnownSubscriptionStatus } from "@/lib/platform-lifecycle";
-import { getBillingHistoryForHotel, issueSubscriptionInvoice, InvoiceIntegrityError } from "@/lib/subscription-invoices";
+import { getBillingHistoryForHotel, issueSubscriptionInvoice, InvoiceIntegrityError, assertInvoiceRowsSafe } from "@/lib/subscription-invoices";
 
 class LifecycleChangedError extends Error {}
 class LifecycleForbiddenError extends Error {}
@@ -261,6 +261,7 @@ export async function PATCH(
         // Lock before checking status so concurrent void/payment transitions
         // cannot overwrite a paid invoice or produce duplicate audit records.
         await tx.$queryRaw`SELECT id FROM "SubscriptionInvoice" WHERE id = ${parsed.data.invoiceId} AND "hotelId" = ${hotelId} FOR UPDATE`;
+        await assertInvoiceRowsSafe(tx, hotelId, parsed.data.invoiceId);
         const existing = await tx.subscriptionInvoice.findFirst({
           where: { id: parsed.data.invoiceId, hotelId },
         });
@@ -305,6 +306,9 @@ export async function PATCH(
         invoice: { id: updated.id, invoiceNumber: updated.invoiceNumber, status: updated.status },
       });
     } catch (error: any) {
+      if (error instanceof InvoiceIntegrityError) {
+        return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });
+      }
       if (error?.message === "INVOICE_NOT_FOUND") {
         return NextResponse.json({ error: "NOT_FOUND", message: "Invoice not found for this hotel." }, { status: 404 });
       }

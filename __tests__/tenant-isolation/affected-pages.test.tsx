@@ -229,6 +229,16 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     expect(JSON.stringify(element.props)).not.toContain("B secret type");
   });
 
+  it("queries front desk arrivals for the hotel's calendar day", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-03T22:30:00Z"));
+      mocks.reservationFindMany.mockResolvedValue([]); mocks.roomFindMany.mockResolvedValue([]); mocks.roomTypeFindMany.mockResolvedValue([]);
+      await FrontDeskPage();
+      expect(mocks.reservationFindMany.mock.calls[0][0].where.OR[0].checkInDate).toEqual({ gte: new Date("2026-11-04T00:00:00Z"), lt: new Date("2026-11-05T00:00:00Z") });
+    } finally { vi.useRealTimers(); }
+  });
+
   it("serializes the latest frozen full price and breakdown for arrivals", async () => {
     const now = new Date();
     const row = {
@@ -257,6 +267,18 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     mocks.roomTypeFindMany.mockResolvedValue([]);
     const page = (await FrontDeskPage()).props.children as any;
     expect(page.props.arrivals[0].pricingLines).toEqual([{ label: "Room", amount: 5500 }, { label: "Discount", amount: -500 }]);
+  });
+
+  it("bounds inventory daily totals to the hotel's local day", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-03T22:30:00Z"));
+      mocks.inventoryItemFindMany.mockResolvedValue([]); mocks.stockMovementFindMany.mockResolvedValue([]); mocks.purchaseFindMany.mockResolvedValue([]);
+      await InventoryPage();
+      const expected = { gte: new Date("2026-11-03T21:00:00Z"), lt: new Date("2026-11-04T21:00:00Z") };
+      expect(mocks.stockMovementFindMany.mock.calls[0][0].where.createdAt).toEqual(expected);
+      expect(mocks.purchaseFindMany.mock.calls[0][0].where.purchaseDate).toEqual(expected);
+    } finally { vi.useRealTimers(); }
   });
 
   it("scopes inventory, movement-to-item relations, and purchasing records", async () => {

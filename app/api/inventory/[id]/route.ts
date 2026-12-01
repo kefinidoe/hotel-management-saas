@@ -1,3 +1,4 @@
+import { updateInventoryMetadata } from "@/lib/inventory-metadata-handler";
 import { assertHistoryFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -5,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { inventoryRequest } from "@/lib/inventory-idempotency";
 import { checkInventoryContext } from "@/lib/financial-mutation-validation";
 import { syncLowStockAlerts } from "@/lib/notifications";
+import { assertAdjustmentReplayEvidence, InvalidInventoryReplayEvidenceError } from "@/lib/inventory-replay-evidence";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 
 export async function GET(
@@ -109,6 +111,14 @@ export async function PATCH(
     body = parsed as Record<string, unknown>;
   } catch { return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); }
 
+  if ((req.headers.has("idempotency-key") || req.headers.has("x-idempotency-key")) && ("expected" in body || "data" in body)) {
+    const response = await updateInventoryMetadata(req, id, tenant.hotelId, tenant.userId, body);
+    // Reorder levels and item names affect alerts, just as stock changes do.
+    // This remains best-effort and runs after the edit has committed.
+    if (response.ok) await syncLowStockAlerts(tenant.hotelId);
+    return response;
+  }
+
   const item = await prisma.inventoryItem.findUnique({
     where: { id_hotelId: { id, hotelId: tenant.hotelId } },
   });
@@ -149,7 +159,7 @@ export async function PATCH(
         reference: typeof body.reason === "string" ? body.reason.trim() || "Manual adjustment" : "Manual adjustment", userId: tenant.userId,
       } });
       return { status: 200, body: { ok: true, movement } };
-    });
+    }, { fingerprintVersion: "inventory-evidence-v1", expectedStatus: 200, validateReplay: (tx, saved) => assertAdjustmentReplayEvidence(tx, tenant.hotelId, tenant.userId, id, body, saved) });
 
     if (response.ok) await syncLowStockAlerts(tenant.hotelId);
     return response;
@@ -207,15 +217,30 @@ export async function DELETE(
   const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
   if (mismatch) return mismatch;
 
-  // The stock writers lock this same row through their conditional updates.
-  // Read history only after acquiring the lock, at READ COMMITTED, so a writer
-  // that committed while we waited is visible before deciding whether to delete.
+  // Keyed first-party removals preserve the reviewed stock version and SKU and
+  // store the outcome atomically, even when the item itself is deleted.
+  const keyed = req.headers.has("idempotency-key") || req.headers.has("x-idempotency-key");
+  let reviewed: { expectedSku: string; expectedStockVersion: number } | null = null;
+  if (keyed) {
+    if (req.headers.get("x-expected-hotel-id") !== tenant.hotelId || req.headers.get("x-expected-actor-id") !== tenant.userId) return NextResponse.json({ error: "Valid hotel and user context are required." }, { status: 409 });
+    let input: unknown;
+    try { input = await req.json(); } catch { return NextResponse.json({ error: "Reviewed item details are required." }, { status: 400 }); }
+    if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Reviewed item details are required." }, { status: 400 });
+    const data = input as Record<string, unknown>;
+    if (Object.keys(data).sort().join(",") !== "expectedSku,expectedStockVersion" || typeof data.expectedSku !== "string" || !data.expectedSku.trim() || data.expectedSku.length > 200 ||
+        typeof data.expectedStockVersion !== "number" || !Number.isSafeInteger(data.expectedStockVersion) || data.expectedStockVersion < 0) return NextResponse.json({ error: "Invalid reviewed item details." }, { status: 400 });
+    reviewed = { expectedSku: data.expectedSku, expectedStockVersion: data.expectedStockVersion };
+  }
+
+  // Stock writers take the same item-row lock. At READ COMMITTED, history is
+  // read only after that lock, including writers which committed while waiting.
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "InventoryItem" WHERE id = ${id} AND "hotelId" = ${tenant.hotelId} FOR UPDATE
+    const remove = async (tx: Prisma.TransactionClient) => {
+      const locked = await tx.$queryRaw<{ id: string; sku: string; stockVersion: number; isActive: boolean }[]>`
+        SELECT id,sku,"stockVersion","isActive" FROM "InventoryItem" WHERE id = ${id} AND "hotelId" = ${tenant.hotelId} FOR UPDATE
       `;
-      if (locked.length === 0) return null;
+      if (locked.length === 0) return { status: 404, body: { error: "Item not found." } };
+      if (reviewed && (locked[0].sku !== reviewed.expectedSku || locked[0].stockVersion !== reviewed.expectedStockVersion || !locked[0].isActive)) return { status: 409, body: { error: "The item changed. Refresh inventory before removing it." } };
       const [purchaseCount, wastageCount, movementCount, recipeCount] = await Promise.all([
         tx.purchase.count({ where: { hotelId: tenant.hotelId, inventoryItemId: id } }),
         tx.wastage.count({ where: { hotelId: tenant.hotelId, inventoryItemId: id } }),
@@ -224,13 +249,19 @@ export async function DELETE(
       ]);
       if (purchaseCount || wastageCount || movementCount || recipeCount) {
         await tx.inventoryItem.update({ where: { id_hotelId: { id, hotelId: tenant.hotelId } }, data: { isActive: false } });
-        return "deactivated" as const;
+        return { status: 200, body: { id, mode: "deactivated" } };
       }
       await tx.inventoryItem.delete({ where: { id_hotelId: { id, hotelId: tenant.hotelId } } });
-      return "deleted" as const;
-    }, { isolationLevel: "ReadCommitted" });
-    if (!result) return NextResponse.json({ error: "Item not found." }, { status: 404 });
-    return NextResponse.json({ mode: result });
+      return { status: 200, body: { id, mode: "deleted" } };
+    };
+    if (reviewed) return await inventoryRequest(req, tenant.hotelId, tenant.userId, "INVENTORY_REMOVE", { id, ...reviewed }, remove, {
+      fingerprintVersion: "inventory-removal-v1", expectedStatus: 200, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+      validateReplay: async (_tx, saved) => {
+        if (!saved || typeof saved !== "object" || Array.isArray(saved) || (saved as { id?: unknown }).id !== id || !["deleted", "deactivated"].includes(String((saved as { mode?: unknown }).mode))) throw new InvalidInventoryReplayEvidenceError();
+      },
+    });
+    const result = await prisma.$transaction(remove, { isolationLevel: "ReadCommitted" });
+    return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     // A foreign-key or transaction conflict must not be presented as removal.
     if (error && typeof error === "object" && "code" in error && ["P2003", "P2025", "P2034"].includes(String(error.code))) {

@@ -2,7 +2,7 @@ import { assertFolioFinancialNumbers, assertFolioFinancialLinks, InvalidFinancia
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
-import { folioTotals } from "@/lib/billing";
+import { financialJsonTotals, FinancialPrecisionError, folioTotalsExact } from "@/lib/billing";
 import { folioFinancialFingerprint } from "@/lib/folio-financial-snapshot";
 import { hasRole } from "@/lib/permissions";
 
@@ -46,10 +46,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!folio) return null;
 
   const completedPayments = folio.payments.filter((payment) => payment.status === "COMPLETED");
-  const totals = folioTotals(
+  const totals = financialJsonTotals(folioTotalsExact(
     folio.items.map((item) => String(item.total)),
     completedPayments.map((payment) => String(payment.amount))
-  );
+  ));
   // Reasons and audit actors are management-only. The query is constrained to
   // payment IDs already loaded through the authenticated hotel's folio.
   const manager = hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT);
@@ -96,6 +96,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   };
     }, { isolationLevel: "RepeatableRead" });
   } catch (error) {
+    if (error instanceof FinancialPrecisionError) return NextResponse.json({ error: "Folio totals exceed supported precision. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     if ((error instanceof InvalidFinancialNumericError || error instanceof InvalidFinancialLinkError)) return NextResponse.json({ error: "Folio contains invalid financial amounts or links. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     throw error;
   }

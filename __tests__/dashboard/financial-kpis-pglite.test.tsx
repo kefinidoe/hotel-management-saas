@@ -39,9 +39,9 @@ afterAll(async () => { await state.db.close(); state.db = null; });
 describe("dashboard per-folio totals on disposable SQL storage", () => {
   it("reports debt and credit separately, including reversals, excluding pending and foreign rows", async () => {
     const content = text(await DashboardPage());
-    expect(content).toContain("KES 60");
-    expect(content).toContain("KES 40");
-    expect(content).not.toContain("KES 9,999");
+    expect(content).toContain("60");
+    expect(content).toContain("40");
+    expect(content).not.toContain("9,999");
   });
   it("withholds totals for a foreign payment linked to a local folio", async () => {
     await state.db.exec(`INSERT INTO "Payment" ("folioId","hotelId","paymentMethodId",amount,status) VALUES ('credit','hotel-b','cash',500,'COMPLETED')`);

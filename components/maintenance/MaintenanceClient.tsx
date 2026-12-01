@@ -177,7 +177,7 @@ function NewTicketModal({
     if (!current) {
       if (!globalThis.crypto?.randomUUID) { setLocalError("A secure request identifier is unavailable. No ticket was submitted."); return; }
       current = { hotelId: activeTenantId, userId: activeUserId, key: crypto.randomUUID(), payload: { title, description, roomId: roomId || null, priority, takeOutOfService } };
-      try { sessionStorage.setItem(maintenanceRecoveryKey, JSON.stringify(current)); setAttempt(current); }
+      try { sessionStorage.setItem(maintenanceRecoveryKey, JSON.stringify(current)); if (sessionStorage.getItem(maintenanceRecoveryKey) !== JSON.stringify(current)) throw new Error(); setAttempt(current); }
       catch { setLocalError("The recovery record could not be saved. No ticket was submitted."); return; }
     }
     busy.current = true; setLoading(true); setLocalError(null); onError(null);
@@ -188,13 +188,13 @@ function NewTicketModal({
         body: JSON.stringify(current.payload),
       });
       if (!ticket || typeof ticket !== "object" || typeof (ticket as { id?: unknown }).id !== "string") throw new Error("Invalid ticket response.");
-      try { sessionStorage.removeItem(maintenanceRecoveryKey); setAttempt(null); }
+      try { sessionStorage.removeItem(maintenanceRecoveryKey); if (sessionStorage.getItem(maintenanceRecoveryKey) !== null) throw new Error(); setAttempt(null); }
       catch { setLocalError("The ticket was recorded, but its recovery record could not be cleared. Retry the same request; do not create another."); onCreated(); return; }
       onCreated(); onClose();
     } catch (error) {
       const rejected = !existing && error instanceof ApiRequestError && [400, 401, 403, 404, 422].includes(error.status ?? 0);
       if (rejected) {
-        try { sessionStorage.removeItem(maintenanceRecoveryKey); setAttempt(null); setLocalError(apiErrorMessage(error, "Could not create ticket.")); }
+        try { sessionStorage.removeItem(maintenanceRecoveryKey); if (sessionStorage.getItem(maintenanceRecoveryKey) !== null) throw new Error(); setAttempt(null); setLocalError(apiErrorMessage(error, "Could not create ticket.")); }
         catch { setLocalError("The request was rejected but the recovery record could not be cleared. Verify it before trying again."); }
       } else { setLocalError("The ticket outcome is uncertain. Retry the same request; do not create another ticket."); onCreated(); }
     } finally { busy.current = false; setLoading(false); }
@@ -328,13 +328,13 @@ function TicketDetailModal({
         body: JSON.stringify(current.payload),
       });
       if (!result || typeof result !== "object" || (result as { id?: unknown }).id !== current.ticketId) throw new Error("Invalid ticket response.");
-      try { sessionStorage.removeItem(updateRecoveryKey); setAttempt(null); }
+      try { sessionStorage.removeItem(updateRecoveryKey); if (sessionStorage.getItem(updateRecoveryKey) !== null) throw new Error(); setAttempt(null); }
       catch { setLocalError("The update was confirmed but its recovery record could not be cleared. Retry the same update."); onSaved(); return; }
       onSaved(); onClose();
     } catch (error) {
       const rejected = !existing && error instanceof ApiRequestError && [400, 401, 403, 404, 422].includes(error.status ?? 0);
       if (rejected) {
-        try { sessionStorage.removeItem(updateRecoveryKey); setAttempt(null); setLocalError(apiErrorMessage(error, "Could not update ticket.")); }
+        try { sessionStorage.removeItem(updateRecoveryKey); if (sessionStorage.getItem(updateRecoveryKey) !== null) throw new Error(); setAttempt(null); setLocalError(apiErrorMessage(error, "Could not update ticket.")); }
         catch { setLocalError("The request was rejected but its recovery record could not be cleared. Verify it before trying again."); }
       } else {
         setLocalError("The update may have been saved or the ticket changed. Retry the same update; if it cannot be confirmed, ask a manager to verify it before clearing the recovery record.");
@@ -346,7 +346,7 @@ function TicketDetailModal({
   function clearVerifiedAttempt() {
     if (loading || !attempt || mismatch) return;
     if (!confirm("Only clear this recovery record after a manager has verified the ticket and audit history. Clearing it does not undo an update. Have you verified the outcome?")) return;
-    try { sessionStorage.removeItem(updateRecoveryKey); setAttempt(null); setLocalError("Recovery record cleared after verification. Close and refresh the ticket before editing."); setBlocked(true); onSaved(); }
+    try { sessionStorage.removeItem(updateRecoveryKey); if (sessionStorage.getItem(updateRecoveryKey) !== null) throw new Error(); setAttempt(null); setLocalError("Recovery record cleared after verification. Close and refresh the ticket before editing."); setBlocked(true); onSaved(); }
     catch { setLocalError("Could not clear the recovery record. No new update was submitted."); }
   }
 

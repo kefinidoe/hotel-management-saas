@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
+import { hotelBusinessDay } from "@/lib/business-day";
 import { DurableMutationProvider } from "@/components/recovery/DurableMutationProvider";
 import { prisma } from "@/lib/prisma";
 import { assertInventoryItemsFinite, assertInventoryDailyTotalsFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
@@ -13,12 +14,11 @@ export const dynamic = "force-dynamic";
 export default async function InventoryPage() {
   const tenant = await requirePageRole(ROLE_GROUPS.MANAGEMENT, "INVENTORY");
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const { instantStart: startOfToday, instantEnd: endOfToday } = hotelBusinessDay(tenant.hotel.timezone);
 
   const readSnapshot = () => prisma.$transaction(async tx => {
     await assertInventoryItemsFinite(tx, tenant.hotelId, false);
-    await assertInventoryDailyTotalsFinite(tx, tenant.hotelId, startOfToday);
+    await assertInventoryDailyTotalsFinite(tx, tenant.hotelId, startOfToday, endOfToday);
     return Promise.all([
     tx.inventoryItem.findMany({
       where: { hotelId: tenant.hotelId, isActive: true },
@@ -28,7 +28,7 @@ export default async function InventoryPage() {
       where: {
         hotelId: tenant.hotelId,
         inventoryItem: { is: { hotelId: tenant.hotelId } },
-        createdAt: { gte: startOfToday },
+        createdAt: { gte: startOfToday, lt: endOfToday },
         type: { in: ["MEAL_SALE", "WASTAGE"] },
       },
       include: { inventoryItem: true },
@@ -37,7 +37,7 @@ export default async function InventoryPage() {
       where: {
         hotelId: tenant.hotelId,
         inventoryItem: { is: { hotelId: tenant.hotelId } },
-        purchaseDate: { gte: startOfToday },
+        purchaseDate: { gte: startOfToday, lt: endOfToday },
       },
     }),
     ]);

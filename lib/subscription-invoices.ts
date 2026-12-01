@@ -36,6 +36,19 @@ export function roundSubscriptionMoney(value: Decimal.Value): Decimal {
   return new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 }
 
+export class InvoiceIntegrityError extends Error {}
+
+function invoiceMoney(value: unknown): Decimal {
+  try {
+    if (value === null || value === undefined || (typeof value !== "string" && typeof value !== "number" && typeof value !== "object")) throw new Error();
+    const decimal = new Decimal(String(value));
+    if (!decimal.isFinite() || decimal.isNegative() || decimal.gt("99999999.99") || decimal.decimalPlaces() > 2) throw new Error();
+    return decimal;
+  } catch {
+    throw new InvoiceIntegrityError("Invoice amount requires review.");
+  }
+}
+
 export function serializeSubscriptionInvoice(inv: {
   id: string;
   hotelId: string;
@@ -59,8 +72,11 @@ export function serializeSubscriptionInvoice(inv: {
   paymentReference?: string | null;
   notes?: string | null;
 }): SerializedSubscriptionInvoice {
-  const amountDec = roundSubscriptionMoney(String(inv.amount ?? 0));
-  const paidDec = roundSubscriptionMoney(String(inv.amountPaid ?? 0));
+  if (!/^[A-Z]{3}$/.test(inv.currency)) throw new InvoiceIntegrityError("Invoice currency requires review.");
+  const subtotalDec = invoiceMoney(inv.subtotal);
+  const taxDec = invoiceMoney(inv.taxAmount);
+  const amountDec = invoiceMoney(inv.amount);
+  const paidDec = invoiceMoney(inv.amountPaid);
   const balanceDec = inv.status === "VOID" ? new Decimal(0) : Decimal.max(0, amountDec.minus(paidDec));
 
   return {
@@ -72,9 +88,9 @@ export function serializeSubscriptionInvoice(inv: {
     planId: inv.planId,
     planName: inv.planName,
     billingInterval: (inv.billingInterval || BillingInterval.MONTHLY) as BillingInterval,
-    currency: inv.currency || "KES",
-    subtotal: roundSubscriptionMoney(String(inv.subtotal ?? 0)).toNumber(),
-    taxAmount: roundSubscriptionMoney(String(inv.taxAmount ?? 0)).toNumber(),
+    currency: inv.currency,
+    subtotal: subtotalDec.toNumber(),
+    taxAmount: taxDec.toNumber(),
     amount: amountDec.toNumber(),
     amountPaid: paidDec.toNumber(),
     balanceDue: roundSubscriptionMoney(balanceDec).toNumber(),
@@ -90,8 +106,6 @@ export function serializeSubscriptionInvoice(inv: {
     downloadPdfUrl: `/api/subscription/invoices/${encodeURIComponent(inv.id)}?format=pdf`,
   };
 }
-
-export class InvoiceIntegrityError extends Error {}
 
 export async function generateNextInvoiceNumber(
   tx: Prisma.TransactionClient,
@@ -142,6 +156,10 @@ export async function issueSubscriptionInvoice(params: {
     // captured atomically with the invoice and audit record.
     await tx.$queryRaw`SELECT id FROM "Hotel" WHERE id = ${params.hotelId} FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM "Subscription" WHERE "hotelId" = ${params.hotelId} FOR UPDATE`;
+    // Native Prisma can turn PostgreSQL numeric NaN into zero. Inspect raw text
+    // while holding the same row lock, before the amount can become an invoice.
+    const invalid = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subscription" WHERE "hotelId" = ${params.hotelId} AND ("amount"::text = 'NaN' OR "amount" < 0)`;
+    if (invalid.length) throw new InvoiceIntegrityError("Subscription amount requires review.");
     const subscription = await tx.subscription.findUnique({ where: { hotelId: params.hotelId } });
     if (!subscription) {
       throw new Error("Subscription not found.");
@@ -222,6 +240,25 @@ export async function issueSubscriptionInvoice(params: {
   });
 }
 
+/** Guard the same repeatable-read snapshot that supplies invoice values. */
+export async function assertInvoiceRowsSafe(tx: Prisma.TransactionClient, hotelId: string, invoiceId?: string) {
+  const bad = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT i.id FROM "SubscriptionInvoice" i
+    LEFT JOIN "Subscription" s ON s.id = i."subscriptionId" AND s."hotelId" = i."hotelId"
+    WHERE i."hotelId" = ${hotelId} AND (${invoiceId ?? null}::text IS NULL OR i.id = ${invoiceId ?? null})
+      AND (s.id IS NULL OR i."subtotal"::text = 'NaN' OR i."taxAmount"::text = 'NaN'
+        OR i."amount"::text = 'NaN' OR i."amountPaid"::text = 'NaN') LIMIT 1
+  `;
+  if (bad.length) throw new InvoiceIntegrityError("Subscription invoice data requires review.");
+}
+
+export async function getSafeSubscriptionInvoice(hotelId: string, invoiceId: string) {
+  return prisma.$transaction(async (tx) => {
+    await assertInvoiceRowsSafe(tx, hotelId, invoiceId);
+    return tx.subscriptionInvoice.findFirst({ where: { id: invoiceId, hotelId } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
 export async function getBillingHistoryForHotel(
   hotelId: string,
   subscription?: {
@@ -233,17 +270,13 @@ export async function getBillingHistoryForHotel(
     metadata?: unknown;
   } | null
 ): Promise<SerializedSubscriptionInvoice[]> {
-  const invoiceModel = (prisma as any).subscriptionInvoice;
-  const rows: any[] =
-    typeof invoiceModel?.findMany === "function"
-      ? await invoiceModel.findMany({
-          where: { hotelId },
-          orderBy: [{ issuedAt: "desc" }, { createdAt: "desc" }],
-          take: 100,
-        })
-      : [];
-
-  const serialized = rows.map(serializeSubscriptionInvoice);
+  const serialized = await prisma.$transaction(async (tx) => {
+    await assertInvoiceRowsSafe(tx, hotelId);
+    const rows = await tx.subscriptionInvoice.findMany({
+      where: { hotelId }, orderBy: [{ issuedAt: "desc" }, { createdAt: "desc" }], take: 100,
+    });
+    return rows.map(serializeSubscriptionInvoice);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   const seenRefs = new Set(
     serialized
       .map((item) => item.paymentReference?.trim().toUpperCase())
@@ -263,8 +296,11 @@ export async function getBillingHistoryForHotel(
     if (rawRef && seenRefs.has(rawRef)) continue;
     if (rawRef) seenRefs.add(rawRef);
 
-    const amount = roundSubscriptionMoney(Number(entry.amountPaid ?? 0) || 0).toNumber();
-    const recordedAt = typeof entry.recordedAt === "string" ? entry.recordedAt : new Date().toISOString();
+    const amount = invoiceMoney(entry.amountPaid).toNumber();
+    if (typeof entry.recordedAt !== "string" || !Number.isFinite(Date.parse(entry.recordedAt))) {
+      throw new InvoiceIntegrityError("Legacy payment date requires review.");
+    }
+    const recordedAt = entry.recordedAt;
     const periodStartsAt = typeof entry.periodStartsAt === "string" ? entry.periodStartsAt : recordedAt;
     const periodEndsAt = typeof entry.periodEndsAt === "string" ? entry.periodEndsAt : recordedAt;
     const planId = subscription?.planId || "BAND_1_10";
@@ -278,7 +314,7 @@ export async function getBillingHistoryForHotel(
       planId,
       planName: subscription?.planName || getPlan(planId).name,
       billingInterval: (subscription?.billingInterval || BillingInterval.MONTHLY) as BillingInterval,
-      currency: typeof entry.currency === "string" ? entry.currency : subscription?.currency || "KES",
+      currency: typeof entry.currency === "string" && /^[A-Z]{3}$/.test(entry.currency) ? entry.currency : "UNVERIFIED",
       subtotal: amount,
       taxAmount: 0,
       amount,

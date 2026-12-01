@@ -24,8 +24,8 @@ import clsx from "clsx";
 import Decimal from "decimal.js";
 
 function formatCurrencyAmount(amount: number, currency: string) {
-  const code = (currency || "KES").toUpperCase();
-  const symbol = code === "USD" ? "$" : "KSh ";
+  const code = (currency || "UNVERIFIED").toUpperCase();
+  const symbol = code === "USD" ? "$" : code === "KES" ? "KSh " : code === "UNVERIFIED" ? "Currency unverified " : `${code} `;
   const formatted = new Decimal(String(amount || 0))
     .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
     .toNumber()

@@ -1,7 +1,8 @@
+import { prepareSettlementCapability, SettlementCapabilityUnavailable } from "@/lib/financial-settlement-capability";
 import { assertFolioFinancialNumbers, assertFolioFinancialLinks, InvalidFinancialNumericError, InvalidFinancialLinkError } from "@/lib/financial-numeric-integrity";
 import { advanceFinancialRevisionForFolio } from "@/lib/financial-revision";
 import { validateIdempotencyKey, validateFinancialMutation, paymentSchema } from "@/lib/financial-mutation-validation";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -9,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { paymentReferenceExists } from "@/lib/payment-reference";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
-import { folioTotals, folioTotalsExact } from "@/lib/billing";
+import { financialJsonTotals, FinancialPrecisionError, folioTotalsExact } from "@/lib/billing";
 
 class PaymentError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -203,10 +204,10 @@ export async function POST(req: Request) {
 
             if (!await verifySettlementAudit(tx, existingPayment.id, paymentRequest)) throw new PaymentError("The saved settlement audit is inconsistent. Investigate before retrying.", 409);
             // Return original recorded result without creating duplicate payment
-            const totals = folioTotals(
+            const totals = financialJsonTotals(folioTotalsExact(
               folio.items.map((item) => String(item.total)),
               folio.payments.map((payment) => String(payment.amount))
-            );
+            ));
 
             return {
               id: existingPayment.id,
@@ -237,12 +238,32 @@ export async function POST(req: Request) {
         }
         if (amount.gt(totals.balance)) {
           throw new PaymentError(
-            `Payment cannot exceed the outstanding balance of KSh ${totals.balance.toFixed(2)}.`
+            `Payment cannot exceed the outstanding balance of ${totals.balance.toFixed(2)}. Historical transaction currency must be verified separately.`
           );
         }
 
+        // Validate the response before any payment is written. A rounded JSON
+        // result must never be reported as an exact balance or settlement.
+        const responseTotals = financialJsonTotals({ required: totals.required, paid: totals.paid.plus(amount), balance: totals.balance.minus(amount) });
+
+        // Reserve the audited settlement identity before inserting the payment.
+        // Migration 44 checks this evidence synchronously; both writes roll back together.
+        const paymentId = randomUUID();
+        if (settlementReason) {
+          await recordAudit({ hotelId, userId: tenant.userId, action: "CLOSED_FOLIO_DEBT_PAYMENT_RECORDED",
+            entity: "Payment", entityId: paymentId,
+            metadata: { folioId, amount: amount.toFixed(2), reference: reference || null, reason: settlementReason,
+              balanceBefore: totals.balance.toFixed(2), balanceAfter: totals.balance.minus(amount).toFixed(2) },
+          }, tx, { strict: true });
+        }
+        if (settlementReason) await prepareSettlementCapability(tx, {
+          paymentId, hotelId, actorId: tenant.userId, folioId, methodId: method.id,
+          amount: amount.toFixed(2), reference: reference || null, idempotencyKey: idempotencyKey || null,
+          requestFingerprint: idempotencyKey ? requestFingerprint : null, reason: settlementReason,
+        });
         const payment = await tx.payment.create({
           data: {
+            ...(settlementReason ? { id: paymentId } : {}),
             hotelId,
             folioId,
             paymentMethodId: method.id,
@@ -260,10 +281,10 @@ export async function POST(req: Request) {
         // The payment and its audit record are one transaction. Replays return
         // above without creating another event; a failed audit rolls back the
         // payment instead of committing an unexplained financial change.
-        await recordAudit({
+        if (!settlementReason) await recordAudit({
           hotelId,
           userId: tenant.userId,
-          action: settlementReason ? "CLOSED_FOLIO_DEBT_PAYMENT_RECORDED" : "PAYMENT_RECORDED",
+          action: "PAYMENT_RECORDED",
           entity: "Payment",
           entityId: payment.id,
           metadata: { folioId, amount: amount.toFixed(2), reference: reference || null, ...(settlementReason ? { reason: settlementReason, balanceBefore: totals.balance.toFixed(2), balanceAfter: totals.balance.minus(amount).toFixed(2) } : {}) },
@@ -271,9 +292,7 @@ export async function POST(req: Request) {
 
         return {
           id: payment.id,
-          required: totals.required.toNumber(),
-          paid: totals.paid.plus(amount).toNumber(),
-          balance: totals.balance.minus(amount).toNumber(),
+          ...responseTotals,
         };
       },
       {
@@ -284,6 +303,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
+    if (error instanceof SettlementCapabilityUnavailable) return NextResponse.json({ error: "Signed settlement authorization is unavailable." }, { status: 503 });
+    if (error instanceof FinancialPrecisionError) return NextResponse.json({ error: "Folio totals exceed supported precision. Investigate before recording payment." }, { status: 409 });
     if ((error instanceof InvalidFinancialNumericError || error instanceof InvalidFinancialLinkError)) return NextResponse.json({ error: "Folio contains invalid financial amounts or links. Investigate before recording payment." }, { status: 409 });
     if (error instanceof PaymentError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
@@ -319,10 +340,10 @@ export async function POST(req: Request) {
                 },
               });
               if (winnerFolio) {
-                const totals = folioTotals(
+                const totals = financialJsonTotals(folioTotalsExact(
                   winnerFolio.items.map((item) => String(item.total)),
                   winnerFolio.payments.map((payment) => String(payment.amount))
-                );
+                ));
                 return NextResponse.json(
                   {
                     id: winner.id,
@@ -339,6 +360,7 @@ export async function POST(req: Request) {
             }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
             if (replay) return replay;
           } catch (lookupError) {
+            if (lookupError instanceof FinancialPrecisionError) return NextResponse.json({ error: "Folio totals exceed supported precision. Investigate before retrying payment." }, { status: 409 });
             console.error("Failed to resolve payment idempotency race:", lookupError);
           }
         }

@@ -6,6 +6,8 @@ import { getTenantFromRoute, requireRole, requireModule, ROLE_GROUPS } from "@/l
 // There is no automatic fallback to shared broadcast read state on SQL failure.
 function receiptsEnabled() { return process.env.NOTIFICATION_RECEIPTS_ENABLED === "true"; }
 
+const noStore = { headers: { "Cache-Control": "no-store" } };
+
 type ReceiptListRow = { id: string; type: string; title: string; message: string; isRead: boolean; isBroadcast: boolean; createdAt: Date; unread: bigint };
 
 export async function GET() {
@@ -25,10 +27,10 @@ export async function GET() {
         WHERE n."hotelId" = ${hotelId} AND (n."userId" IS NULL OR n."userId" = ${userId})
         ORDER BY n."createdAt" DESC, n.id DESC LIMIT 30
       `;
-      return NextResponse.json({ unread: Number(rows[0]?.unread ?? 0), broadcastReadState: "available", notifications: rows.map(({ unread: _unread, ...item }) => item) });
+      return NextResponse.json({ unread: Number(rows[0]?.unread ?? 0), broadcastReadState: "available", notifications: rows.map(({ unread: _unread, ...item }) => item) }, noStore);
     } catch (error) {
       console.error("Could not load individual notification receipts:", error);
-      return NextResponse.json({ error: "Individual notification read state is unavailable." }, { status: 503 });
+      return NextResponse.json({ error: "Individual notification read state is unavailable." }, { status: 503, ...noStore });
     }
   }
 
@@ -40,7 +42,7 @@ export async function GET() {
       select: { id: true, userId: true, type: true, title: true, message: true, isRead: true, createdAt: true } }),
     prisma.notification.count({ where: { hotelId, OR: [{ userId: null }, { userId, isRead: false }] } }),
   ]);
-  return NextResponse.json({ unread, broadcastReadState: "unavailable", notifications: items.map(({ userId: owner, ...item }) => ({ ...item, isBroadcast: owner === null, isRead: owner === null ? false : item.isRead })) });
+  return NextResponse.json({ unread, broadcastReadState: "unavailable", notifications: items.map(({ userId: owner, ...item }) => ({ ...item, isBroadcast: owner === null, isRead: owner === null ? false : item.isRead })) }, noStore);
 }
 
 export async function PATCH(req: Request) {
@@ -92,6 +94,6 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ updated });
   } catch (error) {
     console.error("Could not record individual notification read state:", error);
-    return NextResponse.json({ error: "Individual notification read state is unavailable." }, { status: 503 });
+    return NextResponse.json({ error: "Individual notification read state is unavailable." }, { status: 503, ...noStore });
   }
 }

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { inventoryRequest, InvalidStockBalanceError } from "@/lib/inventory-idempotency";
 import { syncLowStockAlerts } from "@/lib/notifications";
+import { assertInventoryReplayEvidence } from "@/lib/inventory-replay-evidence";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 
 export async function GET() {
@@ -134,7 +135,7 @@ export async function POST(req: Request) {
       },
     });
     return { status: 201, body: purchase };
-  });
+  }, { fingerprintVersion: "inventory-evidence-v1", expectedStatus: 201, validateReplay: (tx, saved) => assertInventoryReplayEvidence(tx, "PURCHASE", tenant.hotelId, tenant.userId, body, saved) });
 
   if (response.ok) await syncLowStockAlerts(tenant.hotelId);
 

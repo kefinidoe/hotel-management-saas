@@ -1,3 +1,4 @@
+import { assertOpeningReplayEvidence } from "@/lib/inventory-replay-evidence";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -133,8 +134,9 @@ export async function POST(req: Request) {
         },
       });
 
+      let openingMovementId: string | null = null;
       if (opening.gt(0)) {
-        await tx.stockMovement.create({
+        const movement = await tx.stockMovement.create({
           data: {
             hotelId: tenant.hotelId,
             inventoryItemId: created.id,
@@ -146,10 +148,11 @@ export async function POST(req: Request) {
             userId: tenant.userId,
           },
         });
+        openingMovementId = movement.id;
       }
 
-      return { status: 201, body: created };
-    });
+      return { status: 201, body: { ...created, openingMovementId } };
+    }, { fingerprintVersion: "inventory-evidence-v1", expectedStatus: 201, validateReplay: (tx, saved) => assertOpeningReplayEvidence(tx, tenant.hotelId, tenant.userId, body, saved) });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ error: "An item with that SKU already exists." }, { status: 409 });
     throw error;

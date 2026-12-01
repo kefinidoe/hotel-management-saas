@@ -246,6 +246,7 @@ describe("Tenant invoice & export route authorization and cross-tenant isolation
     vi.doMock("@/lib/prisma", () => ({
       prisma: {
         subscriptionInvoice: { findFirst: mocks.invoiceFindFirst },
+        $transaction: async (callback: any) => callback({ $queryRaw: async () => [], subscriptionInvoice: { findFirst: mocks.invoiceFindFirst } }),
         hotel: { findUnique: mocks.hotelFindUnique },
       },
     }));

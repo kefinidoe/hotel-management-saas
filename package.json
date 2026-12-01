@@ -44,12 +44,18 @@
     "db:integrity": "node scripts/db-integrity.mjs",
     "test:browser": "node scripts/browser-e2e.mjs",
     "native-engine:verify": "node scripts/native-engine-verify.mjs",
-    "owner:env": "node scripts/owner-test-env.mjs"
+    "owner:env": "node scripts/owner-test-env.mjs",
+    "finance:release-check": "node scripts/finance-release-check.mjs",
+    "finance:runtime-role-check": "node scripts/finance-runtime-role-check.mjs",
+    "finance:history-assessment": "node scripts/financial-history-assessment.mjs",
+    "finance:compare-evidence": "node scripts/reconcile-financial-evidence.mjs",
+    "finance:history-inventory": "node scripts/financial-history-inventory.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
     "@prisma/client": "5.17.0",
     "@supabase/supabase-js": "2.119.1",
     "bcryptjs": "2.4.3",

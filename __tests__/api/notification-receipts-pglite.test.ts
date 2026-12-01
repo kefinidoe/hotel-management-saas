@@ -48,7 +48,9 @@ beforeEach(async () => {
 afterAll(async () => { vi.unstubAllEnvs(); await state.db.close(); state.db = null; });
 describe("individual notification receipt route on handwritten SQL storage", () => {
   it("keeps staff read states independent and handles replay and tenant isolation", async () => {
-    let list = await (await GET()).json();
+    const response = await GET();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    let list = await response.json();
     expect(list.unread).toBe(2); // old shared read flag does not infer an individual's read state
     expect((await PATCH(mark({ id: "broadcast" }))).status).toBe(200);
     expect(await (await PATCH(mark({ id: "broadcast" }))).json()).toEqual({ updated: 0 });

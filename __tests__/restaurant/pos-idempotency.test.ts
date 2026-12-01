@@ -511,6 +511,14 @@ vi.doMock("@/lib/prisma", () => ({
             db.folios.set(id, created);
             return created;
           },
+          update: async ({ where, data }: any) => {
+            const unique = where.id_hotelId;
+            const existing = db.folios.get(unique.id);
+            if (!existing || existing.hotelId !== unique.hotelId) throw new Error("Folio not found");
+            const updated = { ...existing, ...data };
+            db.folios.set(unique.id, updated);
+            return updated;
+          },
         },
         folioItem: {
           create: async ({ data }: any) => {

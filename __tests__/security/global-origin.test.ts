@@ -47,8 +47,10 @@ const reviewed = [
   "POST api/check-in",
   "POST api/check-out",
   "POST api/expenses",
+  "POST api/folios/[id]/adjustments",
   "POST api/hotel/onboarding",
   "POST api/inventory",
+  "POST api/inventory/alerts/sync",
   "POST api/maintenance",
   "POST api/menu",
   "POST api/menu/categories",
@@ -127,7 +129,7 @@ describe("global API origin enforcement", () => {
     expect(inventory).toEqual(reviewed);
   });
 
-  it.each(appRoutes)("%s is matched and rejects cross-site or missing Origin, but passes matching Origin", async (entry) => {
+  it.each(appRoutes)("%s is matched and rejects cross-site or unverified requests, but passes canonical requests", async (entry) => {
     const [method, route] = entry.split(" ");
     const pathname = sample(route);
     expect(config.matcher.some((pattern) => !!getPathMatch(pattern, { strict: false })(pathname))).toBe(true);
@@ -146,6 +148,18 @@ describe("global API origin enforcement", () => {
       method, headers: { origin: "https://hotel.example.test", "sec-fetch-site": "same-origin" },
     }));
     expect(result.headers.get("x-middleware-next")).toBe("1");
+    const browserFetch = await middleware(new NextRequest(`https://hotel.example.test${pathname}`, {
+      method, headers: { host: "hotel.example.test", "sec-fetch-site": "same-origin" },
+    }));
+    expect(browserFetch.headers.get("x-middleware-next")).toBe("1");
+    for (const headers of [
+      { host: "attacker.example", "sec-fetch-site": "same-origin" },
+      { host: "hotel.example.test", "sec-fetch-site": "same-site" },
+      { host: "hotel.example.test", "sec-fetch-site": "cross-site" },
+      { host: "hotel.example.test" },
+    ] as Record<string, string>[]) {
+      expect((await middleware(new NextRequest(`https://hotel.example.test${pathname}`, { method, headers }))).status).toBe(403);
+    }
   });
 
   it.each(authRoutes)("%s bypasses global origin enforcement; its handler retains its own checks", async (entry) => {

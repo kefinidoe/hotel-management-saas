@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { validInventoryRecoveryResponse } from "@/lib/inventory-recovery-response";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Actual application handlers, native Prisma and handwritten disposable tables.
@@ -11,6 +12,8 @@ vi.mock("@/lib/authz", async () => { const { NextResponse } = await import("next
 const enabled = process.env.LOCAL_NATIVE_FINANCIAL_FIXTURE === "1";
 const schema = `stock_fixture_${randomBytes(8).toString("hex")}`;
 let db: PrismaClient;
+let mutationFingerprint: typeof import("@/lib/inventory-idempotency").mutationFingerprint;
+let createItem: typeof import("@/app/api/inventory/route").POST;
 let purchase: typeof import("@/app/api/purchases/route").POST;
 let waste: typeof import("@/app/api/wastage/route").POST;
 let adjust: typeof import("@/app/api/inventory/[id]/route").PATCH;
@@ -67,7 +70,7 @@ beforeAll(async () => {
   for (const sql of [
     `CREATE TYPE "StockMovementType" AS ENUM ('PURCHASE','MEAL_SALE','WASTAGE','ADJUSTMENT','OPENING_BALANCE')`,
     `CREATE TYPE "WastageReason" AS ENUM ('SPOILAGE','EXPIRED','BURNT','DAMAGED','PREP_WASTE','OTHER')`,
-    `CREATE TABLE "InventoryItem" (id text PRIMARY KEY,"hotelId" text NOT NULL,sku text NOT NULL,name text NOT NULL,category text NOT NULL,unit text NOT NULL,"currentStock" numeric(12,2) NOT NULL,"stockVersion" int NOT NULL,"reorderLevel" numeric(12,2) NOT NULL,"costPerUnit" numeric(10,4) NOT NULL,supplier text,"isActive" boolean NOT NULL,"createdAt" timestamp NOT NULL DEFAULT now(),"updatedAt" timestamp NOT NULL DEFAULT now(),UNIQUE(id,"hotelId"))`,
+    `CREATE TABLE "InventoryItem" (id text PRIMARY KEY,"hotelId" text NOT NULL,sku text NOT NULL,name text NOT NULL,category text NOT NULL,unit text NOT NULL,"currentStock" numeric(12,2) NOT NULL,"stockVersion" int NOT NULL DEFAULT 0,"reorderLevel" numeric(12,2) NOT NULL,"costPerUnit" numeric(10,4) NOT NULL,supplier text,"isActive" boolean NOT NULL DEFAULT true,"createdAt" timestamp NOT NULL DEFAULT now(),"updatedAt" timestamp NOT NULL DEFAULT now(),UNIQUE(id,"hotelId"))`,
     `CREATE TABLE "MenuItem" (id text PRIMARY KEY,"hotelId" text NOT NULL,name text NOT NULL DEFAULT 'Dish',"categoryId" text NOT NULL DEFAULT 'category',price numeric(10,2) NOT NULL DEFAULT 10,"isActive" boolean NOT NULL DEFAULT true,UNIQUE(id,"hotelId"))`,
     `CREATE TYPE "FolioItemType" AS ENUM ('ROOM_CHARGE','RESTAURANT','LAUNDRY','OTHER_SERVICE','DISCOUNT','TAX')`,
     `CREATE TYPE "PaymentStatus" AS ENUM ('PENDING','COMPLETED','FAILED','REFUNDED')`,
@@ -81,12 +84,15 @@ beforeAll(async () => {
     `CREATE TABLE "OrderItem" (id text PRIMARY KEY,"orderId" text NOT NULL,"hotelId" text NOT NULL,"menuItemId" text,name text NOT NULL,"unitPrice" numeric(10,2) NOT NULL,quantity int NOT NULL,total numeric(10,2) NOT NULL)`,
     `CREATE TABLE "Recipe" (id text PRIMARY KEY,"hotelId" text NOT NULL,"menuItemId" text NOT NULL,portions int NOT NULL,"createdAt" timestamp NOT NULL DEFAULT now(),"updatedAt" timestamp NOT NULL DEFAULT now(),UNIQUE(id,"hotelId"))`,
     `CREATE TABLE "RecipeIngredient" (id text PRIMARY KEY,"hotelId" text NOT NULL,"recipeId" text NOT NULL,"inventoryItemId" text NOT NULL,quantity numeric(10,2) NOT NULL)`,
+    `CREATE TABLE "AuditLog" (id text PRIMARY KEY,"hotelId" text,"userId" text,action text NOT NULL,entity text NOT NULL,"entityId" text,metadata jsonb,"ipAddress" text,"createdAt" timestamp NOT NULL DEFAULT now())`,
     `CREATE TABLE "InventoryRequest" (id text PRIMARY KEY,"hotelId" text NOT NULL,operation text NOT NULL,"requestKey" text NOT NULL,fingerprint text NOT NULL,response jsonb NOT NULL,"statusCode" int NOT NULL,"createdAt" timestamp NOT NULL DEFAULT now(),UNIQUE("hotelId",operation,"requestKey"))`,
     `CREATE TABLE "Purchase" (id text PRIMARY KEY,"hotelId" text NOT NULL,"inventoryItemId" text NOT NULL,supplier text NOT NULL,"invoiceNumber" text,quantity numeric(12,2) NOT NULL,"unitCost" numeric(10,4) NOT NULL,"totalCost" numeric(10,2) NOT NULL,"purchaseDate" timestamp NOT NULL,"createdById" text NOT NULL,"createdAt" timestamp NOT NULL DEFAULT now())`,
     `CREATE TABLE "Wastage" (id text PRIMARY KEY,"hotelId" text NOT NULL,"inventoryItemId" text NOT NULL,quantity numeric(12,2) NOT NULL,reason "WastageReason" NOT NULL,department text,"recordedById" text NOT NULL,"accountableUserId" text,"accountableName" text,"createdAt" timestamp NOT NULL DEFAULT now())`,
     `CREATE TABLE "StockMovement" (id text PRIMARY KEY,"hotelId" text NOT NULL,"inventoryItemId" text NOT NULL,type "StockMovementType" NOT NULL,quantity numeric(12,2) NOT NULL,"beforeQty" numeric(12,2) NOT NULL,"afterQty" numeric(12,2) NOT NULL,reference text,"userId" text,"createdAt" timestamp NOT NULL DEFAULT now())`,
   ]) await db.$executeRawUnsafe(sql);
   state.db = instrument(db);
+  mutationFingerprint = (await import("@/lib/inventory-idempotency")).mutationFingerprint;
+  createItem = (await import("@/app/api/inventory/route")).POST;
   purchase = (await import("@/app/api/purchases/route")).POST;
   waste = (await import("@/app/api/wastage/route")).POST;
   adjust = (await import("@/app/api/inventory/[id]/route")).PATCH;
@@ -102,7 +108,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   if (!enabled) return;
   state.hotelId = "hotel-a"; state.userId = "manager-a"; state.role = "MANAGER"; gate = null;
-  await db.$executeRawUnsafe('TRUNCATE "OrderItem", "Order", "Payment", "FolioItem", "Folio", "Guest", "PaymentMethod", "InventoryItem", "InventoryRequest", "Purchase", "Wastage", "StockMovement", "MenuItem", "Recipe", "RecipeIngredient"');
+  await db.$executeRawUnsafe('TRUNCATE "AuditLog", "OrderItem", "Order", "Payment", "FolioItem", "Folio", "Guest", "PaymentMethod", "InventoryItem", "InventoryRequest", "Purchase", "Wastage", "StockMovement", "MenuItem", "Recipe", "RecipeIngredient"');
   await db.$executeRawUnsafe(`INSERT INTO "InventoryItem" (id,"hotelId",sku,name,category,unit,"currentStock","stockVersion","reorderLevel","costPerUnit","isActive") VALUES ('item','hotel-a','R','Rice','Food','g',10,0,2,1,true)`);
 });
 afterAll(async () => { if (enabled && db) { await db.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`); await db.$disconnect(); } });
@@ -127,6 +133,106 @@ describe.skipIf(!enabled)("native Prisma stock mutations on local handwritten fi
     expect((await send()).status).toBe(201);
     expect(await db.stockMovement.count()).toBe(1); expect(await db.inventoryRequest.count()).toBe(1);
   });
+  it("validates actual stock responses and exact replays against saved recovery requests", async () => {
+    const openingBody={sku:"OPEN-1",name:"Flour",category:"Food",unit:"g",currentStock:2,reorderLevel:1,costPerUnit:0.125,supplier:null};
+    const opening=()=>new Request("http://localhost/api/inventory",{method:"POST",headers:{"content-type":"application/json","idempotency-key":"opening-recovery"},body:JSON.stringify(openingBody)});
+    const created=await createItem(opening()); const item=await created.json();
+    expect(validInventoryRecoveryResponse("OPENING_BALANCE","/api/inventory",created.status,openingBody,item,"hotel-a","manager-a")).toBe(true);
+    const replayCreated=await createItem(opening()); expect(await replayCreated.json()).toEqual(item);
+    const ops = [
+      {kind:"ADJUSTMENT" as const, path:"/api/inventory/item", make:()=>adjustReq("recovery-adjust"), send:(r:Request)=>adjust(r,params)},
+      {kind:"PURCHASE" as const, path:"/api/purchases", make:()=>purchaseReq("recovery-purchase",2), send:(r:Request)=>purchase(r)},
+      {kind:"WASTAGE" as const, path:"/api/wastage", make:()=>wasteReq("recovery-waste",1), send:(r:Request)=>waste(r)},
+    ];
+    for (const op of ops) {
+      const req=op.make(), body=await req.clone().json(); const response=await op.send(req); const payload=await response.json();
+      expect(validInventoryRecoveryResponse(op.kind,op.path,response.status,body,payload,"hotel-a","manager-a")).toBe(true);
+      const replay=await op.send(op.make()); const replayBody=await replay.json();
+      expect(validInventoryRecoveryResponse(op.kind,op.path,replay.status,body,replayBody,"hotel-a","manager-a")).toBe(true);
+      expect(replayBody).toEqual(payload);
+    }
+    expect(await db.stockMovement.count()).toBe(4);
+  });
+  it.each(["purchase", "wastage"])("withholds a new %s replay when backing evidence changes and recovers after repair", async operation => {
+    const send = () => operation === "purchase" ? purchase(purchaseReq("evidence-replay",2)) : waste(wasteReq("evidence-replay",2));
+    const original=await send(); expect(original.status).toBe(201); const body=await original.json();
+    const table=operation === "purchase" ? '"Purchase"' : '"Wastage"';
+    await db.$executeRawUnsafe(`UPDATE ${table} SET quantity='NaN' WHERE id=$1`,body.id);
+    const corrupt=await send(); expect(corrupt.status).toBe(409); expect((await corrupt.json()).code).toBe("INVENTORY_REPLAY_INCONSISTENT");
+    expect(await db.stockMovement.count()).toBe(1); expect(await db.inventoryRequest.count()).toBe(1);
+    await db.$executeRawUnsafe(`UPDATE ${table} SET quantity=2 WHERE id=$1`,body.id);
+    const replay=await send(); expect(replay.status).toBe(201); expect(await replay.json()).toEqual(body);
+    expect(await db.stockMovement.count()).toBe(1);
+    await db.$executeRawUnsafe(`DELETE FROM ${table} WHERE id=$1`,body.id);
+    expect((await send()).status).toBe(409); expect(await db.stockMovement.count()).toBe(1);
+  });
+  it("preserves legacy purchase replay compatibility and marks new rows with a versioned fingerprint",async()=>{
+    const send=()=>purchase(purchaseReq("legacy-evidence",2)); const first=await send(); expect(first.status).toBe(201); const saved=await first.json();
+    const entry=await db.inventoryRequest.findFirstOrThrow({where:{requestKey:"legacy-evidence"}}); expect(entry.fingerprint).toMatch(/^inventory-evidence-v1:/);
+    const originalBody=await purchaseReq("legacy-evidence",2).json();
+    await db.inventoryRequest.update({where:{id:entry.id},data:{fingerprint:mutationFingerprint("manager-a",originalBody)}});
+    const replay=await send(); expect(replay.status).toBe(201); expect(await replay.json()).toEqual(saved);
+    expect(await db.purchase.count()).toBe(1); expect(await db.stockMovement.count()).toBe(1);
+  });
+  it.each([0,2])("verifies opening balance replay for quantity %i despite later changes", async quantity => {
+    const body={sku:"OPEN-TEST",name:"Beans",category:"Food",unit:"g",currentStock:quantity,reorderLevel:1,costPerUnit:1,supplier:null};
+    const send=()=>createItem(new Request("http://localhost/api/inventory",{method:"POST",headers:{"content-type":"application/json","idempotency-key":"opening-proof"},body:JSON.stringify(body)}));
+    const first=await send(); expect(first.status).toBe(201); const result=await first.json();
+    expect(result.openingMovementId === null).toBe(quantity===0);
+    await db.inventoryItem.update({where:{id_hotelId:{id:result.id,hotelId:"hotel-a"}},data:{name:"Updated",currentStock:quantity+10}});
+    const replay=await send(); expect(replay.status).toBe(201); expect(await replay.json()).toEqual(result);
+    if(quantity) {
+      await db.$executeRawUnsafe(`UPDATE "StockMovement" SET quantity='NaN' WHERE id=$1`,result.openingMovementId);
+      const invalid=await send(); expect(invalid.status).toBe(409); expect((await invalid.json()).code).toBe("INVENTORY_REPLAY_INCONSISTENT");
+      await db.$executeRawUnsafe(`UPDATE "StockMovement" SET quantity=2 WHERE id=$1`,result.openingMovementId);
+      expect((await send()).status).toBe(201);
+      await db.$executeRawUnsafe(`DELETE FROM "StockMovement" WHERE id=$1`,result.openingMovementId);
+      expect((await send()).status).toBe(409);
+    } else {
+      await db.inventoryItem.update({where:{id_hotelId:{id:result.id,hotelId:"hotel-a"}},data:{sku:"CHANGED"}});
+      expect((await send()).status).toBe(409);
+    }
+    expect(await db.inventoryRequest.count()).toBe(1); expect(await db.inventoryItem.count()).toBe(2);
+  });
+  it("retains unversioned opening creation replay compatibility", async()=>{
+    const body={sku:"LEGACY",name:"Milk",category:"Food",unit:"ml",currentStock:0,reorderLevel:0,costPerUnit:0,supplier:null};
+    const send=()=>createItem(new Request("http://localhost/api/inventory",{method:"POST",headers:{"content-type":"application/json","idempotency-key":"legacy-opening"},body:JSON.stringify(body)}));
+    const first=await send(); expect(first.status).toBe(201); const result=await first.json();
+    const entry=await db.inventoryRequest.findFirstOrThrow({where:{requestKey:"legacy-opening"}});
+    await db.inventoryRequest.update({where:{id:entry.id},data:{fingerprint:mutationFingerprint("manager-a",body)}});
+    expect(await (await send()).json()).toEqual(result); expect(await db.inventoryItem.count()).toBe(2);
+  });
+  it("checks stocktake replay against its original movement after subsequent stock activity", async()=>{
+    const send=()=>adjust(adjustReq("adjust-evidence",8),params);
+    const first=await send(); expect(first.status).toBe(200); const result=await first.json();
+    expect((await purchase(purchaseReq("subsequent-purchase",2))).status).toBe(201);
+    const replay=await send(); expect(replay.status).toBe(200); expect(await replay.json()).toEqual(result);
+    const entry=await db.inventoryRequest.findFirstOrThrow({where:{requestKey:"adjust-evidence"}}); expect(entry.fingerprint).toMatch(/^inventory-evidence-v1:/);
+    await db.$executeRawUnsafe(`UPDATE "StockMovement" SET "afterQty"='NaN' WHERE id=$1`,result.movement.id);
+    const invalid=await send(); expect(invalid.status).toBe(409); expect((await invalid.json()).code).toBe("INVENTORY_REPLAY_INCONSISTENT");
+    expect(await db.stockMovement.count()).toBe(2);
+    await db.$executeRawUnsafe(`UPDATE "StockMovement" SET "afterQty"=8 WHERE id=$1`,result.movement.id);
+    expect((await send()).status).toBe(200);
+    await db.$executeRawUnsafe(`UPDATE "StockMovement" SET reference='changed' WHERE id=$1`,result.movement.id);
+    expect((await send()).status).toBe(409);
+    await db.$executeRawUnsafe(`DELETE FROM "StockMovement" WHERE id=$1`,result.movement.id);
+    expect((await send()).status).toBe(409); expect(await db.stockMovement.count()).toBe(1);
+    const item=await db.inventoryItem.findUniqueOrThrow({where:{id_hotelId:{id:"item",hotelId:"hotel-a"}}});
+    expect(item.currentStock.toString()).toBe("10"); expect(item.stockVersion).toBe(2);
+  });
+  it("retains historical stocktake replay compatibility without inventing evidence",async()=>{
+    const send=()=>adjust(adjustReq("legacy-adjust",8),params); const first=await send(); expect(first.status).toBe(200); const saved=await first.json();
+    const entry=await db.inventoryRequest.findFirstOrThrow({where:{requestKey:"legacy-adjust"}});
+    const body=await adjustReq("legacy-adjust",8).json();
+    await db.inventoryRequest.update({where:{id:entry.id},data:{fingerprint:mutationFingerprint("manager-a",{id:"item",body})}});
+    const replay=await send(); expect(replay.status).toBe(200); expect(await replay.json()).toEqual(saved); expect(await db.stockMovement.count()).toBe(1);
+  });
+  it("rejects a changed stored purchase response and keeps inventory unchanged",async()=>{
+    const send=()=>purchase(purchaseReq("evidence-response",2)); const first=await send(); expect(first.status).toBe(201);
+    await db.$executeRawUnsafe(`UPDATE "InventoryRequest" SET response=jsonb_set(response,'{totalCost}','"999"'::jsonb) WHERE "requestKey"='evidence-response'`);
+    const replay=await send(); expect(replay.status).toBe(409); expect((await replay.json()).code).toBe("INVENTORY_REPLAY_INCONSISTENT");
+    expect(await db.purchase.count()).toBe(1); expect(await db.stockMovement.count()).toBe(1);
+  });
   it("validates metadata updates and rejects NaN, atomic operators, malformed stocktakes and context switches", async () => {
     const request = (body: unknown, extra: Record<string, string> = {}) => new Request("http://localhost/api/inventory/item", { method: "PATCH", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(body) });
     for (const body of [{ costPerUnit: "NaN" }, { reorderLevel: "Infinity" }, { costPerUnit: { set: "NaN" } }, { reorderLevel: -1 }, { costPerUnit: 1.00001 }, { costPerUnit: 1000000 }, { isActive: "false" }, { name: " " }, { supplier: {} }, { newQuantity: true, expectedQuantity: 10, expectedVersion: 0 }, { newQuantity: 8, expectedQuantity: 10, expectedVersion: 0, costPerUnit: 1 }]) {
@@ -141,6 +247,59 @@ describe.skipIf(!enabled)("native Prisma stock mutations on local handwritten fi
     expect((await adjust(request({ supplier: null }), params)).status).toBe(200);
     expect((await db.inventoryItem.findUniqueOrThrow({ where: { id_hotelId: { id: "item", hotelId: "hotel-a" } } })).supplier).toBeNull();
   });
+  it("edits metadata atomically with audit and recovers its original result without changing stock",async()=>{
+    const expected={name:"Rice",category:"Food",supplier:null,reorderLevel:2,costPerUnit:1};
+    const data={name:" Rice flour ",category:" Grain ",supplier:" Mill ",reorderLevel:"3.50",costPerUnit:"1.2345"};
+    const send=(key="metadata-key",body={expected,data})=>adjust(new Request("http://localhost/api/inventory/item",{method:"PATCH",headers:{"content-type":"application/json","idempotency-key":key,"x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify(body)}),params);
+    const {syncLowStockAlerts}=await import("@/lib/notifications");
+    vi.mocked(syncLowStockAlerts).mockClear();
+    const first=await send(); expect(first.status).toBe(200); expect(syncLowStockAlerts).toHaveBeenCalledTimes(1); expect(syncLowStockAlerts).toHaveBeenCalledWith("hotel-a"); const result=await first.json(); expect(result).toMatchObject({id:"item",name:"Rice flour",category:"Grain",supplier:"Mill",reorderLevel:"3.5",costPerUnit:"1.2345"});
+    expect(await db.auditLog.count()).toBe(1); expect(await db.stockMovement.count()).toBe(0);
+    expect((await db.inventoryItem.findUniqueOrThrow({where:{id_hotelId:{id:"item",hotelId:"hotel-a"}}})).currentStock.toString()).toBe("10");
+    const replay=await send(); expect(replay.status).toBe(200); expect(await replay.json()).toEqual(result); expect(syncLowStockAlerts).toHaveBeenCalledTimes(2);
+    expect((await send("metadata-key",{expected,data:{...data,name:"Another"}})).status).toBe(409);
+    expect((await send("metadata-other")).status).toBe(409); expect(syncLowStockAlerts).toHaveBeenCalledTimes(2);
+    await db.$executeRawUnsafe(`UPDATE "AuditLog" SET "userId"='other' WHERE id=$1`,result.auditId);
+    const tampered=await send(); expect(tampered.status).toBe(409); expect((await tampered.json()).code).toBe("INVENTORY_REPLAY_INCONSISTENT");
+    await db.$executeRawUnsafe(`UPDATE "AuditLog" SET "userId"='manager-a' WHERE id=$1`,result.auditId);
+    expect((await send()).status).toBe(200); expect(await db.auditLog.count()).toBe(1);
+  });
+  it("rolls back metadata changes when audit fails and detects invalid or stale inputs",async()=>{
+    const expected={name:"Rice",category:"Food",supplier:null,reorderLevel:2,costPerUnit:1}; const data={...expected,name:"Flour"};
+    const send=()=>adjust(new Request("http://localhost/api/inventory/item",{method:"PATCH",headers:{"content-type":"application/json","idempotency-key":"metadata-failure","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expected,data})}),params);
+    await db.$executeRawUnsafe(`ALTER TABLE "AuditLog" ADD CONSTRAINT refuse_metadata CHECK (action <> 'INVENTORY_METADATA_UPDATED')`);
+    const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+    try { await expect(send()).rejects.toThrow(); expect(await db.inventoryRequest.count()).toBe(0); expect((await db.inventoryItem.findFirstOrThrow()).name).toBe("Rice"); }
+    finally { log.mockRestore(); await db.$executeRawUnsafe(`ALTER TABLE "AuditLog" DROP CONSTRAINT refuse_metadata`); }
+    await db.$executeRawUnsafe(`UPDATE "InventoryItem" SET "costPerUnit"='NaN' WHERE id='item'`);
+    expect((await send()).status).toBe(409); expect(await db.auditLog.count()).toBe(0);
+    await db.$executeRawUnsafe(`UPDATE "InventoryItem" SET "costPerUnit"=1 WHERE id='item'`);
+    expect((await send()).status).toBe(200); expect(await db.auditLog.count()).toBe(1);
+  });
+  it.each(["purchase-first","edit-first"])("coordinates metadata edits with a concurrent purchase: %s",async order=>{
+    const expected={name:"Rice",category:"Food",supplier:null,reorderLevel:2,costPerUnit:1};
+    const edit=()=>adjust(new Request("http://localhost/api/inventory/item",{method:"PATCH",headers:{"content-type":"application/json","idempotency-key":"race-metadata","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expected,data:{...expected,name:"Flour"}})}),params);
+    const buy=()=>purchase(purchaseReq("metadata-purchase",2));
+    const [first,second]=order==="purchase-first"?await race(buy,edit):await race(edit,buy);
+    expect(first.status).toBe(order==="purchase-first"?201:200); expect(second.status).toBe(order==="purchase-first"?409:201);
+    const item=await db.inventoryItem.findFirstOrThrow(); expect(item.name).toBe(order==="purchase-first"?"Rice":"Flour");
+    expect(item.currentStock.toString()).toBe("12"); expect(item.costPerUnit.toString()).toBe("2");
+    expect(await db.auditLog.count()).toBe(order==="purchase-first"?0:1);
+  },15000);
+  it("rejects malformed metadata values and mismatched context before writing",async()=>{
+    const fields={name:"Rice",category:"Food",supplier:null,reorderLevel:2,costPerUnit:1};
+    const send=(data:unknown,headers:Record<string,string>={})=>adjust(new Request("http://localhost/api/inventory/item",{method:"PATCH",headers:{"content-type":"application/json","idempotency-key":"metadata-invalid","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a",...headers},body:JSON.stringify({expected:fields,data})}),params);
+    for(const bad of [{...fields,name:" "},{...fields,costPerUnit:"NaN"},{...fields,reorderLevel:-1},{...fields,costPerUnit:1.00001},{...fields,unexpected:true}]) expect((await send(bad)).status).toBe(400);
+    expect((await send(fields,{"x-expected-hotel-id":"other"})).status).toBe(409);
+    expect(await db.auditLog.count()).toBe(0); expect(await db.inventoryRequest.count()).toBe(0);
+  });
+  it("serializes competing metadata edits and rejects the stale reviewed snapshot",async()=>{
+    const expected={name:"Rice",category:"Food",supplier:null,reorderLevel:2,costPerUnit:1};
+    const send=(key:string,name:string)=>adjust(new Request("http://localhost/api/inventory/item",{method:"PATCH",headers:{"content-type":"application/json","idempotency-key":key,"x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expected,data:{...expected,name}})}),params);
+    const [first,second]=await race(()=>send("edit-first","Flour"),()=>send("edit-second","Maize"));
+    expect(first.status).toBe(200); expect(second.status).toBe(409); expect((await db.inventoryItem.findFirstOrThrow()).name).toBe("Flour");
+    expect(await db.auditLog.count()).toBe(1); expect(await db.inventoryRequest.count()).toBe(1);
+  },15000);
   it("prevents two concurrent wastages from consuming more than available", async () => {
     const [a, b] = await race(() => waste(wasteReq("waste-one")), () => waste(wasteReq("waste-two")));
     expect([a.status, b.status]).toEqual([201, 400]);
@@ -252,6 +411,57 @@ describe.skipIf(!enabled)("native Prisma stock mutations on local handwritten fi
     expect(await db.stockMovement.count()).toBe(0);
     expect(Number((await db.inventoryItem.findUniqueOrThrow({ where: { id_hotelId: { id: "item", hotelId: "hotel-a" } } })).currentStock)).toBe(10);
   }, 15000);
+  it.each(["deleted", "deactivated"])("recovers an actor-bound %s removal without repeating it", async mode => {
+    if(mode==="deactivated") expect((await purchase(purchaseReq("prior-purchase",2))).status).toBe(201);
+    const version=mode==="deactivated"?1:0;
+    const request=(user="manager-a",sku="R",v=version)=>new Request("http://localhost/api/inventory/item",{method:"DELETE",headers:{"content-type":"application/json","idempotency-key":"remove-1","x-expected-hotel-id":"hotel-a","x-expected-actor-id":user},body:JSON.stringify({expectedSku:sku,expectedStockVersion:v})});
+    const [a,b]=await Promise.all([remove(request(),params),remove(request(),params)]);
+    expect(a.status).toBe(200); expect(b.status).toBe(200); expect(await a.json()).toEqual({id:"item",mode}); expect(await b.json()).toEqual({id:"item",mode});
+    expect((await remove(request("manager-a","other"),params)).status).toBe(409);
+    state.userId="other-manager"; expect((await remove(request("other-manager"),params)).status).toBe(409);
+    state.userId="manager-a";
+    expect(await db.inventoryRequest.count({where:{operation:"INVENTORY_REMOVE"}})).toBe(1);
+    if(mode==="deactivated") expect((await db.inventoryItem.findUniqueOrThrow({where:{id_hotelId:{id:"item",hotelId:"hotel-a"}}})).isActive).toBe(false);
+    else expect(await db.inventoryItem.count()).toBe(0);
+  });
+  it("refuses a stale or malformed keyed removal without recording an outcome",async()=>{
+    const make=(body:unknown,headers:Record<string,string>={})=>new Request("http://localhost/api/inventory/item",{method:"DELETE",headers:{"content-type":"application/json","idempotency-key":"remove-check","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a",...headers},body:JSON.stringify(body)});
+    for(const body of [{expectedSku:"other",expectedStockVersion:0},{expectedSku:"R",expectedStockVersion:2}]) expect((await remove(make(body),params)).status).toBe(409);
+    for(const body of [{expectedSku:"R",expectedStockVersion:-1},{expectedSku:"R",expectedStockVersion:0,extra:true}]) expect((await remove(make(body),params)).status).toBe(400);
+    expect((await remove(make({expectedSku:"R",expectedStockVersion:0},{"x-expected-actor-id":"other"}),params)).status).toBe(409);
+    expect(await db.inventoryRequest.count()).toBe(0); expect(await db.inventoryItem.count()).toBe(1);
+  });
+  it.each(["writer-first","removal-first"])("coordinates keyed removal with concurrent purchase: %s", async order => {
+    const del=()=>remove(new Request("http://localhost/api/inventory/item",{method:"DELETE",headers:{"content-type":"application/json","idempotency-key":"race-removal","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expectedSku:"R",expectedStockVersion:0})}),params);
+    const buy=()=>purchase(purchaseReq("race-purchase",2));
+    const [first,second]=order==="writer-first"?await race(buy,del):await race(del,buy);
+    expect(first.status).toBe(order==="writer-first"?201:200);
+    expect(second.status).toBe(order==="writer-first"?409:404);
+    expect(await db.inventoryRequest.count({where:{operation:"INVENTORY_REMOVE"}})).toBe(order==="writer-first"?0:1);
+    expect(await db.stockMovement.count()).toBe(order==="writer-first"?1:0);
+  },15000);
+  it("rolls back keyed removal if its recovery record cannot be stored, then permits retry",async()=>{
+    const send=()=>remove(new Request("http://localhost/api/inventory/item",{method:"DELETE",headers:{"content-type":"application/json","idempotency-key":"fail-removal","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expectedSku:"R",expectedStockVersion:0})}),params);
+    await db.$executeRawUnsafe(`ALTER TABLE "InventoryRequest" ADD CONSTRAINT fixture_reject_removal CHECK (operation <> 'INVENTORY_REMOVE')`);
+    try { await expect(send()).rejects.toThrow(); expect(await db.inventoryItem.count()).toBe(1); expect(await db.inventoryRequest.count()).toBe(0); }
+    finally { await db.$executeRawUnsafe(`ALTER TABLE "InventoryRequest" DROP CONSTRAINT fixture_reject_removal`); }
+    const response=await send(); expect(response.status).toBe(200); expect((await response.json()).mode).toBe("deleted");
+    expect(await db.inventoryItem.count()).toBe(0); expect(await db.inventoryRequest.count()).toBe(1);
+  });
+  it("withholds a malformed saved keyed removal result",async()=>{
+    const send=()=>remove(new Request("http://localhost/api/inventory/item",{method:"DELETE",headers:{"content-type":"application/json","idempotency-key":"tamper-removal","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expectedSku:"R",expectedStockVersion:0})}),params);
+    expect((await send()).status).toBe(200);
+    await db.$executeRawUnsafe(`UPDATE "InventoryRequest" SET response='{"id":"other","mode":"deleted"}'::jsonb WHERE "requestKey"='tamper-removal'`);
+    const retry=await send(); expect(retry.status).toBe(409); expect((await retry.json()).code).toBe("INVENTORY_REPLAY_INCONSISTENT");
+    expect(await db.inventoryItem.count()).toBe(0);
+  });
+  it("rejects a keyed removal when a purchase changed the reviewed version",async()=>{
+    expect((await purchase(purchaseReq("before-remove",2))).status).toBe(201);
+    const req=new Request("http://localhost/api/inventory/item",{method:"DELETE",headers:{"content-type":"application/json","idempotency-key":"remove-stale","x-expected-hotel-id":"hotel-a","x-expected-actor-id":"manager-a"},body:JSON.stringify({expectedSku:"R",expectedStockVersion:0})});
+    expect((await remove(req,params)).status).toBe(409);
+    expect(await db.inventoryRequest.count({where:{operation:"INVENTORY_REMOVE"}})).toBe(0);
+    expect((await db.inventoryItem.findUniqueOrThrow({where:{id_hotelId:{id:"item",hotelId:"hotel-a"}}})).isActive).toBe(true);
+  });
   it("preserves recipe references on removal and rejects stale or foreign context", async () => {
     await db.$executeRawUnsafe(`INSERT INTO "RecipeIngredient" VALUES ('ingredient','hotel-a','recipe','item',1)`);
     const request = (headers: Record<string, string> = {}) => new Request("http://localhost/api/inventory/item", { method: "DELETE", headers });

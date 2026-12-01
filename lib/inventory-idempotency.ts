@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { InvalidInventoryReplayEvidenceError } from "@/lib/inventory-replay-evidence";
 
 // Stable for JSON payloads, including nested objects with different key order.
 function canonical(value: any): any {
@@ -27,7 +28,7 @@ export class InvalidStockBalanceError extends Error {}
 export async function inventoryRequest(
   req: Request, hotelId: string, actorId: string, operation: string, payload: unknown,
   perform: (tx: Prisma.TransactionClient) => Promise<Result>,
-  options?: { fingerprintVersion: string; expectedStatus: number; validateReplay: (tx: Prisma.TransactionClient, response: unknown) => Promise<void> },
+  options?: { fingerprintVersion: string; expectedStatus: number; validateReplay: (tx: Prisma.TransactionClient, response: unknown) => Promise<void>; isolationLevel?: Prisma.TransactionIsolationLevel },
 ): Promise<NextResponse> {
   const expectedHotel = req.headers.get("x-expected-hotel-id");
   const expectedActor = req.headers.get("x-expected-actor-id");
@@ -61,8 +62,9 @@ export async function inventoryRequest(
       return { status: result.status, body: response };
     }
     return result;
-    });
+    }, options?.isolationLevel ? { isolationLevel: options.isolationLevel } : undefined);
   } catch (error) {
+    if (error instanceof InvalidInventoryReplayEvidenceError) return NextResponse.json({ error: "Saved inventory result does not match its record. Investigate before retrying.", code: "INVENTORY_REPLAY_INCONSISTENT" }, { status: 409, headers: { "Cache-Control": "no-store" } });
     if (error instanceof InvalidStockBalanceError) return NextResponse.json({ error: "The stock balance is invalid. Stop stock operations and contact an administrator for investigation." }, { status: 409 });
     throw error;
   }

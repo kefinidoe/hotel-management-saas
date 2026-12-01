@@ -1,5 +1,7 @@
 # Financial reconciliation and route review proposal
 
+> **Current product decision:** Automated refunds and provider payouts are not part of this system. Refund-specific prototypes have been removed; references below are historical and are not implementation requirements. Existing payment reversals are accounting entries, not payouts.
+
 Status: proposed, not approved or implemented. No migration execution or protected inventory change is authorized by this document.
 
 ## Route governance

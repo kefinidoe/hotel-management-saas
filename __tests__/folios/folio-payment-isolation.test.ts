@@ -642,6 +642,8 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       expect(res.status).toBe(400);
       const data = await res.json();
       expect(data.error).toContain("cannot exceed the outstanding balance");
+      expect(data.error).not.toContain("KSh");
+      expect(data.error).toContain("currency must be verified");
       expect(db.payments.size).toBe(0);
     });
 

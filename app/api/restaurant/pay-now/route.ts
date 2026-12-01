@@ -226,7 +226,7 @@ export async function POST(req: Request) {
         }
 
         const folio = await tx.folio.create({
-          data: { hotelId, guestId: guest.id, isClosed: true },
+          data: { hotelId, guestId: guest.id, isClosed: false },
         });
 
         for (const line of lines) {
@@ -258,6 +258,9 @@ export async function POST(req: Request) {
         });
 
         await deductRecipeStock(tx, lines, `Sold to ${guest.fullName}`, tenant.userId, hotelId);
+        // A walk-in folio is closed only after its initial items and payment
+        // have been recorded, in the same transaction.
+        await tx.folio.update({ where: { id_hotelId: { id: folio.id, hotelId } }, data: { isClosed: true } });
 
         return {
           guestName: guest.fullName,

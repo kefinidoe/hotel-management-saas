@@ -1,3 +1,4 @@
+import { prepareCheckoutCapability } from "@/lib/financial-settlement-capability";
 import { assertStayFinancialInputs, InvalidStayFinancialInputError } from "@/lib/stay-financial-integrity";
 import { assertFolioFinancialNumbers, assertFolioFinancialLinks, InvalidFinancialNumericError, InvalidFinancialLinkError } from "@/lib/financial-numeric-integrity";
 import Decimal from "decimal.js";
@@ -608,6 +609,12 @@ export async function executeCheckOut(tenant: TenantContext, options: CheckOutOp
       }
 
       if (openFolios.length > 0) await advanceFinancialRevision(tx, hotelId, reservation.id);
+      await prepareCheckoutCapability(tx, {
+        reservationId:reservation.id, hotelId, actorId:tenant.userId, action:totals.balance > 0 ? "CHECK_OUT_WITH_BALANCE" : "CHECK_OUT",
+        balances:perFolio.map(({folio,totals:folioTotal}) => ({folioId:folio.id, balance:folioTotal.balance.toFixed(2), wasClosed:folio.isClosed})),
+        reason:totals.balance > 0 ? (options.overrideReason as string).trim() : null,
+        idempotencyKey:requestKey || null, requestFingerprint:requestKey ? fingerprint : null,
+      });
       await tx.reservation.update({
         where: { id_hotelId: { id: reservation.id, hotelId } },
         data: { status: "CHECKED_OUT" },
@@ -660,6 +667,11 @@ export async function executeCheckOut(tenant: TenantContext, options: CheckOutOp
         { strict: true }
       );
 
+      // Surface deferred database evidence failures inside the callback. Some
+      // Prisma/native-engine combinations do not reliably propagate errors raised
+      // by a deferred constraint during COMMIT, even though PostgreSQL rolls back.
+      // The checkout and audit are now both present, so validate before return.
+      await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
       if (requestKey) {
         await tx.inventoryRequest.create({ data: { hotelId, operation: "RESERVATION_CHECK_OUT", requestKey, fingerprint, statusCode: 200, response: result } });
         return { ...result, replay: false };

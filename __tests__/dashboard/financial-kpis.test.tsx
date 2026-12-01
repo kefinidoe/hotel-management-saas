@@ -83,9 +83,24 @@ describe("dashboard financial KPI authorization", () => {
     expect(textContent(page)).toContain("Today's Net Payments");
     expect(textContent(page)).toContain("Outstanding Balance");
     expect(textContent(page)).toContain("Guest Credit");
-    expect(textContent(page)).toContain("KES 500");
-    expect(textContent(page)).toContain("KES 400");
-    expect(textContent(page)).toContain("KES 350");
+    expect(textContent(page)).toContain("500");
+    expect(textContent(page)).toContain("400");
+    expect(textContent(page)).toContain("350");
+    expect(textContent(page)).toContain("Historical transaction currency is unverified");
+    expect(textContent(page)).not.toContain("KES 500");
+  });
+
+  it("uses the hotel's day for reservations and payment timestamps", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-03T22:30:00Z"));
+      await DashboardPage();
+      expect(mocks.reservationCount.mock.calls[0][0].where.checkInDate).toEqual({ gte: new Date("2026-11-04T00:00:00Z"), lt: new Date("2026-11-05T00:00:00Z") });
+      expect(mocks.reservationCount.mock.calls[1][0].where.checkOutDate).toEqual({ gte: new Date("2026-11-04T00:00:00Z"), lt: new Date("2026-11-05T00:00:00Z") });
+      const boundDates = mocks.financialBalancesQuery.mock.calls[0].slice(1).filter((v: unknown) => v instanceof Date).map((d: Date) => d.toISOString());
+      expect(boundDates).toContain("2026-11-03T21:00:00.000Z");
+      expect(boundDates).toContain("2026-11-04T21:00:00.000Z");
+    } finally { vi.useRealTimers(); }
   });
 
   it("shows unavailable rather than zero when financial inputs are inconsistent", async () => {

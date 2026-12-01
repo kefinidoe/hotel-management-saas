@@ -122,9 +122,11 @@ beforeEach(() => {
       guest: { findMany: mocks.guestFindMany },
       reservation: { findMany: mocks.reservationFindMany },
       room: { findMany: mocks.roomFindMany },
+      inventoryItem: { findFirst: mocks.inventoryItemFindFirst },
+      stockMovement: { findMany: mocks.stockMovementFindMany },
       expense: { updateMany: mocks.expenseUpdateMany, findFirst: mocks.expenseFindFirst },
       auditLog: { create: mocks.auditCreate },
-      $queryRaw: async (_strings: TemplateStringsArray, id: string) => [{ id, isActive: true }],
+      $queryRaw: async (strings: TemplateStringsArray, id: string) => (Array.isArray(strings) ? strings.join("") : String((strings as any).sql ?? "")).includes("AS invalid") ? [{ invalid: false }] : [{ id, isActive: true }],
       recipe: { create: mocks.recipeCreate, updateMany: mocks.recipeUpdateMany, findFirst: mocks.recipeFindFirst, deleteMany: mocks.recipeDeleteMany },
       recipeIngredient: {
         deleteMany: mocks.recipeIngredientDeleteMany,
@@ -437,7 +439,7 @@ describe("legacy API routes now use the active tenant context", () => {
     ];
     mocks.stockMovementFindMany.mockImplementation(async (args) => rows
       .filter((row) => row.hotelId === args.where.hotelId)
-      .map((row) => ({
+      .map((row) => args.select ? { id: row.id } : ({
         ...row,
         user: row.user && {
           ...row.user,
@@ -456,7 +458,7 @@ describe("legacy API routes now use the active tenant context", () => {
     expect(result[0].userName).toBe("Former staff");
     expect(JSON.stringify(result)).not.toContain("B secret");
     expect(mocks.stockMovementFindMany.mock.calls[0][0].where.hotelId).toBe("hotel-a");
-    expect(mocks.stockMovementFindMany.mock.calls[0][0].include.user.select.memberships.where).toEqual({
+    expect(mocks.stockMovementFindMany.mock.calls[1][0].include.user.select.memberships.where).toEqual({
       hotelId: "hotel-a", status: "ACTIVE",
     });
   });

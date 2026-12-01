@@ -11,7 +11,7 @@ vi.mock("@/lib/authz", () => ({ getTenantFromRoute: async () => ({ hotelId: stat
 // subscription/usage enforcement itself is mocked and tested separately.
 vi.mock("@/lib/entitlements", () => ({ withUsageLimitLock: async (_hotelId: string, _limit: string, _increment: number, operation: (tx: any) => Promise<unknown>) => ({ allowed: true, value: await state.db.$transaction(operation, { isolationLevel: "Serializable" }) }) }));
 vi.mock("@/lib/pricing/config", () => ({ loadPricingConfig: async () => { if (state.pricingOffline) throw new Error("fixture pricing offline"); return { currency: "KES", settings: { pricingModel: "LEGACY", useOccupancyRates: false } }; } }));
-vi.mock("@/lib/page-auth", () => ({ requirePageRole: async () => ({ hotelId: state.hotelId, userId: "user-a", role: "MANAGER", hotel: { currency: "KES" } }) }));
+vi.mock("@/lib/page-auth", () => ({ requirePageRole: async () => ({ hotelId: state.hotelId, userId: "user-a", role: "MANAGER", hotel: { currency: "KES", timezone: "UTC" } }) }));
 const enabled = process.env.LOCAL_NATIVE_FINANCIAL_FIXTURE === "1";
 const schema = `guest_fixture_${randomBytes(8).toString("hex")}`;
 let db: PrismaClient;

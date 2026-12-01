@@ -70,10 +70,15 @@ export async function recordClosedFolioAdjustment(db: PrismaClient, tenant: Tena
     if (priorSource.length) throw new ClosedAdjustmentError("An adjustment cannot be corrected as an original charge.", 409);
     const sourceTotal = new Prisma.Decimal(source.total);
     if ((request.direction === "REDUCE_DEBT" && sourceTotal.lte(0)) || (request.direction === "REDUCE_CREDIT" && sourceTotal.gte(0))) throw new ClosedAdjustmentError("The source entry has the wrong sign for this correction.", 409);
-    // Required table, fail closed if missing or incompatible. Prevent a credit
-    // correction from consuming credit reserved by an in-flight refund.
-    const reserved = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "RefundOperation" WHERE "hotelId"=${tenant.hotelId} AND "folioId"=${folio.id} AND (state IS DISTINCT FROM 'FAILED' OR "verifiedNoDisbursement" IS DISTINCT FROM true) LIMIT 1`;
-    if (reserved.length) throw new ClosedAdjustmentError("Resolve refund reservations before making an adjustment.", 409);
+    // Automated refunds are out of scope. Absence of the old proposal table is
+    // normal; if it exists, do not ignore any historic or uncertain operation.
+    // A present but incompatible table still fails closed in the transaction.
+    const refundTable = await tx.$queryRaw<Array<{ name: string | null }>>`SELECT to_regclass('"RefundOperation"')::text AS name`;
+    if (refundTable.length !== 1) throw new ClosedAdjustmentError("Cannot establish prior financial operation state.", 409);
+    if (refundTable[0].name !== null) {
+      const reserved = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "RefundOperation" WHERE "hotelId"=${tenant.hotelId} AND "folioId"=${folio.id} AND (state IS DISTINCT FROM 'FAILED' OR "verifiedNoDisbursement" IS DISTINCT FROM true) LIMIT 1`;
+      if (reserved.length) throw new ClosedAdjustmentError("Resolve prior refund records before making an adjustment.", 409);
+    }
     // Until a shared correction/reversal accounting policy is approved, do
     // not mix a new correction with any prior reversal on the same folio.
     // The actual reversal handler uses the same lock and reciprocal guard.

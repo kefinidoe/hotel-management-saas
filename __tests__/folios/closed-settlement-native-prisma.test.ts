@@ -113,6 +113,24 @@ afterAll(async () => {
 describe.skipIf(!active)("closed-folio settlement with real Prisma and isolated local PostgreSQL", () => {
   const actor = { hotelId: "hotel-a", userId: "manager", role: "MANAGER" } as TenantContext;
   const correction = (key: string, amount: string, extra: Record<string, unknown> = {}) => ({ folioId: "closed", sourceItemId: "charge", direction: "REDUCE_DEBT", amount, reason: "Incorrect room charge", idempotencyKey: key, ...extra });
+  it("refuses out-of-range and overprecision ledger values before Prisma can round them", async () => {
+    // Deliberately widen the handwritten fixture to exercise schema drift.
+    await state.client.$executeRawUnsafe('ALTER TABLE "FolioItem" ALTER COLUMN total TYPE numeric');
+    try {
+      for (const invalid of ["90071992547409.91", "1.001"]) {
+        await state.client.$executeRawUnsafe(`UPDATE "FolioItem" SET total=$1::numeric WHERE id='charge'`, invalid);
+        const view = await getFolio(new Request("http://localhost/api/folios/closed"), { params: Promise.resolve({ id: "closed" }) });
+        expect(view.status).toBe(503); expect(view.headers.get("cache-control")).toBe("no-store");
+        expect((await POST(request("precision-payment", 1))).status).toBe(409);
+        expect(await state.client.payment.count()).toBe(0); expect(await state.client.auditLog.count()).toBe(0);
+      }
+      await state.client.$executeRawUnsafe(`UPDATE "FolioItem" SET total=100 WHERE id='charge'`);
+      expect((await POST(request("precision-payment", 1))).status).toBe(201);
+    } finally {
+      await state.client.$executeRawUnsafe(`UPDATE "FolioItem" SET total=100 WHERE id='charge'`);
+      await state.client.$executeRawUnsafe('ALTER TABLE "FolioItem" ALTER COLUMN total TYPE numeric(10,2)');
+    }
+  });
   it("does not present or settle a folio whose payment or payment method crosses tenant boundaries", async () => {
     const view = () => getFolio(new Request("http://localhost/api/folios/closed"), { params: Promise.resolve({ id: "closed" }) });
     await state.client.$executeRawUnsafe(`INSERT INTO "PaymentMethod" (id,"hotelId",name,"isActive") VALUES ('foreign-method','hotel-b','Private',true)`);
@@ -315,6 +333,16 @@ describe.skipIf(!active)("closed-folio settlement with real Prisma and isolated 
     expect(await state.client.$queryRawUnsafe(`SELECT "ledgerRevision"::text AS rev FROM "Reservation" WHERE id='stay-a'`)).toEqual([{ rev: "0" }]);
     expect((await POST(openPayment("open-audit", 40))).status).toBe(201);
     expect(await state.client.$queryRawUnsafe(`SELECT "ledgerRevision"::text AS rev FROM "Reservation" WHERE id='stay-a'`)).toEqual([{ rev: "1" }]);
+  });
+  it("permits the review-only correction when no obsolete refund table exists", async () => {
+    await state.client.$executeRawUnsafe('ALTER TABLE "RefundOperation" RENAME TO "RetiredRefundOperation"');
+    try {
+      const result = await recordClosedFolioAdjustment(state.client, actor, correction("no-refund-table", "20"));
+      expect(result.replay).toBe(false);
+      expect(await state.client.$queryRawUnsafe(`SELECT count(*)::int AS count FROM "FolioAdjustment"`)).toEqual([{ count: 1 }]);
+    } finally {
+      await state.client.$executeRawUnsafe('ALTER TABLE "RetiredRefundOperation" RENAME TO "RefundOperation"');
+    }
   });
   it("review-only adjustment preserves the original, audits once, and safely replays", async () => {
     const first = await recordClosedFolioAdjustment(state.client, actor, correction("adjustment-one", "40"));

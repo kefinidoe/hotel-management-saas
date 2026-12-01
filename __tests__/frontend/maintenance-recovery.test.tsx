@@ -54,6 +54,26 @@ describe("maintenance client result handling", () => {
     expect(fetchMock.mock.calls[1][1].headers).toEqual(request.headers);
     await waitFor(() => expect(sessionStorage.getItem("hotel-flow:maintenance-create:v1")).toBeNull());
   });
+  it("does not submit when the creation recovery record cannot be verified", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {});
+    render(<MaintenanceClient activeTenantId="hotel-a" activeUserId="user-a" initialTickets={[]} rooms={[]} staff={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "New Ticket" }));
+    fireEvent.change(screen.getByPlaceholderText("e.g. Shower leaking"), { target: { value: "Leaking tap" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Ticket" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("No ticket was submitted");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("retains the confirmed creation recovery when storage silently fails to clear", async () => {
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(json({ id: "ticket-a" }, 201));
+    render(<MaintenanceClient activeTenantId="hotel-a" activeUserId="user-a" initialTickets={[]} rooms={[]} staff={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "New Ticket" }));
+    fireEvent.change(screen.getByPlaceholderText("e.g. Shower leaking"), { target: { value: "Leaking tap" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Ticket" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be cleared");
+    expect(sessionStorage.getItem("hotel-flow:maintenance-create:v1")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Retry same ticket" })).toBeTruthy();
+  });
   it("blocks a saved request under another tenant or actor", async () => {
     sessionStorage.setItem("hotel-flow:maintenance-create:v1", JSON.stringify({ hotelId: "hotel-b", userId: "user-b", key: "saved-key", payload: { title: "Tap", description: "", roomId: null, priority: "normal", takeOutOfService: false } }));
     render(<MaintenanceClient activeTenantId="hotel-a" activeUserId="user-a" initialTickets={[]} rooms={[]} staff={[]} />);
@@ -102,6 +122,16 @@ describe("maintenance client result handling", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1][1]).toEqual(request);
     await waitFor(() => expect(sessionStorage.getItem("hotel-flow:maintenance-update:v1")).toBeNull());
+  });
+  it("retains a confirmed update if its saved recovery cannot be cleared", async () => {
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(json({ id: ticket.id }));
+    render(<MaintenanceClient activeTenantId="hotel-a" activeUserId="user-a" initialTickets={[ticket]} rooms={[]} staff={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Leaking tap/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be cleared");
+    expect(sessionStorage.getItem("hotel-flow:maintenance-update:v1")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Retry same update" })).toBeTruthy();
   });
   it("retains a conflicted update for verification and never silently sends a new key", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue("maintenance-update-key");

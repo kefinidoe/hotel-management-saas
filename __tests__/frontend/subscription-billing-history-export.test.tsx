@@ -74,6 +74,17 @@ const restrictedSubscriptionPayload = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("SubscriptionClient lifecycle, billing history, and export sections", () => {
+  it("labels legacy unknown currency instead of presenting it as Kenyan shillings", async () => {
+    const payload = { ...restrictedSubscriptionPayload, billingHistory: [
+      { ...restrictedSubscriptionPayload.billingHistory[0], currency: "UNVERIFIED", invoiceNumber: "REC-OLD", amount: 123, balanceDue: 0 },
+    ] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 })));
+    render(<SubscriptionClient />);
+    const section = await screen.findByRole("region", { name: /Subscription Invoices & Billing History/ });
+    expect(within(section).getByText(/Currency unverified 123/)).toBeTruthy();
+    expect(within(section).queryByText(/KSh/)).toBeNull();
+  });
+
   it("renders lifecycle recovery banner, invoice history PDF links, and export links in a single mount fetch", async () => {
     const fetchMock = vi
       .fn()

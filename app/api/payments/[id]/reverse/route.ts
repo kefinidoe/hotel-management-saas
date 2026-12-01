@@ -1,6 +1,7 @@
 import { assertFolioFinancialNumbers, assertFolioFinancialLinks, InvalidFinancialNumericError, InvalidFinancialLinkError } from "@/lib/financial-numeric-integrity";
 import { advanceFinancialRevisionForFolio } from "@/lib/financial-revision";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { prepareReversalCapability, SettlementCapabilityUnavailable } from "@/lib/financial-settlement-capability";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -95,8 +96,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (paidAfter.lt(0)) throw new ReversalError("This reversal would make the total paid negative.", 409);
       const charges = await tx.folioItem.aggregate({ where: { folioId: original.folioId, folio: { hotelId } }, _sum: { total: true } });
       const balanceAfter = (charges._sum.total ?? new Prisma.Decimal(0)).minus(paidAfter);
+      const reversalId = randomUUID();
+      await prepareReversalCapability(tx, {paymentId:reversalId, hotelId, actorId:tenant.userId, folioId:original.folioId,
+        methodId:original.paymentMethodId, amount:original.amount.negated().toFixed(2), originalId:original.id, reason,
+        idempotencyKey:key, requestFingerprint:fingerprint});
       const reversed = await tx.payment.create({ data: {
-        hotelId, folioId: original.folioId, paymentMethodId: original.paymentMethodId,
+        id: reversalId, hotelId, folioId: original.folioId, paymentMethodId: original.paymentMethodId,
         amount: original.amount.negated(), reference: null, reversalOfId: original.id,
         reversalReason: reason, idempotencyKey: key, requestFingerprint: fingerprint,
         status: "COMPLETED", cashierId: tenant.userId,
@@ -104,10 +109,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await advanceFinancialRevisionForFolio(tx, hotelId, original.folioId);
       await recordAudit({ hotelId, userId: tenant.userId, action: "PAYMENT_REVERSED", entity: "Payment", entityId: reversed.id,
         metadata: { originalPaymentId: original.id, folioId: original.folioId, reason, amount: reversed.amount.toFixed(2), folioWasClosed: original.folio.isClosed, balanceAfter: balanceAfter.toFixed(2) } }, tx, { strict: true });
+      // Do not rely on Prisma propagating a deferred constraint failure at COMMIT.
+      await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
       return { id: reversed.id, replay: false, folioId: original.folioId, closed: original.folio.isClosed };
     }, { isolationLevel: "Serializable", timeout: 10_000 });
     return NextResponse.json(result, { status: result.replay ? 200 : 201 });
   } catch (error) {
+    if (error instanceof SettlementCapabilityUnavailable) return NextResponse.json({ error: "Signed financial authorization is unavailable." }, { status: 503 });
     if ((error instanceof InvalidFinancialNumericError || error instanceof InvalidFinancialLinkError)) return NextResponse.json({ error: "Folio contains invalid financial amounts or links. Investigate before reversing payment." }, { status: 409 });
     if (error instanceof ReversalError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(error.code)) {

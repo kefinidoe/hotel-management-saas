@@ -163,3 +163,19 @@ export function accommodationRequired(
 ): number {
   return accommodationRequiredExact(nightlyRates, nights, discount).toNumber();
 }
+
+/** Preserve decimal values at the existing JSON-number boundary or refuse them.
+ * This does not establish historical currency or prevent out-of-band writes. */
+export class FinancialPrecisionError extends Error {
+  constructor() { super("Financial totals exceed the supported response precision."); }
+}
+export function financialJsonNumber(value: Decimal): number {
+  const numeric = value.toNumber();
+  if (!value.isFinite() || !Number.isFinite(numeric) || !new Decimal(String(numeric)).eq(value)) {
+    throw new FinancialPrecisionError();
+  }
+  return numeric;
+}
+export function financialJsonTotals(totals: { required: Decimal; paid: Decimal; balance: Decimal }) {
+  return { required: financialJsonNumber(totals.required), paid: financialJsonNumber(totals.paid), balance: financialJsonNumber(totals.balance) };
+}

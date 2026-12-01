@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 // Native Prisma against isolated, handwritten PostgreSQL tables; no migrations.
 const state = vi.hoisted(() => ({ db: null as any, hotel: "hotel-a", actor: "actor-a", role: "MANAGER" }));
 vi.mock("@/lib/prisma", () => ({ prisma: state.db }));
-vi.mock("@/lib/authz", () => ({ getTenantFromRoute: async () => ({ hotelId: state.hotel, userId: state.actor, role: state.role }), requireRole: () => null, requireModule: async () => null, ROLE_GROUPS: { ALL_STAFF: ["MANAGER", "WAITER"], FINANCIAL_REPORTS: ["MANAGER"], RESTAURANT_POS: ["MANAGER", "WAITER"] } }));
+vi.mock("@/lib/authz", () => ({ getTenantFromRoute: async () => ({ hotelId: state.hotel, userId: state.actor, role: state.role, hotel: { timezone: "UTC" } }), requireRole: () => null, requireModule: async () => null, ROLE_GROUPS: { ALL_STAFF: ["MANAGER", "WAITER"], FINANCIAL_REPORTS: ["MANAGER"], RESTAURANT_POS: ["MANAGER", "WAITER"] } }));
 const enabled = process.env.LOCAL_NATIVE_FINANCIAL_FIXTURE === "1";
 const schema = `financial_reads_${randomBytes(8).toString("hex")}`;
 let db: PrismaClient;

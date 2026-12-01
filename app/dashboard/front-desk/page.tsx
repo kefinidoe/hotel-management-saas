@@ -8,6 +8,7 @@ import { ROLE_GROUPS } from "@/lib/permissions";
 import { isBookableToday } from "@/lib/room-status";
 import { financialChargeSelect, financialPaymentSelect, folioFinancialFingerprint } from "@/lib/folio-financial-snapshot";
 import { assertFrontDeskInputs } from "@/lib/frontdesk-financial-integrity";
+import { hotelBusinessDay } from "@/lib/business-day";
 import { assertRoomTypeNumbers } from "@/lib/pricing/numeric-integrity";
 import { financialRevisionsEnabled } from "@/lib/financial-revision";
 import {
@@ -42,18 +43,6 @@ function frontDeskInclude(hotelId: string) {
 type FrontDeskReservation = Prisma.ReservationGetPayload<{
   include: ReturnType<typeof frontDeskInclude>;
 }>;
-
-function startOfToday() {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
-
-function endOfToday() {
-  const date = startOfToday();
-  date.setDate(date.getDate() + 1);
-  return date;
-}
 
 const BoardDecimal = Decimal.clone({ precision: 50 });
 function boardNumber(value: Decimal.Value) {
@@ -142,8 +131,7 @@ function serializeReservation(reservation: FrontDeskReservation) {
 
 export default async function FrontDeskPage() {
   const session = await requirePageRole(ROLE_GROUPS.FRONT_DESK, "RESERVATIONS");
-  const todayStart = startOfToday();
-  const todayEnd = endOfToday();
+  const { calendarStart: todayStart, calendarEnd: todayEnd } = hotelBusinessDay(session.hotel.timezone);
 
   try {
   const [reservations, rooms, roomTypes] = await prisma.$transaction(async (tx) => {

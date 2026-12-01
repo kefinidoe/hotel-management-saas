@@ -1,5 +1,7 @@
 # Additive financial schema — review draft, not runnable release
 
+> **Current product decision:** Automated refunds and provider payouts are not part of this system. Refund-specific prototypes have been removed; references below are historical and are not implementation requirements. Existing payment reversals are accounting entries, not payouts.
+
 `001-additive-schema.DRAFT.sql` is a proposed data shape outside Prisma's migration directory. **Do not execute it**, including on a local database, under the current prohibition on migration execution. It does not alter historical migrations or the existing unique full-reversal relationship. No Prisma schema or application code uses it. A handwritten fixture may test related concepts but cannot be described as this migration being applied or verified.
 
 ## Mandatory completion before an executable migration can be proposed

@@ -17,16 +17,16 @@ export async function assertInventoryItemsFinite(tx: Prisma.TransactionClient, h
   if (invalid.length !== 1 || invalid[0].invalid !== false) throw new InvalidInventoryReadError();
 }
 
-export async function assertInventoryDailyTotalsFinite(tx: Prisma.TransactionClient, hotelId: string, since: Date) {
+export async function assertInventoryDailyTotalsFinite(tx: Prisma.TransactionClient, hotelId: string, since: Date, until: Date) {
   const invalid = await tx.$queryRaw<Array<{ invalid: boolean }>>`
     SELECT EXISTS (
       SELECT 1 FROM "StockMovement" m JOIN "InventoryItem" i ON i.id = m."inventoryItemId" AND i."hotelId" = m."hotelId"
-      WHERE m."hotelId" = ${hotelId} AND m."createdAt" >= ${since}
+      WHERE m."hotelId" = ${hotelId} AND m."createdAt" >= ${since} AND m."createdAt" < ${until}
         AND m.type IN ('MEAL_SALE', 'WASTAGE')
         AND (m.quantity::text IN ('NaN', 'Infinity', '-Infinity') OR i."costPerUnit"::text IN ('NaN', 'Infinity', '-Infinity'))
       UNION ALL
       SELECT 1 FROM "Purchase" p JOIN "InventoryItem" i ON i.id = p."inventoryItemId" AND i."hotelId" = p."hotelId"
-      WHERE p."hotelId" = ${hotelId} AND p."purchaseDate" >= ${since}
+      WHERE p."hotelId" = ${hotelId} AND p."purchaseDate" >= ${since} AND p."purchaseDate" < ${until}
         AND p."totalCost"::text IN ('NaN', 'Infinity', '-Infinity')
     ) AS invalid
   `;
