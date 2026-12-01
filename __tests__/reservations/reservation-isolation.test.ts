@@ -1086,7 +1086,7 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
   });
 
   describe("Approved rate resolution (non-occupancy room-type names)", () => {
-    // The owner test hotel names its types "Standard"/"Deluxe", so no tariff is
+    // Historical inclusive tariffs can still use custom names, so no tariff is
     // called "Single …"/"Double …". That used to make creation impossible.
     beforeEach(() => {
       db.roomTypes.set("rt-a-plain", {
@@ -1094,7 +1094,7 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
         hotelId: "hotel-a",
         name: "Standard",
         baseRate: 4500,
-        mealPlan: null,
+        mealPlan: "BED_ONLY",
       });
       db.rooms.set("room-a-102", {
         id: "room-a-102",
@@ -1109,14 +1109,14 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
         hotelId: "hotel-a",
         name: "Deluxe Garden",
         baseRate: 8500,
-        mealPlan: null,
+        mealPlan: "BED_ONLY",
       });
       db.roomTypes.set("rt-a-free", {
         id: "rt-a-free",
         hotelId: "hotel-a",
         name: "Unpriced",
         baseRate: 0,
-        mealPlan: null,
+        mealPlan: "BED_ONLY",
       });
       db.rooms.set("room-a-103", {
         id: "room-a-103",
