@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
@@ -131,7 +133,7 @@ export default function FrontDeskClient({
               <span className="text-lg">⌂</span>
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">Front Desk</h1>
+              <WorkspaceHeading section="Operations">Front Desk</WorkspaceHeading>
               <p className="text-text-secondary text-sm mt-0.5">
                 Manage arrivals, departures and in-house guests.
               </p>

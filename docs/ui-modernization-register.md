@@ -1,23 +1,22 @@
 # UI modernization register
 
-## Scope and implementation
+Presentation-only work: no schema, migration, API, calculation, permission or stored record was changed. The decorative sign-in and registration photograph is AI-generated and does not depict a customer's property.
 
-This is a presentation-only pass. No schema, migration, API, business calculation, authorization or stored record was changed. The photograph on the sign-in page is AI-generated decorative artwork, not a depiction of a customer's property.
-
-| Area | Presentation changes | Verification / outstanding work |
+| Pages / surfaces | Work completed | Verification and remaining work |
 | --- | --- | --- |
-| All dashboard modules: overview, front desk, reservations, rooms, guests, housekeeping, maintenance, restaurant/POS, inventory, expenses, reports, staff, subscription, audit and settings (including pricing, meals and branding) | Shared navy/ivory/teal/gold palette, cards, buttons, form focus, table typography, spacing and workspace shell. Responsive navigation and loading/error presentation. | Shared components covered by frontend tests. Individual authenticated screens, states and workflows still require visual and interaction review at desktop, tablet and mobile sizes. Shared styling does not constitute a bespoke redesign of every screen. |
-| Overview | New property header, metric cards and occupancy indicator using the existing computed occupancy. | Typecheck/build and page-related tests; authenticated visual check outstanding. |
-| Reports | Refreshed chart colors and point/bar hover descriptions using existing report data. Existing filters and calculations remain unchanged. | Report recovery tests passed; authenticated visual and keyboard chart review outstanding. |
-| Sign-in | New responsive layout and decorative hospitality image; existing sign-in form preserved. | Visually inspected in Chromium at 1440×900, 768×1024 and 375×812; no horizontal page overflow. No real sign-in was attempted. |
-| Registration, onboarding, workspace selection | Shared colors, buttons, card and typography tokens. | Mobile routes loaded without page overflow while unauthenticated; full flows and tablet/desktop visual review outstanding. |
-| Platform administration | Shared design tokens; existing standalone layout retained. | Redirected to sign-in without a platform account; visual and interaction review outstanding. |
-| Check-in, checkout, folios and payments | Shared tokens and form/card styling; existing dialogs and workflows retained. | Existing frontend suite passed; authenticated end-to-end and viewport-specific visual checks outstanding. |
+| Workspace shell and all dashboard modules | Navy/ivory/teal/gold tokens, responsive navigation, card and button treatments, focus styles, table typography, loading and error screens. Shared page headings now identify operations, finance, food and beverage, insights and administration. | Frontend regressions passed. Authenticated viewport-by-viewport review remains outstanding. |
+| Front desk, reservations, rooms, guests, check-in, checkout, folios and payments | Shared visual system and operational headings; smaller room grids, wrapped calendar controls, scroll hint and scrollable dialogs. Existing reservations and payment interactions retained. | Automated frontend tests passed. Authenticated visual and end-to-end checks of populated screens, dialogs and all device sizes remain outstanding. |
+| Housekeeping and maintenance | Clearer work columns, count pills and empty-state surfaces; shared operation headings. | Frontend lifecycle tests passed. Populated visual and mobile workflow review outstanding. |
+| Restaurant POS, inventory and expenses | Distinct module headings, compact responsive grids, more readable inventory metric icons, shared cards/tables/forms. | Existing frontend tests passed. Authenticated visual and workflow review outstanding. |
+| Overview and reports | Property snapshot header, existing metrics and occupancy indicator; report charts use revised palette and hover descriptions over existing data. | Frontend/report tests passed. Authenticated visual, keyboard and data-display review outstanding. |
+| Staff, settings, pricing, meal pricing, branding, subscription and audit | Shared administration headings, responsive form/cards and status styling. | Frontend tests passed; authenticated visual review, especially long labels and role-specific states, remains outstanding. |
+| Platform administration | Shared heading and palette; responsive wrapping for header, tabs and metrics. | Frontend tests passed; platform-admin visual and workflow review outstanding. |
+| Sign-in and registration | Matching responsive hospitality layouts with decorative image and existing forms. | Chromium screenshots inspected at desktop and mobile; automated overflow checks at 1440×900, 768×1024 and 375×812 passed. Real sign-in and registration not attempted. |
+| Onboarding and hotel selection | Shared tokens, cards and form controls. | Unauthenticated pages loaded at all three viewports without page-level horizontal overflow; no live setup or invitation decisions attempted. |
 
 ## Verification and limitations
 
-- Production build passed using a placeholder Prisma engine **for client generation only**; this is not a database runtime verification.
-- TypeScript and lint for changed code passed. The frontend suite passed 257 tests, plus focused navigation/report rechecks.
-- The browser environment has no authenticated hotel session or disposable PostgreSQL server configured. Protected routes redirected to sign-in; they were **not** visually inspected as authenticated pages. No production data was used or changed.
-- Review every authenticated page, dialog, table and workflow at mobile, tablet and desktop widths with a properly isolated test hotel. Check narrow table scrolling, long translated labels, chart accessibility, contrast of status text, keyboard focus containment, and all role-specific views. Resolve any defects before calling the full redesign complete.
-- Existing charts are used; no fabricated statistics or new financial calculations were introduced. More bespoke layouts, interactive charts, and page-by-page refinements remain for a subsequent pass once real permitted test data and visual access are available.
+- Production build, TypeScript and changed-file ESLint passed. Frontend and affected-page suites passed 268 tests; these use isolated fixtures/mocks and do not prove visual correctness.
+- This environment has no authenticated hotel session or disposable PostgreSQL service configured. Protected routes redirect to sign-in; their rendered content could not be visually inspected. No production records were read or changed for this work.
+- Manual authenticated review at desktop, tablet and mobile widths is still required for **every protected page**, populated/empty/error states, long content, dialog and table layouts, chart accessibility and role-specific interactions. Existing report charts use live scoped data; no fabricated statistics were added.
+- Existing visualizations are refined rather than replaced or expanded. A full visual and accessibility audit, including checking text contrast against every contextual background, remains necessary before declaring the entire redesign complete.

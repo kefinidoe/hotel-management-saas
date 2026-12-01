@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useRef, useState } from "react";
 import { reportDateKey } from "@/lib/reporting";
 import { Plus, X, Check, XCircle } from "lucide-react";
@@ -80,9 +82,9 @@ export default function ExpensesClient({
 
   return (
     <div>
-      <div className="flex items-start justify-between mb-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1>Expenses</h1>
+          <WorkspaceHeading section="Finance">Expenses</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
             Track hotel spending. Every expense needs approval before it counts as final.
           </p>

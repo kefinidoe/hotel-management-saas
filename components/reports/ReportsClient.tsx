@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, FileSpreadsheet, FileText, RefreshCw } from "lucide-react";
 import Decimal from "decimal.js";
@@ -602,7 +604,7 @@ export default function ReportsClient() {
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <h1>Reports</h1>
+          <WorkspaceHeading section="Insights">Reports</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
             Financial performance, booking spend, restaurant revenue, and stock movement.
           </p>

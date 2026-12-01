@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import type { RoomStatus } from "@prisma/client";
 import { roomStatusClasses } from "@/lib/room-status";
 import { useState } from "react";
@@ -74,9 +76,9 @@ export default function RoomsClient({
   return (
     <div>
       <p className="mb-3 text-xs text-text-secondary">Rates are shown using the hotel currency at page load ({currency}); rate records do not independently establish historical currency. No conversion is performed.</p>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1>Rooms</h1>
+          <WorkspaceHeading section="Operations">Rooms</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
             {initialRooms.length} {initialRooms.length === 1 ? "room" : "rooms"}
           </p>
@@ -99,7 +101,7 @@ export default function RoomsClient({
         </p>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
         {initialRooms.map((room) => (
           <button
             key={room.id}

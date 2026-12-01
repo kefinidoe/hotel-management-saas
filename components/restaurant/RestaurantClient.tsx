@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash2, ShoppingCart, UtensilsCrossed, Settings2, X } from "lucide-react";
@@ -1155,7 +1157,7 @@ export default function RestaurantClient({
       <p className="mb-3 text-xs text-text-secondary">Menu and order prices are shown using the hotel currency at page load ({currency}); stored price currency is not independently recorded. Historical sales and payments may combine currencies; no conversion is performed. Verify before relying on activity totals.</p>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-7">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Restaurant POS</h1>
+          <WorkspaceHeading section="Food & beverage">Restaurant POS</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
             {activityUnavailable ? "Today's total unavailable" : `${historicalAmount(todayTotal)} sold today`}. Build an order, then charge it to a room or take
             payment at the counter.
@@ -1187,7 +1189,7 @@ export default function RestaurantClient({
             ))}
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3">
             {items.map((item) => {
               const soldOut = item.availablePortions !== null && item.availablePortions <= 0;
               return (

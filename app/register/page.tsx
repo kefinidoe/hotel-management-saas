@@ -70,8 +70,14 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen bg-bg flex items-center justify-center p-4">
-      <div className="card w-full max-w-md">
+    <main className="flex min-h-screen items-center justify-center bg-bg p-4 sm:p-8">
+      <div className="grid w-full max-w-5xl overflow-hidden rounded-[28px] border border-border bg-white shadow-popover lg:grid-cols-2">
+        <div className="relative hidden min-h-[720px] flex-col justify-end overflow-hidden bg-[#14263D] p-10 text-white lg:flex" style={{ backgroundImage: "linear-gradient(180deg, rgba(20,38,61,.05) 20%, rgba(20,38,61,.9) 100%), url('/images/hospitality-interior.jpg')", backgroundSize: "cover", backgroundPosition: "center" }}>
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.22em] text-[#E8C893]">Your property, connected</p>
+          <h2 className="max-w-md text-4xl font-semibold leading-tight tracking-tight">Make room for better hospitality.</h2>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/80">Bring your team and daily operations together in one thoughtful workspace.</p>
+        </div>
+      <div className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:px-16">
         <div className="mb-6 flex justify-center">
           <HotelFlowBrand />
         </div>
@@ -174,6 +180,7 @@ export default function RegisterPage() {
             Sign in
           </Link>
         </div>
+      </div>
       </div>
     </main>
   );

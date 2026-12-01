@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useRef, useState } from "react";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import { Plus, Trash2, X, Shield, AlertCircle, Check } from "lucide-react";
@@ -190,7 +192,7 @@ export default function StaffClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Staff & Memberships</h1>
+          <WorkspaceHeading section="Administration">Staff &amp; Memberships</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-0.5">
             Manage authorized staff members, assign operational roles, and set workstation credentials.
           </p>
