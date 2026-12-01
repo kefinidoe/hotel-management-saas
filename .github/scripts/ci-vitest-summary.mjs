@@ -7,6 +7,14 @@ if (!Array.isArray(report.testResults) || !Number.isInteger(report.numTotalTests
 const tests = report.testResults.flatMap((suite) => suite.assertionResults.map((test) => ({ ...test, file: suite.name.replaceAll("\\", "/") })));
 const skipped = tests.filter((test) => ["pending", "skipped", "todo"].includes(test.status));
 const run = tests.filter((test) => !["pending", "skipped", "todo"].includes(test.status));
+const failed = tests.filter((test) => test.status === "failed");
+if (failed.length) {
+  // GitHub caps annotations per step. A compact index exposes every failing
+  // assertion even if individual error annotations exceed that limit.
+  const index = failed.map((test) => `${test.file.split("/__tests__/").pop()}: ${test.fullName}`).join("\n");
+  console.log(`::error::Failing tests:%0A${index.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
+}
+
 console.log(`Tests run: ${run.length}; passed: ${report.numPassedTests}; failed: ${report.numFailedTests}; skipped/todo: ${skipped.length}; total: ${report.numTotalTests}`);
 console.log(`::notice::${platform} tests: ${report.numPassedTests} passed, ${report.numFailedTests} failed, ${skipped.length} skipped/todo, ${report.numTotalTests} total`);
 if (tests.length !== report.numTotalTests || skipped.length !== report.numPendingTests + report.numTodoTests) throw new Error("Incomplete or inconsistent Vitest report");
