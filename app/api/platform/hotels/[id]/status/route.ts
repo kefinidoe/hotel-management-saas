@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { getPlatformAdminFromRoute } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { SubscriptionStatus } from "@/lib/plans";
 import { HotelStatus, PlatformRole } from "@prisma/client";
 import { z } from "zod";
 import { isKnownSubscriptionStatus, subscriptionStatusForHotel } from "@/lib/platform-lifecycle";
 import { evaluateSubscriptionStatus } from "@/lib/entitlements";
 
 export const dynamic = "force-dynamic";
+
+class LifecycleForbiddenError extends Error {}
+class LifecycleAlreadySetError extends Error {}
 
 const statusBodySchema = z.strictObject({
   status: z.nativeEnum(HotelStatus),
@@ -119,6 +123,24 @@ export async function PATCH(
       auditLogId: auditLog.id,
     });
   } catch (error) {
+    if (error instanceof LifecycleAlreadySetError) {
+      return NextResponse.json(
+        {
+          error: "ALREADY_IN_STATUS",
+          message: `Hotel is already in status '${targetStatus}'.`,
+        },
+        { status: 400 }
+      );
+    }
+    if (error instanceof LifecycleForbiddenError) {
+      return NextResponse.json(
+        {
+          error: "FORBIDDEN",
+          message: "Only Platform Super Administrators can reactivate a cancelled hotel.",
+        },
+        { status: 403 }
+      );
+    }
     console.error("Failed to update hotel lifecycle status:", error);
     return NextResponse.json(
       { error: "SERVER_ERROR", message: "Failed to update hotel lifecycle status." },

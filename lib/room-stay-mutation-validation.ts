@@ -2,6 +2,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { RoomStatus } from "@prisma/client";
 import { MEAL_PLANS } from "@/lib/tariffs";
+import { hasMaxDecimalPlaces } from "@/lib/billing";
 
 const id = z.string().trim().min(1).max(200);
 const optionalText = z.string().max(2000).nullable().optional();

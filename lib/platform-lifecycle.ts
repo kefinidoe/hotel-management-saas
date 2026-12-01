@@ -1,19 +1,15 @@
 import { HotelStatus } from "@prisma/client";
 import { SubscriptionStatus } from "@/lib/plans";
 
-/** An older binary must not overwrite lifecycle states introduced by a newer release. */
+/** Do not overwrite subscription states this release cannot interpret. */
 export function isKnownSubscriptionStatus(value: unknown): value is SubscriptionStatus {
   return typeof value === "string" && Object.values(SubscriptionStatus).includes(value as SubscriptionStatus);
 }
 
-/** PAST_DUE has no hotel enum equivalent. Its grace period is enforced by the
- * subscription entitlement, while the hotel remains ACTIVE. */
+/** Restricted billing states do not imply a hotel enum status. */
 export function hotelStatusForSubscription(status: SubscriptionStatus): HotelStatus {
-  return status === SubscriptionStatus.PAST_DUE ? HotelStatus.ACTIVE : status as HotelStatus;
+  return status === SubscriptionStatus.PAST_DUE || status === SubscriptionStatus.RESTRICTED || status === SubscriptionStatus.READ_ONLY ? HotelStatus.ACTIVE : status as HotelStatus;
 }
-
-/** Do not clear an overdue billing state merely because an operator enables a hotel. */
 export function subscriptionStatusForHotel(status: HotelStatus, current: SubscriptionStatus): SubscriptionStatus {
-  return status === HotelStatus.ACTIVE && current === SubscriptionStatus.PAST_DUE
-    ? SubscriptionStatus.PAST_DUE : status as SubscriptionStatus;
+  return status === HotelStatus.ACTIVE && (current === SubscriptionStatus.PAST_DUE || current === SubscriptionStatus.RESTRICTED || current === SubscriptionStatus.READ_ONLY) ? current : status as SubscriptionStatus;
 }

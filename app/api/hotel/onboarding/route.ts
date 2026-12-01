@@ -4,10 +4,23 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isDatabaseConfigured } from "@/lib/db-safety-guard";
-import { HotelRole, MembershipStatus } from "@prisma/client";
+import {
+  BillingInterval as PlansBillingInterval,
+  calculateBandPricing,
+  getBandForRoomCount,
+  normaliseBillingCurrency,
+} from "@/lib/plans";
+import {
+  BillingInterval,
+  HotelRole,
+  HotelStatus,
+  MembershipStatus,
+  SubscriptionStatus,
+} from "@prisma/client";
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SUPPORTED_CURRENCIES = ["KES", "USD", "EUR", "GBP", "TZS", "UGX", "RWF", "ZAR", "AED"];
+const MS_PER_DAY = 86_400_000;
 
 function isValidTimeZone(value: string): boolean {
   try {
@@ -18,16 +31,24 @@ function isValidTimeZone(value: string): boolean {
   }
 }
 
-function isSlugUniqueViolation(error: unknown): boolean {
+function getUniqueConstraintTarget(error: unknown): string {
   if (!error || typeof error !== "object" || !("code" in error) || error.code !== "P2002") {
-    return false;
+    return "";
   }
-
   const target = "meta" in error && error.meta && typeof error.meta === "object" && "target" in error.meta
     ? error.meta.target
     : undefined;
-  if (Array.isArray(target)) return target.some((field) => String(field).toLowerCase().includes("slug"));
-  return typeof target === "string" && target.toLowerCase().includes("slug");
+  if (Array.isArray(target)) return target.map((field) => String(field).toLowerCase()).join(",");
+  return typeof target === "string" ? target.toLowerCase() : "";
+}
+
+function isSlugUniqueViolation(error: unknown): boolean {
+  return getUniqueConstraintTarget(error).includes("slug");
+}
+
+function isSubscriptionUniqueViolation(error: unknown): boolean {
+  const target = getUniqueConstraintTarget(error);
+  return target.includes("hotelid") || target.includes("subscription");
 }
 
 function slugify(text: string): string {
@@ -121,7 +142,7 @@ export async function POST(req: Request) {
     );
   }
 
-  // 3. Atomic Hotel & Owner Membership Creation
+  // 3. Atomic Hotel, Owner Membership, Subscription, and Payment Method Creation
   try {
     const result = await prisma.$transaction(async (tx) => {
       // Check slug uniqueness
@@ -133,7 +154,7 @@ export async function POST(req: Request) {
         throw new Error("SLUG_ALREADY_EXISTS");
       }
 
-      // Create Hotel Workspace
+      // Create Hotel Workspace aligned with initial TRIALING subscription lifecycle
       const hotel = await tx.hotel.create({
         data: {
           name: rawName,
@@ -143,7 +164,7 @@ export async function POST(req: Request) {
           email,
           phone,
           address,
-          status: "ACTIVE",
+          status: HotelStatus.TRIALING,
         },
       });
 
@@ -154,6 +175,48 @@ export async function POST(req: Request) {
           hotelId: hotel.id,
           role: HotelRole.HOTEL_OWNER,
           status: MembershipStatus.ACTIVE,
+        },
+      });
+
+      // Guard against duplicate subscriptions for the same hotel
+      const existingSubscription = await tx.subscription.findUnique({
+        where: { hotelId: hotel.id },
+        select: { id: true },
+      });
+
+      if (existingSubscription) {
+        throw new Error("SUBSCRIPTION_ALREADY_EXISTS");
+      }
+
+      // Create initial 30-day BAND_1_10 TRIALING subscription atomically
+      const targetBand = getBandForRoomCount(0);
+      const trialStartsAt = new Date();
+      const trialEndsAt = new Date(trialStartsAt.getTime() + targetBand.trialDurationDays * MS_PER_DAY);
+      const billingCurrency = normaliseBillingCurrency(currency);
+      const pricing = calculateBandPricing({
+        roomCount: 0,
+        billingInterval: PlansBillingInterval.MONTHLY,
+        currency: billingCurrency,
+      });
+
+      const subscription = await tx.subscription.create({
+        data: {
+          hotelId: hotel.id,
+          planId: targetBand.id,
+          status: SubscriptionStatus.TRIALING,
+          trialStartsAt,
+          trialEndsAt,
+          currentPeriodStartsAt: trialStartsAt,
+          currentPeriodEndsAt: trialEndsAt,
+          billingInterval: BillingInterval.MONTHLY,
+          amount: pricing.calculatedPrice,
+          currency: billingCurrency,
+          metadata: {
+            source: "ONBOARDING",
+            bootstrappedAt: trialStartsAt.toISOString(),
+            initialRoomCount: 0,
+            bandName: targetBand.name,
+          },
         },
       });
 
@@ -174,7 +237,7 @@ export async function POST(req: Request) {
         });
       }
 
-      return { hotel, membership };
+      return { hotel, membership, subscription };
     });
 
     // 4. Set Active Hotel Cookie & Return Context
@@ -186,8 +249,19 @@ export async function POST(req: Request) {
           slug: result.hotel.slug,
           currency: result.hotel.currency,
           timezone: result.hotel.timezone,
+          status: result.hotel.status,
         },
         role: result.membership.role,
+        subscription: {
+          id: result.subscription.id,
+          planId: result.subscription.planId,
+          status: result.subscription.status,
+          billingInterval: result.subscription.billingInterval,
+          currency: result.subscription.currency,
+          amount: Number(result.subscription.amount),
+          trialStartsAt: result.subscription.trialStartsAt.toISOString(),
+          trialEndsAt: result.subscription.trialEndsAt?.toISOString() ?? null,
+        },
         message: "Hotel workspace created successfully.",
       },
       { status: 201 }
@@ -196,6 +270,7 @@ export async function POST(req: Request) {
     response.cookies.set("active_hotel_id", result.hotel.id, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 30 * 24 * 60 * 60, // 30 days
     });
@@ -207,6 +282,16 @@ export async function POST(req: Request) {
         {
           error: "SLUG_ALREADY_EXISTS",
           message: `The workspace slug '${rawSlug}' is already taken. Please choose another slug.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (error?.message === "SUBSCRIPTION_ALREADY_EXISTS" || isSubscriptionUniqueViolation(error)) {
+      return NextResponse.json(
+        {
+          error: "SUBSCRIPTION_ALREADY_EXISTS",
+          message: "A subscription already exists for this hotel workspace.",
         },
         { status: 409 }
       );

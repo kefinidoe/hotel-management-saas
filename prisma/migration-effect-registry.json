@@ -503,6 +503,18 @@
       "candidate_entry_count": 9,
       "coverage_status": "INCOMPLETE — all candidates unverified; statement and branch mapping not certified",
       "unresolved_statements": []
+    },
+    {
+      "number": 34,
+      "name": "20261117120000_subscription_lifecycle_and_invoices",
+      "sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0",
+      "line_count": 47,
+      "top_level_statement_count": 9,
+      "candidate_entry_count": 0,
+      "coverage_status": "INCOMPLETE — effects not decomposed or independently verified",
+      "unresolved_statements": [
+        "All 9 statements and table constraints require independently reviewed effect decomposition and exact catalog verification."
+      ]
     }
   ],
   "effects": [
@@ -27619,8 +27631,9 @@
     "25_and_29": "Pricing enums, columns, keys, indexes and checks require exact per-object definition checks and later #31 repair analysis.",
     "30_and_33": "#30 UPPER(BTRIM(metadata referenceCode)) partial unique AuditLog index differs from #33 ASCII uppercase and removal of six ASCII whitespace characters from Payment.reference; #33 backfills only unique per-hotel groups.",
     "31": "Conditional repair can leave schema equivalent to a database where repair did not execute; require trustworthy execution history.",
-    "32_and_33": "#32 dynamic function/triggers and FK replacements and #33 normalization function and trigger require exact full semantic comparison; body presence/name is insufficient."
+    "32_and_33": "#32 dynamic function/triggers and FK replacements and #33 normalization function and trigger require exact full semantic comparison; body presence/name is insufficient.",
+    "34": "Adds RESTRICTED and READ_ONLY enum values, SubscriptionInvoiceStatus enum, SubscriptionInvoice table with three foreign keys and a nonnegative check, and five indexes including globally unique invoice number and nullable payment reference. IF NOT EXISTS enum additions do not prove enum order. Independent verification and reconciliation are required; independent foreign keys do not enforce matching hotel and subscription tenants, and CHECK does not establish all financial invariants."
   },
-  "registry_revision": "1E-A-partial-2026-11-03",
+  "registry_revision": "1E-A-partial-2026-11-03-mainline-34",
   "stage_1ea_status": "STAGE 1E-A INCOMPLETE — SPECIFIC EFFECTS REMAIN"
 }

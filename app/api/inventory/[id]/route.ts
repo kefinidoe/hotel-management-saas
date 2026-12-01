@@ -119,20 +119,22 @@ export async function PATCH(
 
   if (body.newQuantity !== undefined) {
     const adjustmentFields = new Set(["newQuantity", "expectedQuantity", "expectedVersion", "reason"]);
-    const numericInput = (value: unknown) => typeof value === "number" || (typeof value === "string" && value.trim().length > 0);
-    if (Object.keys(body).some(key => !adjustmentFields.has(key)) || !numericInput(body.newQuantity) || !numericInput(body.expectedQuantity)) return NextResponse.json({ error: "Invalid stocktake fields." }, { status: 400 });
-    const afterNumber = Number(body.newQuantity);
-    const expectedNumber = Number(body.expectedQuantity);
+    if (Object.keys(body).some(key => !adjustmentFields.has(key))) return NextResponse.json({ error: "Invalid stocktake fields." }, { status: 400 });
     const expectedVersion = body.expectedVersion;
-    if (body.newQuantity === null || body.expectedQuantity === undefined || body.expectedQuantity === null ||
-        !Number.isFinite(afterNumber) || afterNumber < 0 || afterNumber >= 1e10 || !new Prisma.Decimal(afterNumber).mul(100).isInteger() ||
+    const parseStockDecimal = (raw: unknown): Prisma.Decimal | null => {
+      if (typeof raw !== "number" && typeof raw !== "string") return null;
+      if (typeof raw === "number" && !Number.isFinite(raw)) return null;
+      if (typeof raw === "string" && raw.trim() === "") return null;
+      try { const value = new Prisma.Decimal(typeof raw === "string" ? raw.trim() : raw); return value.isFinite() ? value : null; } catch { return null; }
+    };
+    const after = parseStockDecimal(body.newQuantity);
+    const before = parseStockDecimal(body.expectedQuantity);
+    if (!after || after.isNegative() || after.gte("10000000000") || after.decimalPlaces() > 2 ||
         typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion < 0 ||
-        !Number.isFinite(expectedNumber) || Math.abs(expectedNumber) >= 1e10 || !new Prisma.Decimal(expectedNumber).mul(100).isInteger() ||
+        !before || before.abs().gte("10000000000") || before.decimalPlaces() > 2 ||
         (body.reason !== undefined && typeof body.reason !== "string")) {
       return NextResponse.json({ error: "Valid non-negative quantities with at most two decimals and the expected stock balance are required." }, { status: 400 });
     }
-    const after = new Prisma.Decimal(afterNumber);
-    const before = new Prisma.Decimal(expectedNumber);
     // A stocktake is an absolute count, not a delta. Compare against the
     // balance displayed to the user so concurrent activity cannot be erased.
     const response = await inventoryRequest(req, tenant.hotelId, tenant.userId, "ADJUSTMENT", { id, body }, async (tx) => {

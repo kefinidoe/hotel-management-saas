@@ -815,9 +815,7 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(res.isOperational).toBe(false);
     });
 
-    it.each(["RESTRICTED", "READ_ONLY", "UNKNOWN"])("fails closed for a newer or unrecognized status %s", (status) => {
-      // The connected database has newer subscription enum values, but this
-      // branch cannot interpret their semantics until the mainline integration.
+    it.each(["UNKNOWN"])("fails closed for a newer or unrecognized status %s", (status) => {
       expect(() => evaluateSubscriptionStatus({ status: status as SubscriptionStatus })).toThrow("Subscription status is unrecognized.");
     });
   });
@@ -1034,8 +1032,8 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
 
   describe("5. Platform Administration & Plan Adjustments", () => {
     it.each([
-      { status: "READ_ONLY", currency: "KES", action: "CHANGE_STATUS", newStatus: "ACTIVE" },
-      { status: "RESTRICTED", currency: "KES", action: "EXTEND_TRIAL", extendDays: 10 },
+      { status: "UNKNOWN", currency: "KES", action: "CHANGE_STATUS", newStatus: "ACTIVE" },
+      { status: "UNKNOWN", currency: "KES", action: "EXTEND_TRIAL", extendDays: 10 },
       { status: "ACTIVE", currency: "EUR", action: "CHANGE_PLAN", planId: "GROWTH" },
       { status: "ACTIVE", currency: "EUR", action: "ADJUST_BILLING", billingInterval: "YEARLY" },
     ])("refuses to overwrite newer status or misprice unknown currency: $action", async (fields) => {

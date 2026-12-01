@@ -102,7 +102,7 @@ function serializeReservation(reservation: FrontDeskReservation) {
             return [{ label: line.label, amount: boardNumber(line.amount) }];
           }),
           // Older custom/modular snapshots stored discountTotal but omitted its line.
-          ...(Number(snapshot?.discountTotal ?? 0) > 0 && !rawLines.some((line) =>
+          ...(new BoardDecimal(String(snapshot?.discountTotal ?? 0)).gt(0) && !rawLines.some((line) =>
             line && typeof line === "object" && !Array.isArray(line) && line.kind === "DISCOUNT"
           ) ? [{ label: "Discount", amount: -boardNumber(String(snapshot!.discountTotal)) }] : []),
         ]

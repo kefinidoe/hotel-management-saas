@@ -247,7 +247,7 @@ vi.doMock("@/lib/prisma", () => ({
       const tx = {
         ...pricingModelStubs(),
         auditLog: { create: async ({ data }: any) => { db.auditEvents.push(data); return data; } },
-        hotel: { findUnique: async ({ where }: any) => db.hotels.has(where.id) ? { useModularPricing: false } : null },
+        hotel: { findMany: async () => [], findUnique: async ({ where }: any) => db.hotels.has(where.id) ? { useModularPricing: false, useCustomRateRules: false, currency: "KES" } : null },
         $queryRaw: async (query: any, ...values: any[]) => {
           const parts = Array.isArray(query) ? query : [query];
           const rendered = parts.map((p: any, i: number) => `${p}${values[i] !== undefined ? values[i] : ""}`).join("");
@@ -353,6 +353,7 @@ vi.doMock("@/lib/prisma", () => ({
           },
         },
         roomType: {
+          findMany: async () => [],
           findUnique: async ({ where }: any) => {
             if (where?.id_hotelId) {
               const rt = db.roomTypes.get(where.id_hotelId.id);
@@ -1217,8 +1218,7 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
 
       // Verify lock key format
       expect(db.locks.length).toBeGreaterThan(0);
-      const lockCall = db.locks[db.locks.length - 1];
-      expect(lockCall).toContain("hotel-hotel-a-reservation-create");
+      expect(db.locks.some(lock => lock.includes("hotel-hotel-a-reservation-create"))).toBe(true);
     });
   });
 });

@@ -678,7 +678,7 @@ describe("Phase 6: Platform Administration & Hotel Lifecycle", () => {
   });
 
   describe("4. Hotel Lifecycle Transitions & Accountability", () => {
-    it.each(["READ_ONLY", "RESTRICTED"])("does not overwrite an unknown newer subscription status %s", async (status) => {
+    it.each(["FUTURE_STATUS"])("does not overwrite an unknown newer subscription status %s", async (status) => {
       mockSession = { user: { id: "user-super-admin" } };
       subscriptionStatuses.set("hotel-alpha", status);
       const req = new Request("http://localhost/api/platform/hotels/hotel-alpha/status", {
