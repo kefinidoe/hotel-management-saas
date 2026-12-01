@@ -84,36 +84,35 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Overview — {context.hotel.name}</h1>
-          <p className="text-text-secondary text-sm mt-0.5">
-            Active workspace: <span className="font-mono text-xs font-semibold text-text-primary">@{context.hotel.slug}</span> ({context.hotel.timezone})
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/dashboard/settings"
-            className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1.5 rounded-lg"
-          >
-            <Settings size={14} /> Property Settings
-          </Link>
+      <div className="relative overflow-hidden rounded-[24px] bg-[#14263D] px-6 py-7 text-white shadow-card sm:px-8 sm:py-9">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-32 h-72 w-72 rounded-full border-[40px] border-white/[0.035]" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div className="min-w-0">
+            <p className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D7BA83]"><span className="h-px w-6 bg-[#C49A55]" /> Your property at a glance</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Overview — {context.hotel.name}</h1>
+            <p className="mt-2 text-sm text-white/70">Active workspace: <span className="font-semibold text-white/90">@{context.hotel.slug}</span> · {context.hotel.timezone}</p>
+          </div>
+          <Link href="/dashboard/settings" className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/20"><Settings size={16} /> Property Settings</Link>
         </div>
       </div>
 
       {canViewFinancials && !financials && <div role="alert" className="text-sm text-red-700">Financial totals are unavailable because the underlying records are inconsistent. Contact an administrator before relying on them.</div>}
       {canViewFinancials && financials && <p className="text-xs text-text-secondary">Historical transaction currency is unverified; financial totals may combine currencies.</p>}
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className="card shadow-sm border border-border">
-            <p className="text-sm text-text-secondary">{kpi.label}</p>
-            <p className="kpi-value mt-1 text-2xl font-bold text-text-primary">{kpi.value}</p>
-            <p className="text-xs text-text-muted mt-1">{kpi.sub}</p>
-          </div>
-        ))}
-      </div>
+      {/* The existing property metrics remain the source for these cards. */}
+      <section aria-label="Property overview">
+        <div className="mb-4 flex items-end justify-between gap-4"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary-600">Property snapshot</p><h2 className="mt-1 text-xl">Today at your property</h2></div></div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {kpis.map((kpi, index) => {
+            const Icon = [BedDouble, Boxes, CalendarRange, Users][index % 4];
+            return <div key={kpi.label} className="card relative overflow-hidden p-5 transition-shadow hover:shadow-popover">
+              <div className="flex items-start justify-between gap-3"><p className="text-sm font-medium text-text-secondary">{kpi.label}</p><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><Icon size={18} strokeWidth={1.8} /></span></div>
+              <p className="kpi-value mt-3 text-2xl font-bold text-text-primary">{kpi.value}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-text-secondary">{kpi.sub}</p>
+              {kpi.label === "Occupancy" && <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-primary-50" role="progressbar" aria-label="Room occupancy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={occupancyPct}><div className="h-full rounded-full bg-primary-500" style={{ width: `${occupancyPct}%` }} /></div>}
+            </div>;
+          })}
+        </div>
+      </section>
 
       {/* Empty-state / Onboarding Checklist when Hotel has no rooms */}
       {totalRooms === 0 && (

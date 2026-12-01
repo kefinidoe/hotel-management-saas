@@ -32,19 +32,19 @@ export default function Topbar({
   return (
     <>
     {changePasswordOpen && <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />}
-    <header className="h-16 sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-border bg-surface/90 backdrop-blur px-6">
-      <div className="flex-1 max-w-md">
+    <header className="sticky top-0 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/90 py-3 pl-[4.5rem] pr-4 backdrop-blur-xl sm:pr-6 lg:flex-nowrap lg:px-8">
+      <div className="order-2 w-full min-w-0 sm:order-1 sm:max-w-md sm:flex-1">
         {canSearchGuests && <SearchBar key={JSON.stringify([hotelId, actorId])} hotelId={hotelId} actorId={actorId} />}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="order-1 ml-auto flex items-center gap-3 sm:order-2">
         <NotificationBell />
-        <button className="text-text-secondary hover:text-text-primary" title="Help">
+        <button className="hidden text-text-secondary hover:text-text-primary sm:block" title="Help">
           <HelpCircle size={19} strokeWidth={1.8} />
         </button>
 
-        <div className="flex items-center gap-3 pl-4 border-l border-border">
-          <div className="text-right leading-tight">
+        <div className="flex items-center gap-3 border-l border-border pl-3">
+          <div className="hidden text-right leading-tight md:block">
             <p className="text-sm font-medium text-text-primary">{userName}</p>
             <p className="text-xs text-text-secondary capitalize">
               {userRole.toLowerCase().replace("_", " ")}

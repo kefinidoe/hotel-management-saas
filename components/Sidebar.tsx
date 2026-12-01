@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import PropertyLogo from "@/components/PropertyLogo";
 import { usePathname } from "next/navigation";
@@ -25,6 +25,8 @@ import {
   ChevronsRight,
   Shield,
   ScrollText,
+  Menu,
+  X,
 } from "lucide-react";
 import clsx from "clsx";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
@@ -96,6 +98,25 @@ export default function Sidebar({
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setMobileOpen(false); openButtonRef.current?.focus(); return; }
+      if (event.key !== "Tab" || !sidebarRef.current) return;
+      const items = Array.from(sidebarRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')).filter((item) => item.getClientRects().length > 0);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const visibleGroups = NAV.map((group) => ({
     ...group,
@@ -103,41 +124,49 @@ export default function Sidebar({
   })).filter((group) => group.items.length > 0);
 
   return (
+    <>
+    <button ref={openButtonRef} type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="workspace-navigation" className="fixed left-4 top-4 z-20 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-text-primary shadow-sm lg:hidden">
+      <Menu size={20} />
+    </button>
+    {mobileOpen && <button type="button" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-[#14263D]/60 lg:hidden" />}
     <aside
+      ref={sidebarRef}
+      id="workspace-navigation"
+      aria-label="Workspace navigation"
       className={clsx(
-        "h-screen sticky top-0 flex flex-col border-r border-sidebar-border bg-sidebar-bg transition-all",
-        collapsed ? "w-[76px]" : "w-64"
+        "fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-64 flex-col border-r border-sidebar-border bg-sidebar-bg shadow-2xl transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:shrink-0 lg:shadow-none lg:translate-x-0",
+        mobileOpen ? "visible translate-x-0" : "invisible -translate-x-full lg:visible",
+        collapsed ? "lg:w-[76px]" : "lg:w-64"
       )}
     >
       <div
         className={clsx(
           "flex items-center justify-center border-b border-sidebar-border transition-all",
-          collapsed ? "h-20 px-2" : "h-28 px-3"
+          collapsed ? "h-24 px-4 lg:h-20 lg:px-2" : "h-24 px-4"
         )}
       >
         <Link
           href="/dashboard"
           className={clsx(
             "flex w-full items-center justify-center",
-            collapsed ? "px-1" : "px-2"
+            collapsed ? "px-2 lg:px-1" : "px-2"
           )}
           aria-label={`${hotelName} dashboard`}
         >
-          <span className={clsx("flex w-full items-center gap-3", collapsed ? "justify-center" : "justify-start")}>
+          <span className={clsx("flex w-full items-center gap-3", collapsed ? "justify-start lg:justify-center" : "justify-start")}>
             <PropertyLogo logoUrl={logoUrl} className={collapsed ? "h-11 w-11" : "h-10 w-10"} />
-            {!collapsed && <span className="truncate text-lg font-bold text-sidebar-text" title={hotelName}>{hotelName}</span>}
+            <span className={clsx("min-w-0", collapsed && "lg:hidden")}><span className="block truncate text-base font-bold text-sidebar-text" title={hotelName}>{hotelName}</span><span className="block text-[10px] font-medium uppercase tracking-[0.18em] text-sidebar-textMuted">Hotel workspace</span></span>
           </span>
         </Link>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-6">
+      <button ref={closeButtonRef} type="button" onClick={() => { setMobileOpen(false); openButtonRef.current?.focus(); }} aria-label="Close navigation" className="absolute right-3 top-3 rounded-lg p-2 text-sidebar-textMuted hover:bg-sidebar-hover hover:text-white lg:hidden"><X size={18} /></button>
+      <nav className="flex-1 overflow-y-auto py-5 px-3 space-y-6">
         {visibleGroups.map((group) => (
           <div key={group.title}>
-            {!collapsed && (
-              <p className="px-3 mb-1.5 text-xs font-medium uppercase tracking-wide text-sidebar-textMuted">
-                {group.title}
-              </p>
-            )}
+            <p className={clsx("px-3 mb-1.5 text-xs font-medium uppercase tracking-wide text-sidebar-textMuted", collapsed && "lg:hidden")}>
+              {group.title}
+            </p>
             <div className="space-y-0.5">
               {group.items.map((item) => {
                 const active = pathname === item.href;
@@ -147,15 +176,17 @@ export default function Sidebar({
                     key={item.href}
                     href={item.href}
                     title={collapsed ? item.label : undefined}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMobileOpen(false)}
                     className={clsx(
-                      "flex items-center gap-3 rounded-control px-3 py-2 text-sm font-medium transition-colors border-l-2",
+                      "flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium transition-colors border-l-2",
                       active
-                        ? "bg-white/10 text-sidebar-active border-sidebar-active"
+                        ? "bg-white/10 text-white border-sidebar-active shadow-sm"
                         : "text-sidebar-textMuted border-transparent hover:bg-sidebar-hover hover:text-sidebar-text"
                     )}
                   >
                     <Icon size={18} strokeWidth={1.8} className="shrink-0" />
-                    {!collapsed && <span>{item.label}</span>}
+                    <span className={collapsed ? "lg:hidden" : undefined}>{item.label}</span>
                   </Link>
                 );
               })}
@@ -177,19 +208,21 @@ export default function Sidebar({
             )}
           >
             <Shield size={18} strokeWidth={2} className="shrink-0 text-purple-400" />
-            {!collapsed && <span>Platform Admin</span>}
+            <span className={collapsed ? "lg:hidden" : undefined}>Platform Admin</span>
           </Link>
         </div>
       )}
 
       <button
         onClick={() => setCollapsed((c) => !c)}
-        className="flex items-center gap-2 px-4 py-3 border-t border-sidebar-border text-sidebar-textMuted
+        aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+        className="hidden lg:flex items-center gap-2 px-4 py-3 border-t border-sidebar-border text-sidebar-textMuted
                    hover:text-sidebar-text text-sm"
       >
         {collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}
         {!collapsed && <span>Collapse</span>}
       </button>
     </aside>
+    </>
   );
 }
