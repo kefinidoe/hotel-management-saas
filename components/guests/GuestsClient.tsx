@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useRef, useState } from "react";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import { Search, X, Archive, RotateCcw } from "lucide-react";
@@ -275,7 +277,7 @@ export default function GuestsClient({ initialGuests, activeTenantId, activeUser
 
   return (
     <div>
-      <h1>Guests</h1>
+      <WorkspaceHeading section="Operations">Guests</WorkspaceHeading>
       <p className="text-text-secondary text-sm mt-1 mb-4">
         Search by name, phone, or email.
       </p>

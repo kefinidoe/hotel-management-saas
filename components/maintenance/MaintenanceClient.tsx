@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
@@ -58,9 +60,9 @@ export default function MaintenanceClient({
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1>Maintenance</h1>
+          <WorkspaceHeading section="Operations">Maintenance</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">Track repair and upkeep tickets by room.</p>
         </div>
         <button onClick={() => setNewOpen(true)} className="btn-primary">
@@ -78,8 +80,8 @@ export default function MaintenanceClient({
         {COLUMNS.map((col) => {
           const items = initialTickets.filter((t) => t.status === col.key);
           return (
-            <div key={col.key}>
-              <h2 className="mb-3 text-sm">{col.label} ({items.length})</h2>
+            <div key={col.key} className="rounded-2xl border border-border bg-white/50 p-3 sm:p-4">
+              <h2 className="mb-4 flex items-center justify-between gap-2 border-b border-border pb-3 text-sm"><span>{col.label}</span><span className="rounded-full bg-white px-2.5 py-1 text-xs text-text-secondary shadow-sm">{items.length}</span></h2>
               <div className="space-y-3">
                 {items.map((t) => (
                   <button key={t.id} onClick={() => setSelected(t)} disabled={t.roomLinkInvalid} className="card text-left w-full hover:border-primary-300 disabled:opacity-70">
@@ -89,7 +91,7 @@ export default function MaintenanceClient({
                     <span className="badge bg-danger/10 text-danger capitalize mt-2">{t.priority}</span>
                   </button>
                 ))}
-                {items.length === 0 && <p className="text-xs text-text-muted">Nothing here.</p>}
+                {items.length === 0 && <p className="rounded-xl border border-dashed border-border bg-white/70 px-4 py-6 text-center text-xs text-text-secondary">Nothing here.</p>}
               </div>
             </div>
           );

@@ -24,9 +24,9 @@
 
   /* Primary button — used for the single most important action on a screen */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-control bg-primary-500
+    @apply inline-flex items-center justify-center gap-2 rounded-control bg-primary-600
            px-4 py-2.5 text-sm font-medium text-white transition-colors
-           shadow-sm hover:bg-primary-600 hover:shadow-md disabled:opacity-50 disabled:pointer-events-none;
+           shadow-sm hover:bg-primary-700 hover:shadow-md disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .btn-secondary {
@@ -68,3 +68,23 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+@layer components {
+  .workspace-heading h1 { @apply text-2xl font-bold tracking-tight text-text-primary sm:text-3xl; }
+  .workspace-eyebrow { @apply mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-primary-600; }
+  .workspace-eyebrow span { @apply h-0.5 w-5 rounded-full bg-accent-500; }
+}
+
+/* Readable text shades are paired with the specified status colors used for fills. */
+.workspace .text-warning { color: #89580b; }
+.workspace .text-success { color: #08774c; }
+.workspace .text-danger { color: #b23434; }
+.workspace .text-info { color: #2867aa; }
+.workspace [class~="fixed"][class~="inset-0"] > .card {
+  max-height: min(90dvh, 56rem);
+  overflow-y: auto;
+  box-shadow: 0 24px 80px rgba(20, 38, 61, .22);
+}
+
+/* A darker teal keeps white action labels readable while the brand teal remains an accent. */
+.bg-primary-500.text-white { background-color: #116e68; }

@@ -1,7 +1,9 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, ScrollText } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 
 interface AuditEntry {
   id: string;
@@ -87,9 +89,7 @@ export default function AuditTrailClient({ hotelName }: { hotelName: string }) {
     <div>
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="flex items-center gap-2">
-            <ScrollText size={22} /> Audit trail
-          </h1>
+          <WorkspaceHeading section="Administration">Audit trail</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
             Who changed what at {hotelName}, newest first. Entries are written by the system and cannot be
             edited or deleted from this screen.

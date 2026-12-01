@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BrandingSettings from "./BrandingSettings";
@@ -107,7 +109,7 @@ export default function HotelSettingsClient({
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Hotel Settings</h1>
+        <WorkspaceHeading section="Administration">Hotel Settings</WorkspaceHeading>
         <p className="text-text-secondary text-sm mt-0.5">
           Configure property identity, contact information, currency, and operational timezone.
         </p>

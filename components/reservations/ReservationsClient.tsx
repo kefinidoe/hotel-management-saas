@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
@@ -355,9 +357,9 @@ export default function ReservationsClient({
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1>Reservations</h1>
+          <WorkspaceHeading section="Operations">Reservations</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
             Drag a booking to a different day or room. Click an empty slot to create a new one.
           </p>
@@ -414,6 +416,7 @@ export default function ReservationsClient({
         </div>
       )}
 
+      <p className="mb-2 text-xs text-text-secondary sm:hidden">Scroll sideways to see the full week.</p>
       <div className="card p-0 overflow-x-auto">
         <div className="min-w-[720px]">
           {/* Day header */}

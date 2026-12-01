@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiErrorMessage, requestJson } from "@/lib/client-api";
 import { Package, Wallet, AlertTriangle, XCircle, TrendingDown, TrendingUp, Plus, Search } from "lucide-react";
@@ -159,7 +161,7 @@ export default function InventoryClient({
 
   return (
     <div>
-      <h1>Inventory Management</h1>
+      <WorkspaceHeading section="Inventory">Inventory Management</WorkspaceHeading>
       <p className="text-text-secondary text-sm mt-1 mb-6">
         Monitor stock, ingredient consumption, recipes, purchases and kitchen usage.
       </p>
@@ -170,10 +172,10 @@ export default function InventoryClient({
       </div>
       {stockLoading && <p role="status" className="mb-3 text-sm">Refreshing stock...</p>}
       {stockError && <p role="alert" className="mb-3 text-sm text-danger">{stockError} <button type="button" className="underline" onClick={() => void refreshItems()}>Retry stock refresh</button></p>}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {kpiCards.map((k) => (
           <div key={k.label} className="card">
-            <k.icon size={18} className="text-primary-500" strokeWidth={1.8} />
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><k.icon size={18} strokeWidth={1.8} /></span>
             <p className="kpi-value mt-2 text-2xl">{k.value}</p>
             <p className="text-xs text-text-secondary mt-1">{k.label}</p>
           </div>

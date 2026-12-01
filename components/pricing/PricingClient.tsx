@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
@@ -195,7 +197,7 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
 
   if (!bundle) return (
     <div className="space-y-4">
-      <h1>Pricing &amp; Rates</h1>
+      <WorkspaceHeading section="Administration">Pricing &amp; Rates</WorkspaceHeading>
       <div className="card border-danger/40 text-sm text-danger" role="alert">{error || "Pricing is unavailable."}</div>
       <button type="button" className="btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await reload(); } finally { setBusy(false); } }}>Retry pricing</button>
     </div>
@@ -206,7 +208,7 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1>Pricing &amp; Rates</h1>
+          <WorkspaceHeading section="Administration">Pricing &amp; Rates</WorkspaceHeading>
           <p className="text-sm text-text-secondary">
             Configure how {bundle.hotelName || "this hotel"} prices rooms. All amounts are in {currency}.
           </p>

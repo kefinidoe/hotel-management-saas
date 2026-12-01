@@ -80,10 +80,10 @@ export default async function PlatformLayout({
   };
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col">
+    <div className="workspace flex min-h-screen flex-col bg-bg">
       {/* Platform Header */}
-      <header className="h-16 border-b border-border bg-surface sticky top-0 z-20 px-6 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur sm:px-6">
+        <div className="flex flex-wrap items-center gap-3">
           <Link href="/platform" className="flex items-center gap-2.5">
             <HotelFlowBrand iconOnly iconClassName="h-8 w-8 rounded-control" />
             <div>
@@ -103,7 +103,7 @@ export default async function PlatformLayout({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/select-hotel"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-control border border-border text-text-secondary hover:text-text-primary hover:bg-bg transition-colors"
@@ -129,7 +129,7 @@ export default async function PlatformLayout({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-6 md:p-8">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 md:p-8">{children}</main>
     </div>
   );
 }

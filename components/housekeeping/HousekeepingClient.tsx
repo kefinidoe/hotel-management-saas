@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { HOUSEKEEPING_TRANSITIONS } from "@/lib/housekeeping-transitions";
@@ -58,7 +60,7 @@ export default function HousekeepingClient({
 
   return (
     <div>
-      <h1>Housekeeping</h1>
+      <WorkspaceHeading section="Operations">Housekeeping</WorkspaceHeading>
       <p className="text-text-secondary text-sm mt-1 mb-6">
         Rooms move here automatically after checkout. Update status as cleaning progresses.
       </p>
@@ -73,8 +75,8 @@ export default function HousekeepingClient({
         {COLUMNS.map((col) => {
           const items = initialTasks.filter((t) => t.status === col.key);
           return (
-            <div key={col.key}>
-              <h2 className="mb-3 text-sm">{col.label} ({items.length})</h2>
+            <div key={col.key} className="rounded-2xl border border-border bg-white/50 p-3 sm:p-4">
+              <h2 className="mb-4 flex items-center justify-between gap-2 border-b border-border pb-3 text-sm"><span>{col.label}</span><span className="rounded-full bg-white px-2.5 py-1 text-xs text-text-secondary shadow-sm">{items.length}</span></h2>
               <div className="space-y-3">
                 {items.map((task) => (
                   <div key={task.id} className="card">
@@ -127,7 +129,7 @@ export default function HousekeepingClient({
                   </div>
                 ))}
                 {items.length === 0 && (
-                  <p className="text-xs text-text-muted">Nothing here.</p>
+                  <p className="rounded-xl border border-dashed border-border bg-white/70 px-4 py-6 text-center text-xs text-text-secondary">Nothing here.</p>
                 )}
               </div>
             </div>

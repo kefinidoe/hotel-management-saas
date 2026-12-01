@@ -1,5 +1,7 @@
 "use client";
 
+import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+
 import { useState, useEffect, useCallback } from "react";
 import {
   Building2,
@@ -567,17 +569,17 @@ export default function PlatformClient() {
       {/* Title & Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-2xl font-bold text-text-primary">Platform Administration</h1>
+          <WorkspaceHeading section="Administration">Platform Administration</WorkspaceHeading>
           <p className="text-sm text-text-secondary mt-0.5">
             Manage multi-tenant hotel workspaces, inspect system health, and control operational lifecycles.
           </p>
         </div>
 
         {/* Tab Controls */}
-        <div className="flex items-center bg-surface border border-border rounded-control p-1">
+        <div className="flex max-w-full items-center overflow-x-auto rounded-control border border-border bg-surface p-1">
           <button
             onClick={() => setTab("overview")}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "overview"
                 ? "bg-primary-500 text-white shadow-sm"
                 : "text-text-secondary hover:text-text-primary"
@@ -587,7 +589,7 @@ export default function PlatformClient() {
           </button>
           <button
             onClick={() => setTab("directory")}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "directory"
                 ? "bg-primary-500 text-white shadow-sm"
                 : "text-text-secondary hover:text-text-primary"
@@ -600,7 +602,7 @@ export default function PlatformClient() {
               setTab("subscriptions");
               loadSubscriptions();
             }}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "subscriptions"
                 ? "bg-primary-500 text-white shadow-sm"
                 : "text-text-secondary hover:text-text-primary"
@@ -610,7 +612,7 @@ export default function PlatformClient() {
           </button>
           <button
             onClick={() => setTab("audit")}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "audit"
                 ? "bg-primary-500 text-white shadow-sm"
                 : "text-text-secondary hover:text-text-primary"
@@ -625,7 +627,7 @@ export default function PlatformClient() {
       {tab === "overview" && (
         <div className="space-y-6">
           {/* Key Metrics Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
             <div className="bg-surface border border-border rounded-card p-4 shadow-sm">
               <span className="text-xs font-medium text-text-secondary uppercase tracking-wider">
                 Total Hotels
