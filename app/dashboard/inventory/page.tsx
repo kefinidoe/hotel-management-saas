@@ -41,11 +41,15 @@ export default async function InventoryPage() {
       },
     }),
     ]);
-  }, { isolationLevel: "RepeatableRead" });
+  }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
   let snapshot: Awaited<ReturnType<typeof readSnapshot>>;
   try { snapshot = await readSnapshot(); }
   catch (error) {
     if (error instanceof InvalidInventoryReadError) return <div role="alert"><h1>Inventory unavailable</h1><p>Inventory contains invalid numeric data. Contact an administrator for investigation before relying on stock or totals.</p></div>;
+    if ((error as { code?: unknown } | null)?.code === "P2028") {
+      console.error("Inventory snapshot transaction expired:", error);
+      return <div role="alert"><h1>Inventory temporarily unavailable</h1><p>The inventory read took too long. Please refresh and try again. If the problem continues, check the database connection.</p></div>;
+    }
     throw error;
   }
   const [items, todaysMovements, todaysPurchases] = snapshot;

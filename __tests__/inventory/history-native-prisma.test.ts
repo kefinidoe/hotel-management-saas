@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ db: null as any, hotelId: "hotel-a", role: "MANAGER" }));
+const state = vi.hoisted(() => ({ db: null as any, hotelId: "hotel-a", role: "MANAGER", pauseGuard: false }));
 vi.mock("@/lib/page-auth", () => ({ requirePageRole: async () => ({ hotelId: state.hotelId, userId: "user-a", role: state.role, hotel: { timezone: "UTC" } }) }));
 vi.mock("@/lib/prisma", () => ({ prisma: state.db }));
 vi.mock("@/lib/authz", async () => { const { NextResponse } = await import("next/server"); return { getTenantFromRoute: async () => ({ hotelId: state.hotelId, userId: "user-a", role: state.role }), requireRole: (role: string, roles: string[]) => roles.includes(role) ? null : NextResponse.json({ error: "Forbidden" }, { status: 403 }), requireModule: async () => null, ROLE_GROUPS: { MANAGEMENT: ["MANAGER"], RESTAURANT_POS: ["MANAGER"] } }; });
@@ -44,7 +44,20 @@ beforeAll(async () => {
     `INSERT INTO "Wastage" (id,"hotelId","inventoryItemId",quantity,reason,"recordedById","accountableName") VALUES ('w-a','hotel-a','item-a',2.5,'SPOILAGE','user-a','Chef'),('w-b','hotel-b','item-b',1,'SPOILAGE','user-b','Chef'),('w-broken','hotel-a','item-b',1,'SPOILAGE','user-b','Chef')`,
     `INSERT INTO "StockMovement" (id,"hotelId","inventoryItemId",type,quantity,"beforeQty","afterQty","userId") VALUES ('m-a','hotel-a','item-a','PURCHASE',1,0,1,'user-a'),('m-former','hotel-a','item-a','PURCHASE',1,1,2,'user-b'),('m-broken','hotel-a','item-b','PURCHASE',1,1,2,'user-b'),('m-b','hotel-b','item-b','PURCHASE',1,1,2,'user-b')`,
   ]) await db.$executeRawUnsafe(sql);
-  state.db = db; purchases = (await import("@/app/api/purchases/route")).GET; wastage = (await import("@/app/api/wastage/route")).GET;
+  state.db = new Proxy(db, { get(target, prop) {
+    if (prop === "$transaction") return (fn: (tx: any) => unknown, options: any) => target.$transaction((tx) => fn(new Proxy(tx, { get(inner, key) {
+      if (key === "$queryRaw") return async (parts: TemplateStringsArray, ...values: unknown[]) => {
+        const result = await (inner.$queryRaw as any)(parts, ...values);
+        if (state.pauseGuard && parts.join("").includes('"InventoryItem"') && parts.join("").includes("AS invalid")) {
+          state.pauseGuard = false;
+          await new Promise(resolve => setTimeout(resolve, 5500));
+        }
+        return result;
+      };
+      const value = Reflect.get(inner, key); return typeof value === "function" ? value.bind(inner) : value;
+    } })) as any, options);
+    const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value;
+  } }); purchases = (await import("@/app/api/purchases/route")).GET; wastage = (await import("@/app/api/wastage/route")).GET;
   movements = (await import("@/app/api/stock-movements/route")).GET; itemDetail = (await import("@/app/api/inventory/[id]/route")).GET;
   menu = (await import("@/app/api/menu/route")).GET;
   inventoryList = (await import("@/app/api/inventory/route")).GET;
@@ -97,6 +110,11 @@ describe.skipIf(!enabled)("native Prisma inventory history on handwritten local 
     const good = await inventoryList(request()); expect(good.status).toBe(200); expect(good.headers.get("cache-control")).toBe("no-store");
     expect((await inventoryPage()).props.hotelId).toBe("hotel-a");
   });
+  it("loads the inventory page after a slow snapshot guard", async () => {
+    state.hotelId = "hotel-a"; state.role = "MANAGER"; state.pauseGuard = true;
+    expect((await inventoryPage()).props.hotelId).toBe("hotel-a");
+    expect(state.pauseGuard).toBe(false);
+  }, 15000);
   it("holds the inventory integrity check and values in one repeatable-read snapshot", async () => {
     const { assertInventoryItemsFinite } = await import("@/lib/inventory-read-integrity");
     let checked!: () => void, resume!: () => void;

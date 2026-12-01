@@ -47,9 +47,13 @@ export async function GET(
     },
       });
       return row;
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
   } catch (error) {
     if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Inventory detail contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    if ((error as { code?: unknown } | null)?.code === "P2028") {
+      console.error("Inventory read transaction expired:", error);
+      return NextResponse.json({ error: "Inventory is temporarily unavailable. Please try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
     throw error;
   }
 

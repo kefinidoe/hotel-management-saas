@@ -59,7 +59,7 @@ if (platform === "linux") {
     ["__tests__/dashboard/financial-reads-native-prisma.test.ts", 7],
     ["__tests__/expenses/expense-review-journey-native.test.tsx", 4],
     ["__tests__/expenses/expense-review-native-prisma.test.ts", 17],
-    ["__tests__/inventory/history-native-prisma.test.ts", 12],
+    ["__tests__/inventory/history-native-prisma.test.ts", 13],
     ["__tests__/inventory/stock-alerts-native-prisma.test.ts", 6],
     ["__tests__/inventory/stock-native-prisma.test.ts", 82],
     ["__tests__/pricing/pricing-numeric-native-prisma.test.ts", 22],
