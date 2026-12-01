@@ -246,6 +246,11 @@ vi.doMock("@/lib/prisma", () => ({
     $transaction: async (fn: any) => {
       const tx = {
         ...pricingModelStubs(),
+        // This double cannot enforce database constraints; native tests do so.
+        $executeRaw: async (sql: TemplateStringsArray) => {
+          if (sql.join("") !== "SET CONSTRAINTS ALL IMMEDIATE") throw new Error("Unexpected raw execution in checkout fixture");
+          return 0;
+        },
         auditLog: { create: async ({ data }: any) => { db.auditEvents.push(data); return data; } },
         hotel: { findMany: async () => [], findUnique: async ({ where }: any) => db.hotels.has(where.id) ? { useModularPricing: false, useCustomRateRules: false, currency: "KES" } : null },
         $queryRaw: async (query: any, ...values: any[]) => {

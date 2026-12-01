@@ -103,7 +103,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         priceSnapshots: priceSnapshots.map(row => ({ ...row, createdById: localActor(row.createdById) })), priceChanges: priceChanges.map(row => ({ ...row, changedById: localActor(row.changedById) })),
         stayExtensions: stayExtensions.map(extension => ({ ...extension, approvedById: approverById.has(extension.approvedById) ? extension.approvedById : null, approvedBy: approverById.get(extension.approvedById) ?? null })),
       };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    // The detail snapshot performs several dependent reads. Allow for network
+    // latency rather than letting Prisma's five-second default close it midway.
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
     if (!detail) return NextResponse.json({ error: "Reservation not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
     return NextResponse.json(detail, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
