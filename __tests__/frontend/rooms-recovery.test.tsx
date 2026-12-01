@@ -79,6 +79,17 @@ describe("rooms UI result handling", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).not.toHaveProperty("mealPlan");
   });
+  it("converts an existing inclusive type only on an explicit selection", async () => {
+    fetchMock.mockResolvedValue(json({ id: "type-a" }, 200));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(/rate stays unchanged/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /meals selected separately/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ mealPlan: null, baseRate: 100 });
+  });
   it("refreshes after a valid room creation", async () => {
     fetchMock.mockResolvedValueOnce(json({ id: "new-room" }, 201));
     render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);

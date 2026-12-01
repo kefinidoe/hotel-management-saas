@@ -454,12 +454,14 @@ function RoomTypesModal({
   const [maxChildren, setMaxChildren] = useState("0");
   const [extraAdultFee, setExtraAdultFee] = useState("0");
   const [editingType, setEditingType] = useState<RoomType | null>(null);
+  const [separateMeals, setSeparateMeals] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   function startEditing(roomType: RoomType) {
     setEditingType(roomType);
+    setSeparateMeals(false);
     setName(roomType.name);
     setBaseRate(String(roomType.baseRate));
     setCapacity(String(useModularPricing ? roomType.maxAdults ?? roomType.capacity : roomType.capacity));
@@ -470,6 +472,7 @@ function RoomTypesModal({
 
   function cancelEditing() {
     setEditingType(null);
+    setSeparateMeals(false);
     setName("");
     setBaseRate("");
     setCapacity("2");
@@ -502,7 +505,7 @@ function RoomTypesModal({
     onError(null);
     const payload = useModularPricing
       ? { name: name.trim(), baseRate: numericRate, capacity: numericCapacity + childrenValue, maxAdults: numericCapacity, maxChildren: childrenValue, extraAdultFee: fee }
-      : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity };
+      : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity, ...(editingType?.mealPlan && separateMeals ? { mealPlan: null } : {}) };
     try {
       if (editingType) {
         const result = await requestJson<unknown>(`/api/room-types/${editingType.id}`, {
@@ -622,7 +625,16 @@ function RoomTypesModal({
             <label className="text-sm">Extra adult fee per night<input aria-label="Extra adult fee per night" type="number" min="0" step="0.01" value={extraAdultFee} onChange={(e) => setExtraAdultFee(e.target.value)} required className={inputClass()} /></label>
           </div>
         ) : null}
-        <p className="text-xs text-text-muted">Meal plans are selected when booking. Existing meal-inclusive tariffs keep their saved plan.</p>
+        {editingType?.mealPlan && !useModularPricing && (
+          <div className="rounded-control border border-border p-3">
+            <label className="flex items-start gap-2 text-sm font-medium">
+              <input type="checkbox" checked={separateMeals} onChange={(e) => setSeparateMeals(e.target.checked)} />
+              Sell this room type with meals selected separately
+            </label>
+            <p className="mt-1 text-xs text-text-muted">The existing rate stays unchanged; review it before saving because it may include meals. Future bookings use that rate plus any selected meal plan. Existing booking prices are not changed.</p>
+          </div>
+        )}
+        <p className="text-xs text-text-muted">Meal plans are selected when booking. Existing meal-inclusive tariffs keep their saved plan unless you change them.</p>
         <div className="flex gap-2">
           {editingType && (
             <button type="button" onClick={cancelEditing} disabled={loading} className="btn-secondary flex-1">
