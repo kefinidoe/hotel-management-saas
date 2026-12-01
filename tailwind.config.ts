@@ -1,8 +1,6 @@
 import type { Config } from "tailwindcss";
-import { BRAND_COLORS } from "./lib/brand";
 
-// HotelFlow design tokens: clean neutrals with a deep teal primary and fresh
-// aqua accent. Keep components on shared tokens for a consistent SaaS identity.
+// Shared hospitality design tokens used across operational and administrative UI.
 
 const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
@@ -10,53 +8,56 @@ const config: Config = {
     extend: {
       colors: {
         // Neutral base
-        bg: "#F6F9FA",
+        bg: "#F6F4EF",
         surface: "#FFFFFF",
-        border: "#DCE6E9",
+        border: "#E3E5E3",
         text: {
-          primary: "#1D3036",
-          secondary: "#61747A",
-          muted: "#94A4A8",
+          primary: "#253449",
+          secondary: "#617083",
+          muted: "#778596",
         },
         primary: {
-          50: "#EAF3F5",
-          100: "#D2E5E8",
-          300: "#79AEB7",
-          400: "#388B98",
-          500: BRAND_COLORS.primary,
-          600: "#0B4B58",
-          700: "#083B45",
+          DEFAULT: "#168C83",
+          50: "#E9F5F3",
+          100: "#CDE9E5",
+          200: "#A9D8D2",
+          300: "#77BDB5",
+          400: "#3DA69D",
+          500: "#168C83",
+          600: "#116E68",
+          700: "#0E5B57",
+          800: "#124B49",
         },
         accent: {
-          50: "#E8F7F5",
-          100: "#D4F0EC",
-          200: "#B8E8E2",
-          400: "#55C8BC",
-          500: BRAND_COLORS.accent,
-          600: "#16877C",
+          50: "#F8F2E8",
+          100: "#F2E5D0",
+          200: "#E7D1AD",
+          400: "#D4B47B",
+          500: "#C49A55",
+          600: "#997238",
         },
         sidebar: {
-          bg: "#16323A",
-          hover: "#224650",
-          active: "#35B9AC",
-          text: "#F2F8F9",
-          textMuted: "rgba(242, 248, 249, 0.68)",
-          border: "rgba(242, 248, 249, 0.09)",
+          bg: "#14263D",
+          hover: "#203B55",
+          active: "#8DDED2",
+          text: "#FFFFFF",
+          textMuted: "rgba(237, 244, 248, 0.74)",
+          border: "rgba(255, 255, 255, 0.10)",
         },
-        success: "#2E7D46",
-        warning: "#B8860B",
-        danger: "#B3261E",
-        info: "#2563A8",
+        success: "#16A36A",
+        warning: "#D99A27",
+        danger: "#DC5555",
+        info: "#4385D1",
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
       },
       borderRadius: {
-        card: "12px",
-        control: "8px",
+        card: "16px",
+        control: "10px",
       },
       boxShadow: {
-        card: "0 1px 2px rgba(31, 36, 33, 0.04), 0 2px 8px rgba(31, 36, 33, 0.06)",
+        card: "0 2px 5px rgba(20, 38, 61, 0.025), 0 12px 32px rgba(20, 38, 61, 0.045)",
         popover: "0 4px 16px rgba(31, 36, 33, 0.12)",
       },
       spacing: {

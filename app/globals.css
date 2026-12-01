@@ -10,6 +10,8 @@
     @apply bg-bg text-text-primary antialiased;
   }
   h1 { @apply text-2xl font-semibold tracking-tight; }
+  ::selection { background: #cde9e5; color: #14263d; }
+  :focus-visible { outline: 2px solid #168c83; outline-offset: 3px; }
   h2 { @apply text-lg font-semibold tracking-tight; }
   h3 { @apply text-base font-semibold; }
 }
@@ -17,14 +19,14 @@
 @layer components {
   /* Reusable card surface used across every module */
   .card {
-    @apply bg-surface border border-border rounded-card shadow-card p-6;
+    @apply bg-surface border border-border rounded-card shadow-card p-4 sm:p-6;
   }
 
   /* Primary button — used for the single most important action on a screen */
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-control bg-primary-500
            px-4 py-2.5 text-sm font-medium text-white transition-colors
-           hover:bg-primary-600 disabled:opacity-50 disabled:pointer-events-none;
+           shadow-sm hover:bg-primary-600 hover:shadow-md disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .btn-secondary {
@@ -44,4 +46,25 @@
   .badge-occupied    { @apply badge bg-accent-50 text-accent-500; }
   .badge-maintenance { @apply badge bg-danger/10 text-danger; }
   .badge-cleaning    { @apply badge bg-info/10 text-info; }
+}
+
+/* Shared refinements apply to all operational modules without changing their data or workflows. */
+.workspace { background: radial-gradient(ellipse at 95% 0%, #edf4f0 0, transparent 30rem), #f6f4ef; }
+.workspace main { overflow-wrap: anywhere; }
+.workspace main h1 { color: #14263d; }
+.workspace main h1.text-white { color: #fff; }
+.workspace .card { min-width: 0; }
+.workspace [class*="overflow-x-auto"] { overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: #bdccc8 transparent; }
+.workspace table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.workspace th { color: #617083; font-size: 0.7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.workspace td, .workspace th { border-color: #e9ecea; }
+.workspace tbody tr { transition: background-color .16s ease; }
+.workspace tbody tr:hover { background-color: #f8faf8; }
+.workspace input:not([type="checkbox"]):not([type="radio"]),
+.workspace select, .workspace textarea { background-color: #fff; transition: border-color .16s ease, box-shadow .16s ease; }
+.workspace input:not([type="checkbox"]):not([type="radio"]):focus,
+.workspace select:focus, .workspace textarea:focus { border-color: #168c83; }
+.workspace [role="alert"] { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }

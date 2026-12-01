@@ -11,7 +11,6 @@ import {
   type StockStatus,
 } from "@/lib/inventory";
 import { HOTEL_TIMEZONE } from "@/lib/dates";
-import { BRAND_COLORS } from "@/lib/brand";
 
 type BookingRow = {
   id: string;
@@ -155,7 +154,7 @@ const STATUS_CLASS: Record<string, string> = {
   NO_SHOW: "bg-danger/10 text-danger",
 };
 
-const COLORS = [BRAND_COLORS.primary, BRAND_COLORS.accent, "#16a34a", "#dc2626", "#7c3aed", "#0891b2"];
+const COLORS = ["#168C83", "#C49A55", "#4385D1", "#16A36A", "#14263D", "#DC5555"];
 
 function toInputDate(date: Date) {
   const year = date.getFullYear();
@@ -295,7 +294,7 @@ function DonutGraph({
               strokeDasharray={`${length} ${Math.max(0, circumference - length)}`}
               strokeDashoffset={-offset}
               transform="rotate(-90 90 90)"
-            />
+            ><title>{item.name}: {valueFormatter(item.value)}</title></circle>
           );
           offset += length;
           return circle;
@@ -303,7 +302,7 @@ function DonutGraph({
         <text x="90" y="84" textAnchor="middle" fontSize="10" fill="#6B7268">
           Total
         </text>
-        <text x="90" y="103" textAnchor="middle" fontSize="11" fontWeight="600" fill={BRAND_COLORS.primary}>
+        <text x="90" y="103" textAnchor="middle" fontSize="11" fontWeight="600" fill="#14263D">
           {valueFormatter(total).slice(0, 18)}
         </text>
       </svg>
@@ -328,7 +327,7 @@ function DonutGraph({
 function HorizontalBarGraph({
   data,
   valueFormatter,
-  color = BRAND_COLORS.primary,
+  color = "#168C83",
   maxItems = 8,
 }: {
   data: { name: string; value: number }[];
@@ -350,6 +349,7 @@ function HorizontalBarGraph({
           <div className="h-3 rounded-full bg-[#F0EFEA] overflow-hidden">
             <div
               className="h-full rounded-full min-w-[3px]"
+              title={`${item.name}: ${valueFormatter(item.value)}`}
               style={{ width: `${Math.max(0, (item.value / maximum) * 100)}%`, backgroundColor: color }}
             />
           </div>
@@ -401,14 +401,14 @@ function RevenueLineGraph({ data }: { data: { date: string; revenue: number }[] 
         <polyline
           points={points.map((point) => `${point.x},${point.y}`).join(" ")}
           fill="none"
-          stroke="#2563eb"
+          stroke="#168C83"
           strokeWidth="3"
           strokeLinejoin="round"
           strokeLinecap="round"
         />
         {points.map((point, index) => (
           <g key={point.date}>
-            <circle cx={point.x} cy={point.y} r="4" fill="#2563eb" stroke="#FFFFFF" strokeWidth="2" />
+            <circle cx={point.x} cy={point.y} r="4" fill="#168C83" stroke="#FFFFFF" strokeWidth="2"><title>{point.date}: {formatMoney(point.revenue)}</title></circle>
             {(index % labelStep === 0 || index === points.length - 1) && (
               <text x={point.x} y={height - 16} textAnchor="middle" fontSize="10" fill="#6B7268">
                 {shortDate(point.date)}
@@ -431,8 +431,8 @@ function StockCostGraph({
   return (
     <div className="min-h-[288px] flex flex-col justify-center gap-3 py-2">
       <div className="flex justify-end gap-4 text-xs text-text-secondary">
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#2563eb]" />Meal sales usage</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#dc2626]" />Wastage</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#168C83]" />Meal sales usage</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#DC5555]" />Wastage</span>
       </div>
       {data.map((item) => (
         <div key={item.name}>
@@ -448,11 +448,11 @@ function StockCostGraph({
           </div>
           <div className="h-3 rounded-full bg-[#F0EFEA] overflow-hidden flex">
             <div
-              className="h-full bg-[#2563eb]"
+              className="h-full bg-[#168C83]"
               style={{ width: `${Math.max(0, (item.salesUsage / maximum) * 100)}%` }}
             />
             <div
-              className="h-full bg-[#dc2626]"
+              className="h-full bg-[#DC5555]"
               style={{ width: `${Math.max(0, (item.wastage / maximum) * 100)}%` }}
             />
           </div>
