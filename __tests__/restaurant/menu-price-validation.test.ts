@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.recipeOwners.mockResolvedValue([]);
   mocks.ingredientOwners.mockResolvedValue([{ recipeId: "recipe", hotelId: "hotel-a", inventoryItemId: "item", quantity: 1 }]);
   mocks.stock.mockResolvedValue([{ id: "item", name: "Rice", unit: "g", currentStock: 10, isActive: false }]);
-  mocks.transaction.mockImplementation(async (fn: any) => fn({ menuCategory: { findMany: mocks.categories }, recipe: { findMany: mocks.recipeOwners }, recipeIngredient: { findMany: mocks.ingredientOwners }, inventoryItem: { findMany: mocks.stock } }));
+  mocks.transaction.mockImplementation(async (fn: any) => fn({ $queryRaw: async () => [{ invalid: false }], menuCategory: { findMany: mocks.categories }, recipe: { findMany: mocks.recipeOwners }, recipeIngredient: { findMany: mocks.ingredientOwners }, inventoryItem: { findMany: mocks.stock } }));
   mocks.create.mockResolvedValue({ id: "item-a" });
   mocks.updateMany.mockResolvedValue({ count: 1 });
 });
