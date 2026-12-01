@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Real Prisma and local disposable handwritten tables; no migrations.
-const state = vi.hoisted(() => ({ db: null as any, mode: "modular" as "modular" | "custom" | "legacy", role: "MANAGER", afterGuard: null as null | (() => Promise<void>), onLockSent: null as null | (() => void), afterLock: null as null | (() => Promise<void>) }));
+const state = vi.hoisted(() => ({ db: null as any, mode: "modular" as "modular" | "custom" | "legacy", role: "MANAGER", afterGuard: null as null | (() => Promise<void>), afterPricingGuard: null as null | (() => Promise<void>), onLockSent: null as null | (() => void), afterLock: null as null | (() => Promise<void>) }));
 vi.mock("@/lib/prisma", () => ({ prisma: state.db }));
 vi.mock("@/lib/authz", () => ({ getTenantFromRoute: async () => ({ hotelId: "hotel-a", userId: "user-a", role: state.role, hotel: { currency: "KES", useCustomRateRules: state.mode === "custom", useModularPricing: state.mode === "modular" } }), requireRole: () => null, requireModule: async () => null, ROLE_GROUPS: { GUEST_STAYS: ["MANAGER", "RECEPTIONIST"], MANAGEMENT: ["MANAGER"] } }));
 const enabled = process.env.LOCAL_NATIVE_FINANCIAL_FIXTURE === "1";
@@ -76,6 +76,7 @@ beforeAll(async () => {
         if (state.onLockSent && parts.join("").includes('pg_advisory_xact_lock')) state.onLockSent();
         const result = await query;
         if (state.afterLock && parts.join("").includes('pg_advisory_xact_lock')) { const pause = state.afterLock; state.afterLock = null; await pause(); }
+        if (state.afterPricingGuard && parts.join("").includes('"RoomTypeOccupancy"') && parts.join("").includes('AS invalid')) { const pause = state.afterPricingGuard; state.afterPricingGuard = null; await pause(); }
         if (state.afterGuard && parts.join("").includes('"HotelMealPricing"') && parts.join("").includes('AS invalid')) await state.afterGuard();
         return result;
       };
@@ -111,6 +112,20 @@ const base = { roomId: "room", guestName: "Guest", checkInDate: "2027-12-01T00:0
 const request = (url: string, data: unknown) => new Request(`http://localhost${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
 const noWrites = async () => expect(await db.$queryRawUnsafe(`SELECT (SELECT count(*)::int FROM "Reservation") AS reservations,(SELECT count(*)::int FROM "ReservationPriceSnapshot") AS snapshots,(SELECT count(*)::int FROM "ReservationRoom") AS rooms,(SELECT count(*)::int FROM "Guest") AS guests`)).toEqual([{ reservations: 0, snapshots: 0, rooms: 0, guests: 0 }]);
 describe.skipIf(!enabled)("pricing integrity with native Prisma and handwritten local PostgreSQL tables", () => {
+  it("keeps the pricing administration snapshot open for slow database reads", async () => {
+    state.afterPricingGuard = () => new Promise(resolve => setTimeout(resolve, 5500));
+    try {
+      const response = await pricingGet();
+      expect(response.status).toBe(200);
+      expect((await response.json()).currency).toBe("KES");
+    } finally { state.afterPricingGuard = null; }
+  }, 20000);
+  it("keeps the standalone pricing configuration snapshot open for slow database reads", async () => {
+    state.afterPricingGuard = () => new Promise(resolve => setTimeout(resolve, 5500));
+    try { expect((await load("hotel-a", "KES")).roomTypes[0].baseRate).toBe(100); }
+    finally { state.afterPricingGuard = null; }
+  }, 20000);
+
   it.each([["RoomType", "baseRate", "type", "100"], ["RoomType", "extraAdultFee", "type", "10"], ["HotelMealPricing", "adultSurcharge", "meal", "20"], ["HotelMealPricing", "childSurcharge", "meal", "5"]])("blocks modular quote and booking for corrupt %s.%s then freezes a repaired price", async (table, column, id, repair) => {
     const payload = { ...base, mealPlanCode: "BED_BREAKFAST" };
     await db.$executeRawUnsafe(`UPDATE "${table}" SET "${column}"='NaN' WHERE id=$1`, id);

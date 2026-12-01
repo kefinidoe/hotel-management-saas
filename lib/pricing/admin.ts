@@ -4,6 +4,7 @@ import Decimal from "decimal.js";
 import { assertConfiguredPricingNumbers, assertRoomTypeRatesNumbers } from "./numeric-integrity";
 import { parseMoney, parseMoneyDecimal, roundMoneyDecimal } from "@/lib/billing";
 import { assertPricingDelegates } from "./delegates";
+import { PricingUnavailableError } from "./errors";
 
 /**
  * Pricing configuration: reading, validating and writing one hotel's settings.
@@ -129,7 +130,8 @@ async function assertOccupancy(hotelId: string, occupancyTypeId: string, client:
 export async function listPricingBundle(hotelId: string) {
   assertPricingClient("pricing configuration read");
 
-  return prisma.$transaction(async (client) => {
+  try {
+  return await prisma.$transaction(async (client) => {
   await assertConfiguredPricingNumbers(client, hotelId);
   const [
     hotel,
@@ -238,7 +240,17 @@ export async function listPricingBundle(hotelId: string) {
       updatedAt: row.updatedAt.toISOString(),
     })),
   };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  // Many reads share one connection and execute sequentially, even under
+  // Promise.all. Allow for remote database latency without losing the snapshot.
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
+  } catch (error) {
+    // A transaction may still expire (or be closed by the server). Fail closed
+    // with a safe, actionable page/API response; never return partial pricing.
+    if ((error as { code?: unknown } | null)?.code === "P2028") {
+      throw new PricingUnavailableError("PRICING_CONFIG_UNREADABLE", "Pricing snapshot transaction closed before completion.", undefined, { cause: error });
+    }
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------
