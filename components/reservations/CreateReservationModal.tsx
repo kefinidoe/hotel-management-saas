@@ -326,6 +326,10 @@ export default function CreateReservationModal({
   const roomTypeId = room?.roomTypeId ?? "";
   const currentCatalog = catalog && catalog.roomTypeId === roomTypeId ? catalog : null;
   const usesConfiguredPricing = currentCatalog?.pricingModel === "ROOM_TYPE_OCCUPANCY";
+  // New room types do not bundle meals. Legacy labelled tariffs retain their
+  // previous behavior until a hotel explicitly changes its pricing setup.
+  const chosenType = roomTypes.find((type) => type.id === roomTypeId);
+  const roomBasedPricing = !custom && !modular && !usesConfiguredPricing && chosenType?.mealPlan === null;
   const occupancies = currentCatalog?.occupancies ?? [];
   const mealPlans = currentCatalog?.mealPlans ?? [];
 
@@ -388,7 +392,7 @@ export default function CreateReservationModal({
   const problems: string[] = [];
   if (modular === null) problems.push(modeError ?? "Loading pricing settings…");
   if (custom && (!mealPlanId || !occupancyTypeId)) problems.push("Configure an active meal plan and occupancy rule.");
-  if (custom && !quote) problems.push(quoteError ?? "Waiting for an approved price.");
+  if ((custom || roomBasedPricing) && !quote && !quoteRefusal) problems.push(quoteError ?? "Waiting for an approved price.");
   if (modular && !modularMealPlan) problems.push("No active meal plan is available.");
   if (modular && modularRoomType && (Number(adults) > (modularRoomType.maxAdults ?? 0) || Number(children) > (modularRoomType.maxChildren ?? 0))) problems.push("Guest counts exceed this room type's capacity.");
   if (modular && estimateTotal !== null && (!Number.isFinite(estimateTotal) || estimateTotal < 0)) problems.push("Discount cannot exceed the estimated stay total.");
@@ -447,11 +451,14 @@ export default function CreateReservationModal({
           // hotel still on room-type rates sends the legacy fields instead.
           mealPlanCode: modular ? modularMealPlan : undefined,
           approvedRate: custom ? quote?.effectiveNightlyRate : undefined,
+          roomBasedPricing: roomBasedPricing || undefined,
+          quotedTotal: roomBasedPricing ? quote?.totals.grandTotal : undefined,
+          quotedCurrency: roomBasedPricing ? quote?.currency : undefined,
           occupancyTypeId: custom || (!modular && usesConfiguredPricing) ? occupancyTypeId || undefined : undefined,
-          mealPlanId: custom || (!modular && usesConfiguredPricing) ? mealPlanId || undefined : undefined,
-          tariffId: custom || modular || usesConfiguredPricing ? undefined : fallbackTariff?.id ?? room?.roomTypeId,
-          occupancy: custom || modular || usesConfiguredPricing ? undefined : occupancy,
-          mealPlan: custom || modular || usesConfiguredPricing ? undefined : mealPlan,
+          mealPlanId: custom || (!modular && (usesConfiguredPricing || roomBasedPricing)) ? mealPlanId || undefined : undefined,
+          tariffId: custom || modular || usesConfiguredPricing || roomBasedPricing ? undefined : fallbackTariff?.id ?? room?.roomTypeId,
+          occupancy: custom || modular || usesConfiguredPricing || roomBasedPricing ? undefined : occupancy,
+          mealPlan: custom || modular || usesConfiguredPricing || roomBasedPricing ? undefined : mealPlan,
           adults: Number(adults) || 1,
           children: Number(children) || 0,
           extraBeds: Number(extraBeds) || 0,
@@ -590,6 +597,15 @@ export default function CreateReservationModal({
               <select id="modular-meal-plan" data-testid="modular-meal-plan" value={modularMealPlan} onChange={(e) => setModularMealPlan(e.target.value as UniversalMealPlan)} className={inputClass()}>
                 {modularMeals.filter((plan) => plan.isActive).map((plan) => <option key={plan.mealPlan} value={plan.mealPlan}>{UNIVERSAL_MEAL_PLAN_LABELS[plan.mealPlan]} (+{money(Number(plan.adultSurcharge), currency)}/adult, +{money(Number(plan.childSurcharge), currency)}/child per night)</option>)}
               </select>
+            </div>
+          ) : roomBasedPricing ? (
+            <div>
+              <label htmlFor="room-meal-plan" className="block text-sm font-medium mb-1.5">Meal plan</label>
+              <select id="room-meal-plan" data-testid="room-meal-plan" value={mealPlanId} onChange={(e) => setMealPlanId(e.target.value)} className={inputClass()}>
+                <option value="">Room only</option>
+                {mealPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+              </select>
+              <p className="text-xs text-text-muted mt-1">Meal plans and their prices are configured in Pricing &amp; Rates.</p>
             </div>
           ) : usesConfiguredPricing ? (
             <div className="grid grid-cols-2 gap-3">

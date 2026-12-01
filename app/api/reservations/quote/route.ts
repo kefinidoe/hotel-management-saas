@@ -176,7 +176,8 @@ export async function POST(req: Request) {
       if (!currentRoom?.isActive) throw new Error("Room is no longer available.");
       const pricing = await loadPricingConfig(tenant.hotelId, tenant.hotel.currency, tx);
       return { room: currentRoom, pricing };
-    }, { isolationLevel: "RepeatableRead" });
+    // The pricing loader performs several reads on one transaction connection.
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
     room = snapshot.room;
     config = snapshot.pricing;
   } catch (error) {
@@ -264,7 +265,7 @@ export async function POST(req: Request) {
     availableMealPlans: config.mealPlans
       .filter(
         (plan) =>
-          plan.isActive &&
+          config.settings.useMealPlans && plan.isActive &&
           (plan.roomTypeIds.length === 0 || plan.roomTypeIds.includes(room.roomTypeId))
       )
       .map((plan) => ({ id: plan.id, name: plan.name, pricingBasis: plan.pricingBasis, charge: plan.charge })),

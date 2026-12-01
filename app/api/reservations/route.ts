@@ -169,6 +169,7 @@ export async function POST(req: Request) {
   const mealPlan = isMealPlan(body?.mealPlan) ? body.mealPlan : undefined;
   const occupancyTypeId = text(body?.occupancyTypeId) || null;
   const mealPlanId = text(body?.mealPlanId) || null;
+  const roomBasedPricing = body?.roomBasedPricing === true;
   const notes = text(body?.notes);
 
   // Which pricing model this hotel uses decides which fields are required. A
@@ -196,7 +197,10 @@ export async function POST(req: Request) {
     pricingConfig?.settings.pricingModel === "ROOM_TYPE_OCCUPANCY" &&
     pricingConfig.settings.useOccupancyRates;
 
-  const missingPricingFields = custom || modular || usesConfiguredPricing
+  if (roomBasedPricing && (custom || modular || usesConfiguredPricing || typeof body.quotedTotal !== "number" || !Number.isFinite(body.quotedTotal) || body.quotedTotal <= 0 || typeof body.quotedCurrency !== "string")) {
+    return NextResponse.json({ error: "Refresh the room price before booking." }, { status: 400 });
+  }
+  const missingPricingFields = custom || modular || usesConfiguredPricing || roomBasedPricing
     ? []
     : !tariffId || !occupancy || !mealPlan
       ? ["tariffId", "occupancy", "mealPlan"]
@@ -359,7 +363,11 @@ export async function POST(req: Request) {
             throw new ReservationError(error instanceof Error ? error.message : "Could not price this reservation.");
           }
           rate = priceSnapshot.nightlyRate;
-        } else if (currentUsesConfigured && currentConfig) {
+        } else if ((currentUsesConfigured || roomBasedPricing) && currentConfig) {
+          if (roomBasedPricing) {
+            const selectedType = await tx.roomType.findUnique({ where: { id_hotelId: { id: room.roomTypeId, hotelId } }, select: { mealPlan: true } });
+            if (!selectedType || selectedType.mealPlan !== null) throw new ReservationError("Room pricing changed. Refresh the quote and try again.", 409);
+          }
           const priced = priceStay(currentConfig, {
             roomTypeId: room.roomTypeId,
             occupancyTypeId,
@@ -376,6 +384,9 @@ export async function POST(req: Request) {
             discountPercent,
           });
           if (!priced.ok) throw new ReservationError(priced.message);
+          if (roomBasedPricing && (priced.currency !== body.quotedCurrency || !new Decimal(String(priced.totals.grandTotal)).equals(String(body.quotedTotal)))) {
+            throw new ReservationError("The approved price changed. Refresh the quote and try again.", 409);
+          }
           priceSnapshot = priced;
           // ReservationRoom.rate stays the per-night room cost (room + seasonal
           // adjustments); meals, extras and taxes live in the snapshot and are
@@ -395,6 +406,8 @@ export async function POST(req: Request) {
             where: { id_hotelId: { id: tariffId, hotelId } },
           });
           if (!tariff) throw new ReservationError("The selected tariff is unavailable in this hotel.", 404);
+          const selectedType = await tx.roomType.findUnique({ where: { id_hotelId: { id: room.roomTypeId, hotelId } }, select: { mealPlan: true } });
+          if (!selectedType || selectedType.mealPlan === null) throw new ReservationError("Refresh the room price before booking.", 409);
 
           // The price must come from either the tariff for this occupancy and meal
           // plan, or the selected room's own room type. Anything else is refused so
@@ -530,7 +543,7 @@ export async function POST(req: Request) {
             reservationId: reservation.id,
             breakdown: priceSnapshot,
             createdById: tenant.userId,
-            required: custom || modular || usesConfiguredPricing,
+            required: custom || modular || usesConfiguredPricing || roomBasedPricing,
           });
         }
 
@@ -547,7 +560,9 @@ export async function POST(req: Request) {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15_000,
+        // Booking reloads the entire price configuration under this lock.
+        // Keep a bounded window for remote database round trips.
+        timeout: 30_000,
       }
     );
 

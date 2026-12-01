@@ -62,6 +62,34 @@ describe("rooms UI result handling", () => {
     expect((screen.getByRole("button", { name: "Add Room Type" }) as HTMLButtonElement).disabled).toBe(true);
     expect(fetchMock).toHaveBeenCalledOnce(); expect(refresh).toHaveBeenCalledOnce();
   });
+  it("creates room types without a meal plan and preserves existing legacy plan on edit", async () => {
+    fetchMock.mockResolvedValue(json({ id: "type-a" }, 201));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    expect(screen.queryByRole("combobox", { name: /meal plan/i })).toBeNull();
+    expect(screen.getByText(/legacy tariff: Bed Only/)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("Name (e.g. Deluxe)"), { target: { value: "Suite" } });
+    fireEvent.change(screen.getByPlaceholderText("Rate (currency unavailable)"), { target: { value: "100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Room Type" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).not.toHaveProperty("mealPlan");
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).not.toHaveProperty("mealPlan");
+  });
+  it("converts an existing inclusive type only on an explicit selection", async () => {
+    fetchMock.mockResolvedValue(json({ id: "type-a" }, 200));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(/rate stays unchanged/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /meals selected separately/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ mealPlan: null, baseRate: 100 });
+  });
   it("refreshes after a valid room creation", async () => {
     fetchMock.mockResolvedValueOnce(json({ id: "new-room" }, 201));
     render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
