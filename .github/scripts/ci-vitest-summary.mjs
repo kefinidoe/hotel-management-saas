@@ -66,7 +66,7 @@ if (platform === "linux") {
     ["__tests__/reports/report-snapshot-native-prisma.test.ts", 10],
     ["__tests__/reservations/checkout-recovery-journey-native.test.tsx", 5],
     ["__tests__/reservations/checkout-revision-native-prisma.test.ts", 40],
-    ["__tests__/reservations/guest-archive-native-prisma.test.ts", 64],
+    ["__tests__/reservations/guest-archive-native-prisma.test.ts", 66],
     ["__tests__/rooms/maintenance-create-native-prisma.test.ts", 22],
     ["__tests__/rooms/room-lifecycle-native-postgres.test.ts", 2],
     ["__tests__/scripts/financial-settlement-capability-native.test.ts", 1],

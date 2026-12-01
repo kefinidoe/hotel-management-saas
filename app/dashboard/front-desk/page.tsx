@@ -167,7 +167,9 @@ export default async function FrontDeskPage() {
       select: { id: true, name: true, baseRate: true, mealPlan: true, maxAdults: true, maxChildren: true, extraAdultFee: true },
     }),
     ]);
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  // A remote database can take longer than Prisma's five-second default for
+  // these integrity checks and board queries; keep them in one snapshot.
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60_000 });
 
   const arrivals = reservations.filter(
     (reservation) =>
@@ -216,6 +218,7 @@ export default async function FrontDeskPage() {
   );
   } catch (error) {
     console.error("Front desk snapshot unavailable:", error);
+    if ((error as { code?: unknown } | null)?.code === "P2028") return <div role="alert">Front desk is temporarily unavailable because the database read took too long. Refresh to try again; if this continues, check the database connection.</div>;
     return <div role="alert">Front desk financial information is unavailable. Review the reservation, folio and pricing records before continuing.</div>;
   }
 }

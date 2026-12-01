@@ -15,6 +15,8 @@ vi.mock("@/lib/page-auth", () => ({ requirePageRole: async () => ({ hotelId: sta
 const enabled = process.env.LOCAL_NATIVE_FINANCIAL_FIXTURE === "1";
 const schema = `guest_fixture_${randomBytes(8).toString("hex")}`;
 let db: PrismaClient;
+let delayNextBoardGuard = false;
+let delayNextSearchRead = false;
 let gate: { acquired: () => void; attempted: () => void; release: Promise<void>; calls: number } | null = null;
 let readGate: { read: () => void; release: Promise<void> } | null = null;
 let detailGate: { read: () => void; release: Promise<void> } | null = null;
@@ -26,6 +28,15 @@ function instrument(client: PrismaClient): PrismaClient {
     if (prop !== "$transaction") { const value = Reflect.get(target, prop, target); return typeof value === "function" ? value.bind(target) : value; }
     return (fn: (tx: any) => Promise<unknown>, options: unknown) => target.$transaction(async tx => fn(new Proxy(tx, { get(t, key) {
       const value = Reflect.get(t, key, t);
+      if (key === "guest") return new Proxy(value, { get(model, operation) {
+        const method = Reflect.get(model, operation, model);
+        if (operation === "findMany") return async (...args: unknown[]) => {
+          const result = await method.apply(model, args);
+          if (delayNextSearchRead) { delayNextSearchRead = false; await new Promise(resolve => setTimeout(resolve, 5500)); }
+          return result;
+        };
+        return typeof method === "function" ? method.bind(model) : method;
+      } });
       if (key === "reservation") return new Proxy(value, { get(model, operation) {
         const method = Reflect.get(model, operation, model);
         if (operation === "findUnique") return async (...args: unknown[]) => {
@@ -47,6 +58,7 @@ function instrument(client: PrismaClient): PrismaClient {
         const current = gate, order = strings.join("").includes("pg_advisory_xact_lock") && current ? ++current.calls : 0;
         if (order === 2 && current) current.attempted();
         const result = await (value as any).call(t, strings, ...args);
+        if (delayNextBoardGuard && strings.join("").includes('WITH stays AS')) { delayNextBoardGuard = false; await new Promise(resolve => setTimeout(resolve, 5500)); }
         const writeGate = roomWriteGate;
         if (writeGate && strings.join("").includes('FROM "Room" WHERE id=') && strings.join("").includes('FOR UPDATE')) { writeGate.read(); await writeGate.release; }
         const typeGate = roomTypeLockGate;
@@ -274,6 +286,19 @@ describe.skipIf(!enabled)("guest archive and reservation on native Prisma local 
       expect((await listReservations(new Request('http://localhost/api/reservations'))).status).toBe(503);
     }
   }, 20000);
+  it("keeps the front desk snapshot open across a slow database read", async () => {
+    delayNextBoardGuard = true;
+    const page = await frontDeskPage() as any;
+    expect(delayNextBoardGuard).toBe(false);
+    expect(page.props.children.props.inHouse).toBeDefined();
+  }, 15000);
+  it("keeps search open across a slow database read", async () => {
+    delayNextSearchRead = true;
+    const response = await search(new Request("http://localhost/api/search?q=guest"));
+    expect(delayNextSearchRead).toBe(false);
+    expect(response.status).toBe(200);
+    expect((await response.json()).guests).toBeInstanceOf(Array);
+  }, 15000);
   it("searches a tenant snapshot and suppresses corrupt guest links without disclosing foreign names", async () => {
     const created = await (await create(booking())).json();
     await db.$executeRawUnsafe(`INSERT INTO "Guest" (id,"hotelId","fullName",phone) VALUES ('foreign','hotel-b','SECRET Foreign','999')`);

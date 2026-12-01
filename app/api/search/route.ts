@@ -41,7 +41,8 @@ export async function GET(req: Request) {
         return name === undefined ? [] : [{ id: r.id, code: r.code, status: r.status, checkInDate: r.checkInDate, guest: { fullName: name } }];
       });
       return { guests, reservations: safeReservations, rooms, incomplete: safeReservations.length !== reservations.length };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    // Keep a single tenant-consistent snapshot while allowing remote DB latency.
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60_000 });
     return NextResponse.json(result, { headers });
   } catch (error) {
     console.error("Search snapshot failed:", error);
