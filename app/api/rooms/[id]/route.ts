@@ -124,11 +124,22 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   try {
     const updateRoom = async (db: Prisma.TransactionClient) => {
+      // Coordinate type changes with reservation assignment to avoid changing the
+      // meaning of an already booked or occupied room.
+      if (body.roomTypeId !== undefined) {
+        const lockKey = `hotel-${hotelId}-reservation-create`;
+        await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
+      }
       const locked = await db.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Room" WHERE id=${id} AND "hotelId"=${hotelId} FOR UPDATE`;
       if (locked.length !== 1) throw new RoomRemovalError("Room not found.", 404);
       const current = await db.room.findUnique({ where: { id_hotelId: { id, hotelId } } });
       if (!current || current.isActive !== existing.isActive || (body.status !== undefined && current.status !== existing.status)) throw new RoomRemovalError("Room changed concurrently. Refresh and try again.", 409);
       const roomTypeId = body.roomTypeId ?? current.roomTypeId;
+      if (roomTypeId !== current.roomTypeId) {
+        if (!current.isActive || current.status === "OCCUPIED") throw new RoomRemovalError("Cannot change the type of an inactive or occupied room.", 409);
+        const reservation = await db.reservationRoom.findFirst({ where: { roomId: id, reservation: { hotelId, status: { in: [...ACTIVE_RESERVATION_STATUSES] } } }, select: { id: true } });
+        if (reservation) throw new RoomRemovalError("Cannot change the room type while it has an active reservation.", 409);
+      }
       await lockRoomResponseType(db, hotelId, roomTypeId);
       return db.room.update({
       where: { id_hotelId: { id, hotelId } },

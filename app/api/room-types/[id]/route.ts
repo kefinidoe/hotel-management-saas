@@ -63,6 +63,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         where: { id_hotelId: { id, hotelId } },
         data: {
           ...(body.name !== undefined && { name: body.name.trim() }),
+          ...(body.amenities !== undefined && { amenities: body.amenities }),
           ...(body.description !== undefined && { description: body.description ? body.description.trim() : null }),
           ...(body.baseRate !== undefined && { baseRate: Number(body.baseRate) }),
           ...(body.capacity !== undefined && { capacity: body.capacity }),

@@ -35,6 +35,7 @@ type RoomType = {
   description: string | null;
   baseRate: number;
   capacity: number;
+  amenities?: string[];
   maxAdults?: number;
   maxChildren?: number;
   extraAdultFee?: number;
@@ -154,6 +155,7 @@ export default function RoomsClient({
         <RoomDetailModal
           room={selectedRoom}
           roomTypes={initialRoomTypes}
+          currency={currency}
           canManage={canManage}
           onClose={() => setSelectedRoom(null)}
           onSaved={refresh}
@@ -297,12 +299,14 @@ function AddRoomModal({
 function RoomDetailModal({
   room,
   roomTypes,
+  currency,
   canManage,
   onClose,
   onSaved,
   onError: onParentError,
 }: {
   room: Room;
+  currency: string;
   roomTypes: RoomType[];
   canManage: boolean;
   onClose: () => void;
@@ -314,6 +318,8 @@ function RoomDetailModal({
     setLocalError(message);
     if (message === null) onParentError(null);
   }
+  const [number, setNumber] = useState(room.number);
+  const [floor, setFloor] = useState(room.floor ?? "");
   const [notes, setNotes] = useState(room.notes ?? "");
   const [roomTypeId, setRoomTypeId] = useState(room.roomTypeId);
   const [loading, setLoading] = useState(false);
@@ -328,13 +334,14 @@ function RoomDetailModal({
 
   async function save() {
     if (loading || uncertain) return;
+    if (!number.trim()) { onError("Enter a room number."); return; }
     setLoading(true);
     onError(null);
     try {
       const result = await requestJson<unknown>(`/api/rooms/${room.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ number: room.number, floor: room.floor, roomTypeId, notes }),
+        body: JSON.stringify({ number: number.trim(), floor, roomTypeId, notes }),
       });
       requireMutationResult(result, "id", room.id);
       onSaved();
@@ -386,11 +393,29 @@ function RoomDetailModal({
     }
   }
 
+  const selectedType = roomTypes.find((type) => type.id === roomTypeId);
   return (
     <ModalShell title={`Room ${room.number}`} onClose={onClose} busy={loading}>
       {localError && <p role="alert" className="mb-3 text-sm text-danger">{localError}</p>}
       <div className="space-y-3">
         <p className="text-sm text-text-secondary">Room type: {room.roomTypeName}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="text-sm font-medium">Room number
+            <input aria-label="Room number" value={number} onChange={(e) => setNumber(e.target.value)} readOnly={!canManage} maxLength={200} className={inputClass()} />
+          </label>
+          <label className="text-sm font-medium">Floor
+            <input aria-label="Floor" value={floor} onChange={(e) => setFloor(e.target.value)} readOnly={!canManage} maxLength={2000} className={inputClass()} />
+          </label>
+          <label className="text-sm font-medium">Room type
+            <select aria-label="Room type" value={roomTypeId} onChange={(e) => setRoomTypeId(e.target.value)} disabled={!canManage} className={inputClass()}>
+              {roomTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+            </select>
+          </label>
+          <div className="text-sm"><span className="font-medium">Room type base rate</span><p>{selectedType ? `${currency} ${selectedType.baseRate}` : "Unavailable"}</p></div>
+          <div className="text-sm"><span className="font-medium">Room type capacity</span><p>{selectedType?.capacity ?? "Unavailable"}</p></div>
+          <div className="text-sm"><span className="font-medium">Room type amenities</span><p>{selectedType?.amenities?.length ? selectedType.amenities.join(", ") : "None configured"}</p></div>
+        </div>
+        <p className="text-xs text-text-secondary">Rate, capacity and amenities are shared by the room type. Manage them under Room Types. Actual booking prices may vary. A room type cannot be changed while the room has an active reservation.</p>
         <div>
           <p className="block text-sm font-medium mb-1.5">Status</p>
           <p className="text-sm">{room.status.replaceAll("_", " ")}</p>
@@ -400,8 +425,8 @@ function RoomDetailModal({
           )}
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1.5">Notes</label>
-          <textarea
+          <label htmlFor="room-notes" className="block text-sm font-medium mb-1.5">Notes</label>
+          <textarea id="room-notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             readOnly={!canManage}
@@ -449,6 +474,8 @@ function RoomTypesModal({
     if (message === null) onParentError(null);
   }
   const [name, setName] = useState("");
+  const [amenities, setAmenities] = useState("");
+  const [amenitiesChanged, setAmenitiesChanged] = useState(false);
   const [baseRate, setBaseRate] = useState("");
   const [capacity, setCapacity] = useState("2");
   const [maxChildren, setMaxChildren] = useState("0");
@@ -463,6 +490,8 @@ function RoomTypesModal({
     setEditingType(roomType);
     setSeparateMeals(false);
     setName(roomType.name);
+    setAmenities((roomType.amenities ?? []).join(", "));
+    setAmenitiesChanged(false);
     setBaseRate(String(roomType.baseRate));
     setCapacity(String(useModularPricing ? roomType.maxAdults ?? roomType.capacity : roomType.capacity));
     setMaxChildren(String(roomType.maxChildren ?? 0));
@@ -474,6 +503,8 @@ function RoomTypesModal({
     setEditingType(null);
     setSeparateMeals(false);
     setName("");
+    setAmenities("");
+    setAmenitiesChanged(false);
     setBaseRate("");
     setCapacity("2");
     setMaxChildren("0");
@@ -506,19 +537,20 @@ function RoomTypesModal({
     const payload = useModularPricing
       ? { name: name.trim(), baseRate: numericRate, capacity: numericCapacity + childrenValue, maxAdults: numericCapacity, maxChildren: childrenValue, extraAdultFee: fee }
       : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity, ...(editingType?.mealPlan && separateMeals ? { mealPlan: null } : {}) };
+    const payloadWithAmenities = amenitiesChanged ? { ...payload, amenities: amenities.split(",").map((item) => item.trim()).filter(Boolean) } : payload;
     try {
       if (editingType) {
         const result = await requestJson<unknown>(`/api/room-types/${editingType.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(payloadWithAmenities),
         });
         requireMutationResult(result, "id", editingType.id);
       } else {
         const result = await requestJson<unknown>("/api/room-types", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(payloadWithAmenities),
         });
         requireMutationResult(result, "id");
       }
@@ -625,6 +657,9 @@ function RoomTypesModal({
             <label className="text-sm">Extra adult fee per night<input aria-label="Extra adult fee per night" type="number" min="0" step="0.01" value={extraAdultFee} onChange={(e) => setExtraAdultFee(e.target.value)} required className={inputClass()} /></label>
           </div>
         ) : null}
+        <label className="block text-sm">Amenities (comma-separated, shared by rooms of this type)
+          <input aria-label="Room type amenities" value={amenities} onChange={(e) => { setAmenities(e.target.value); setAmenitiesChanged(true); }} className={inputClass()} placeholder="e.g. Wi-Fi, Hot shower" />
+        </label>
         {editingType?.mealPlan && !useModularPricing && (
           <div className="rounded-control border border-border p-3">
             <label className="flex items-start gap-2 text-sm font-medium">

@@ -21,6 +21,33 @@ describe("rooms UI result handling", () => {
     expect(screen.getByText("Room type: Garden Suite")).toBeTruthy();
     expect(screen.queryByText("Flexible Room")).toBeNull();
   });
+  it("edits room details and displays shared type information", async () => {
+    const suite = { ...type, amenities: ["Wi-Fi"] };
+    const other = { ...type, id: "type-b", name: "Deluxe", baseRate: 250, capacity: 3, amenities: ["TV"] };
+    fetchMock.mockResolvedValueOnce(json({ id: room.id }));
+    render(<RoomsClient currency="KES" initialRooms={[room]} initialRoomTypes={[suite, other]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: /201/ }));
+    fireEvent.change(screen.getByLabelText("Room number"), { target: { value: "202" } });
+    fireEvent.change(screen.getByLabelText("Floor"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Room type"), { target: { value: "type-b" } });
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Quiet" } });
+    expect(screen.getByText("KES 250")).toBeTruthy();
+    expect(screen.getByText("TV")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ number: "202", floor: "2", roomTypeId: "type-b", notes: "Quiet" });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+  it("updates shared room type amenities explicitly", async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: type.id }));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Room type amenities"), { target: { value: "TV, Wi-Fi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).amenities).toEqual(["TV", "Wi-Fi"]);
+  });
   it("keeps a validation error inside the room dialog and permits correction", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: "Room number already exists." }, 400));
     render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
