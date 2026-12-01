@@ -55,8 +55,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Valid name and positive base rate are required." }, { status: 400 });
   }
 
-  // The meal plan is what lets the reservation screens match this rate to a
-  // booking, so it is validated rather than stored blindly.
+  // Older clients may still create legacy meal-inclusive tariffs. The current
+  // room-type form omits this field, creating a room-only base rate instead.
   const mealPlan = isMealPlan(body.mealPlan) ? body.mealPlan : null;
 
   try {

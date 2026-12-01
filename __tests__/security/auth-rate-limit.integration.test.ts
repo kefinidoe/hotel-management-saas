@@ -541,7 +541,31 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     await expectJson(await updateSettings(), 200);
     const settingsAudit = await db.query(`SELECT count(*)::int AS count FROM "AuditLog" WHERE "hotelId"=$1 AND action='HOTEL_SETTINGS_UPDATED'`, [fixtures.hotels.a.id]);
     expect(settingsAudit.rows[0].count).toBe(1);
-  }, 60_000);
+
+    // Exercise the independent room/meal flow through the real server and
+    // migrated disposable database, including quote drift and folio posting.
+    const neutralType = await expectJson(await post(base, "/api/room-types", { name: `CI independent ${instanceTag}`, baseRate: 1500, capacity: 2 }, headers), 201);
+    expect(neutralType.mealPlan).toBeNull();
+    const neutralRoom = await expectJson(await post(base, "/api/rooms", { number: `CIM-${instanceTag.slice(0, 8)}`, roomTypeId: neutralType.id }, headers), 201);
+    const planId = randomUUID();
+    await db.query(`INSERT INTO "HotelPricingSettings" (id,"hotelId","pricingModel","useOccupancyRates","useMealPlans","updatedAt") VALUES ($1,$2,'LEGACY_BASE_RATE',false,true,now()) ON CONFLICT ("hotelId") DO UPDATE SET "pricingModel"='LEGACY_BASE_RATE',"useOccupancyRates"=false,"useMealPlans"=true,"useWeekendPricing"=false,"updatedAt"=now()`, [randomUUID(), fixtures.hotels.a.id]);
+    await db.query(`INSERT INTO "MealPlanConfig" (id,"hotelId",name,"pricingBasis",charge,"updatedAt") VALUES ($1,$2,$3,'PER_PERSON_PER_NIGHT',100,now())`, [planId, fixtures.hotels.a.id, `CI meal ${instanceTag}`]);
+    const selection = { roomId: neutralRoom.id, checkInDate: start.toISOString(), checkOutDate: end.toISOString(), adults: 2, children: 0, mealPlanId: planId };
+    const reviewed = await expectJson(await post(base, "/api/reservations/quote", selection, headers), 200);
+    expect(reviewed.totals).toMatchObject({ room: 3000, meals: 400, grandTotal: 3400 });
+    await db.query(`UPDATE "MealPlanConfig" SET charge=200 WHERE id=$1`, [planId]);
+    const booking = { ...selection, guestName: "Fictional Meal Guest", roomBasedPricing: true, quotedTotal: reviewed.totals.grandTotal, quotedCurrency: reviewed.currency };
+    expect((await post(base, "/api/reservations", booking, headers)).status).toBe(409);
+    const refreshed = await expectJson(await post(base, "/api/reservations/quote", selection, headers), 200);
+    expect(refreshed.totals).toMatchObject({ room: 3000, meals: 800, grandTotal: 3800 });
+    const mealStay = await expectJson(await post(base, "/api/reservations", { ...booking, quotedTotal: refreshed.totals.grandTotal }, headers), 201);
+    const frozen = await db.query(`SELECT "roomTotal"::text AS room,"mealsTotal"::text AS meals,"grandTotal"::text AS total,"mealPlanName" AS meal FROM "ReservationPriceSnapshot" WHERE "hotelId"=$1 AND "reservationId"=$2`, [fixtures.hotels.a.id, mealStay.id]);
+    expect(frozen.rows[0]).toMatchObject({ room: "3000.00", meals: "800.00", total: "3800.00", meal: `CI meal ${instanceTag}` });
+    await db.query(`UPDATE "MealPlanConfig" SET charge=300 WHERE id=$1`, [planId]);
+    const mealCheckin = await expectJson(await post(base, `/api/reservations/${mealStay.id}/check-in`, {}, headers), 201);
+    const lines = await db.query(`SELECT type::text, total::text FROM "FolioItem" WHERE "folioId"=$1 ORDER BY type`, [mealCheckin.folioId]);
+    expect(lines.rows).toEqual(expect.arrayContaining([{ type: "ROOM_CHARGE", total: "3000.00" }, { type: "OTHER_SERVICE", total: "800.00" }]));
+  }, 90_000);
 
   it("limits normalized login accounts atomically across two server instances with unknown IP", async () => {
     const email = `race-${instanceTag}@example.invalid`;

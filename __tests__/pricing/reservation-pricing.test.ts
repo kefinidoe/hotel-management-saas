@@ -368,6 +368,55 @@ function post(body: Record<string, unknown>) {
   );
 }
 
+describe("room-based prices and separately selected meals", () => {
+  beforeEach(() => {
+    db.roomTypes[0].mealPlan = null;
+    db.settings[0].pricingModel = "LEGACY_BASE_RATE";
+    db.settings[0].useOccupancyRates = false;
+  });
+
+  it("books room only and freezes its approved price", async () => {
+    const response = await post({ roomBasedPricing: true, quotedTotal: 12000, quotedCurrency: "KES", adults: 2, children: 0 });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ total: 12000, currency: "KES" });
+    expect(db.snapshots[0]).toMatchObject({ roomTotal: 12000, mealsTotal: 0, grandTotal: 12000, mealPlanName: null });
+  });
+
+  it("prices the hotel's selected meal and freezes the full breakdown", async () => {
+    const response = await post({ roomBasedPricing: true, quotedTotal: 18000, quotedCurrency: "KES", adults: 2, children: 0, mealPlanId: "mp-half" });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ total: 18000 });
+    expect(db.snapshots[0]).toMatchObject({ roomTotal: 12000, mealsTotal: 6000, grandTotal: 18000, mealPlanName: "Half Board" });
+    expect(db.reservationRooms[0].rate).toBe(6000);
+    db.mealPlans[0].charge = 2000;
+    expect(db.snapshots[0].mealsTotal).toBe(6000);
+  });
+
+  it.each([
+    { quotedTotal: 12000, quotedCurrency: "KES", mealPlanId: "mp-half" },
+    { quotedTotal: 18000, quotedCurrency: "USD", mealPlanId: "mp-half" },
+    { quotedTotal: 12000, quotedCurrency: "KES", mealPlanId: "mp-b" },
+  ])("refuses stale or foreign prices before writing", async (selection) => {
+    const response = await post({ roomBasedPricing: true, adults: 2, children: 0, ...selection });
+    expect([400, 409]).toContain(response.status);
+    expect(db.reservations).toHaveLength(0);
+    expect(db.snapshots).toHaveLength(0);
+  });
+
+  it("does not let an old tariff request bypass room-based pricing", async () => {
+    const response = await post({ tariffId: "rt-a-deluxe", occupancy: "SINGLE", mealPlan: "HALF_BOARD", adults: 1 });
+    expect(response.status).toBe(409);
+    expect(db.reservations).toHaveLength(0);
+  });
+
+  it("does not apply the room-only path to an existing inclusive tariff", async () => {
+    db.roomTypes[0].mealPlan = "HALF_BOARD";
+    const response = await post({ roomBasedPricing: true, quotedTotal: 12000, quotedCurrency: "KES", adults: 1 });
+    expect(response.status).toBe(409);
+    expect(db.reservations).toHaveLength(0);
+  });
+});
+
 describe("reservation pricing from hotel configuration", () => {
   it("prices the stay from the configured occupancy rate and freezes a snapshot", async () => {
     const response = await post({ occupancyTypeId: "occ-double", adults: 2, mealPlanId: "mp-half" });

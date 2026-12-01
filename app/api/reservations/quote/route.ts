@@ -264,7 +264,7 @@ export async function POST(req: Request) {
     availableMealPlans: config.mealPlans
       .filter(
         (plan) =>
-          plan.isActive &&
+          config.settings.useMealPlans && plan.isActive &&
           (plan.roomTypeIds.length === 0 || plan.roomTypeIds.includes(room.roomTypeId))
       )
       .map((plan) => ({ id: plan.id, name: plan.name, pricingBasis: plan.pricingBasis, charge: plan.charge })),

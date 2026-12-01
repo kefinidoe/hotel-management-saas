@@ -279,6 +279,36 @@ describe("CreateReservationModal pricing", () => {
   });
 });
 
+describe("room-based booking meal selection", () => {
+  it("quotes a meal separately and submits the server total for review", async () => {
+    quotes = [
+      quoteFor({ pricingModel: "LEGACY_BASE_RATE", occupancyTypeId: null, occupancyName: null, availableOccupancies: [] }),
+      quoteFor({ pricingModel: "LEGACY_BASE_RATE", occupancyTypeId: null, occupancyName: null, availableOccupancies: [], meals: 6000, mealPlanId: "mp-half", mealPlanName: "Half Board" }),
+    ];
+    renderModal();
+    await waitForQuote();
+    const meal = screen.getByTestId("room-meal-plan") as HTMLSelectElement;
+    expect(meal.value).toBe("");
+    fireEvent.change(meal, { target: { value: "mp-half" } });
+    await waitFor(() => expect(screen.getByTestId("price-total").textContent).toContain("10,500"));
+    typeGuestName();
+    expect(submitButton().disabled).toBe(false);
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(submitCalls).toHaveLength(1));
+    expect(submitCalls[0]).toMatchObject({ roomBasedPricing: true, mealPlanId: "mp-half", quotedTotal: 10500, quotedCurrency: "KES" });
+    expect(submitCalls[0]).not.toHaveProperty("tariffId");
+  });
+
+  it("does not book a room-only type without a current quote", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => String(input) === "/api/settings/hotel" ? Promise.resolve(jsonResponse({ useModularPricing: false })) : new Promise<Response>(() => {})));
+    renderModal();
+    typeGuestName();
+    await waitFor(() => expect(screen.getByText(/Waiting for an approved price/)).toBeTruthy());
+    expect(submitButton().disabled).toBe(true);
+    expect(submitCalls).toHaveLength(0);
+  });
+});
+
 describe("CreateReservationModal provisional pricing", () => {
   it("shows an estimate and allows a valid submission while the quote is pending, without sending a price", async () => {
     const pending = new Promise<Response>(() => {});
@@ -288,7 +318,7 @@ describe("CreateReservationModal provisional pricing", () => {
       submitCalls.push(JSON.parse(String(init?.body ?? "{}")));
       return jsonResponse({ id: "res-new", code: "RES-1" }, 201);
     }));
-    renderModal();
+    renderModal({ roomTypes: [{ ...roomTypes[0], mealPlan: "BED_ONLY" }, roomTypes[1]] });
     typeGuestName();
     await waitFor(() => expect(submitButton().disabled).toBe(false));
     expect(screen.getByText(/Estimated rate per night/)).toBeTruthy();
@@ -349,7 +379,7 @@ describe("CreateReservationModal provisional pricing", () => {
 
   it("keeps the fallback provisional and permits retry when quoting is unavailable", async () => {
     quoteError = { status: 503, body: { error: "unavailable" } };
-    renderModal();
+    renderModal({ roomTypes: [{ ...roomTypes[0], mealPlan: "BED_ONLY" }, roomTypes[1]] });
     typeGuestName();
     await waitFor(() => expect(screen.getByText(/server encountered an error/i)).toBeTruthy());
     expect(screen.getByText(/Estimated rate per night/)).toBeTruthy();
@@ -473,7 +503,7 @@ describe("CreateReservationModal submit state", () => {
 
   it("falls back to the legacy tariff fields for a hotel that has not configured occupancy rates", async () => {
     quotes = [quoteFor({ pricingModel: "LEGACY_BASE_RATE", availableOccupancies: [], availableMealPlans: [] })];
-    renderModal();
+    renderModal({ roomTypes: [{ ...roomTypes[0], mealPlan: "BED_ONLY" }, roomTypes[1]] });
     await waitForQuote();
     typeGuestName();
     fireEvent.click(submitButton());

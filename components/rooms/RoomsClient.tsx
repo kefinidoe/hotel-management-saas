@@ -17,7 +17,7 @@ function requireMutationResult(value: unknown, kind: "id" | "ok", expectedId?: s
   const valid = kind === "ok" ? data.ok === true : typeof data.id === "string" && data.id.length > 0 && (!expectedId || data.id === expectedId);
   if (!valid) throw new ApiRequestError("Invalid mutation response.", { kind: "invalid-response" });
 }
-import { MEAL_PLANS, MEAL_PLAN_LABELS, type MealPlanCode } from "@/lib/tariffs";
+import { MEAL_PLAN_LABELS, type MealPlanCode } from "@/lib/tariffs";
 
 type Room = {
   id: string;
@@ -38,11 +38,7 @@ type RoomType = {
   maxAdults?: number;
   maxChildren?: number;
   extraAdultFee?: number;
-  /**
-   * The meal plan a room type is sold on. Reservations pick a tariff by
-   * occupancy + meal plan, so a room type without one cannot be booked — the
-   * reservation dialog reports "no tariff for this occupancy and meal plan".
-   */
+  /** Retained only for pre-existing meal-inclusive legacy tariffs. */
   mealPlan: string | null;
 };
 
@@ -457,7 +453,6 @@ function RoomTypesModal({
   const [capacity, setCapacity] = useState("2");
   const [maxChildren, setMaxChildren] = useState("0");
   const [extraAdultFee, setExtraAdultFee] = useState("0");
-  const [mealPlan, setMealPlan] = useState<MealPlanCode>("BED_ONLY");
   const [editingType, setEditingType] = useState<RoomType | null>(null);
   const [loading, setLoading] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -470,7 +465,6 @@ function RoomTypesModal({
     setCapacity(String(useModularPricing ? roomType.maxAdults ?? roomType.capacity : roomType.capacity));
     setMaxChildren(String(roomType.maxChildren ?? 0));
     setExtraAdultFee(String(roomType.extraAdultFee ?? 0));
-    setMealPlan(MEAL_PLANS.includes(roomType.mealPlan as MealPlanCode) ? (roomType.mealPlan as MealPlanCode) : "BED_ONLY");
     onError(null);
   }
 
@@ -481,7 +475,6 @@ function RoomTypesModal({
     setCapacity("2");
     setMaxChildren("0");
     setExtraAdultFee("0");
-    setMealPlan("BED_ONLY");
     onError(null);
   }
 
@@ -509,7 +502,7 @@ function RoomTypesModal({
     onError(null);
     const payload = useModularPricing
       ? { name: name.trim(), baseRate: numericRate, capacity: numericCapacity + childrenValue, maxAdults: numericCapacity, maxChildren: childrenValue, extraAdultFee: fee }
-      : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity, mealPlan };
+      : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity };
     try {
       if (editingType) {
         const result = await requestJson<unknown>(`/api/room-types/${editingType.id}`, {
@@ -568,7 +561,7 @@ function RoomTypesModal({
             <div>
               <p className="text-sm font-medium">{rt.name}</p>
               <p className="text-xs text-text-secondary">
-                {currency} {rt.baseRate.toLocaleString()} · {useModularPricing ? `up to ${rt.maxAdults ?? rt.capacity} adults, ${rt.maxChildren ?? 0} children` : `sleeps ${rt.capacity} · ${rt.mealPlan ? MEAL_PLAN_LABELS[rt.mealPlan as MealPlanCode] : "no meal plan"}`}
+                {currency} {rt.baseRate.toLocaleString()} · {useModularPricing ? `up to ${rt.maxAdults ?? rt.capacity} adults, ${rt.maxChildren ?? 0} children` : `sleeps ${rt.capacity}${rt.mealPlan ? ` · legacy tariff: ${MEAL_PLAN_LABELS[rt.mealPlan as MealPlanCode] ?? rt.mealPlan}` : ""}`}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -628,23 +621,8 @@ function RoomTypesModal({
             <label className="text-sm">Max children<input aria-label="Max children" type="number" min="0" step="1" value={maxChildren} onChange={(e) => setMaxChildren(e.target.value)} required className={inputClass()} /></label>
             <label className="text-sm">Extra adult fee per night<input aria-label="Extra adult fee per night" type="number" min="0" step="0.01" value={extraAdultFee} onChange={(e) => setExtraAdultFee(e.target.value)} required className={inputClass()} /></label>
           </div>
-        ) : <div>
-          <label className="block text-sm font-medium mb-1.5">Meal Plan</label>
-          <select
-            value={mealPlan}
-            onChange={(e) => setMealPlan(e.target.value as MealPlanCode)}
-            className={inputClass()}
-          >
-            {MEAL_PLANS.map((plan) => (
-              <option key={plan} value={plan}>
-                {MEAL_PLAN_LABELS[plan]}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-text-muted mt-1">
-            Reservations match a room type by occupancy and meal plan, so this is required to book it.
-          </p>
-        </div>}
+        ) : null}
+        <p className="text-xs text-text-muted">Meal plans are selected when booking. Existing meal-inclusive tariffs keep their saved plan.</p>
         <div className="flex gap-2">
           {editingType && (
             <button type="button" onClick={cancelEditing} disabled={loading} className="btn-secondary flex-1">
