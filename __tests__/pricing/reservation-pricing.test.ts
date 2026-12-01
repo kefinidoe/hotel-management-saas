@@ -375,6 +375,21 @@ describe("room-based prices and separately selected meals", () => {
     db.settings[0].useOccupancyRates = false;
   });
 
+  it("quotes room-only and separately configured meals with their actual totals", async () => {
+    const selection = { roomId: "room-a-101", checkInDate: "2026-12-01T00:00:00.000Z", checkOutDate: "2026-12-03T00:00:00.000Z", adults: 2, children: 0 };
+    const quote = (body: Record<string, unknown>) => quoteReservation(new Request("http://localhost:3000/api/reservations/quote", { method: "POST", body: JSON.stringify(body) }));
+    const roomOnly = await quote(selection);
+    expect(roomOnly.status).toBe(200);
+    expect(await roomOnly.json()).toMatchObject({ totals: { room: 12000, meals: 0, grandTotal: 12000 }, availableMealPlans: [{ id: "mp-half" }] });
+    const withMeal = await quote({ ...selection, mealPlanId: "mp-half" });
+    expect(withMeal.status).toBe(200);
+    expect(await withMeal.json()).toMatchObject({ totals: { room: 12000, meals: 6000, grandTotal: 18000 }, mealPlanName: "Half Board" });
+    db.settings[0].useMealPlans = false;
+    const disabled = await quote(selection);
+    expect((await disabled.json()).availableMealPlans).toEqual([]);
+    expect((await quote({ ...selection, mealPlanId: "mp-half" })).status).toBe(400);
+  });
+
   it("books room only and freezes its approved price", async () => {
     const response = await post({ roomBasedPricing: true, quotedTotal: 12000, quotedCurrency: "KES", adults: 2, children: 0 });
     expect(response.status).toBe(201);
