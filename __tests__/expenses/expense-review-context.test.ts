@@ -10,7 +10,7 @@ import { PATCH } from "@/app/api/expenses/[id]/route";
 const run = (headers: Record<string, string> = {}) => PATCH(new Request("https://hotel.test/api/expenses/e1", { method: "PATCH", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ status: "APPROVED" }) }), { params: Promise.resolve({ id: "e1" }) });
 beforeEach(() => {
   vi.clearAllMocks();
-  m.transaction.mockImplementation(async (fn) => fn({ expense: { updateMany: m.update, findFirst: m.find } }));
+  m.transaction.mockImplementation(async (fn) => fn({ $queryRaw: async () => [{ amount: "10.00" }], expense: { updateMany: m.update, findFirst: m.find } }));
   m.update.mockResolvedValue({ count: 1 }); m.find.mockResolvedValue({ id: "e1", status: "APPROVED" }); m.audit.mockResolvedValue(undefined);
 });
 describe("expense review context", () => {

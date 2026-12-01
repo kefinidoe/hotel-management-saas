@@ -89,14 +89,19 @@ beforeEach(() => {
   mocks.transaction.mockImplementation(async (operation: any) => {
     if (Array.isArray(operation)) return Promise.all(operation);
     return operation({
-      $queryRaw: async () => [],
+      $queryRaw: async (sql: TemplateStringsArray) => {
+        const query = sql.join("");
+        if (query.includes("AS invalid")) return [{ invalid: false }];
+        if (query.includes('AS stock')) return [{ stock: "4" }];
+        return [];
+      },
       auditLog: { create: async () => ({}) },
       inventoryRequest: { findUnique: async () => null, create: async () => ({}) },
       hotelMembership: { findFirst: mocks.hotelMembershipFindFirst, findMany: mocks.hotelMembershipFindMany },
       room: { findMany: mocks.roomFindMany, findUnique: async () => ({ status: "DIRTY", isActive: true }) },
       roomType: { findMany: mocks.roomTypeFindMany },
       inventoryItem: { updateMany: mocks.inventoryItemUpdateMany, findUnique: mocks.inventoryItemFindUnique, findUniqueOrThrow: async () => ({ id: "item-a", currentStock: new (await import("@prisma/client")).Prisma.Decimal(4) }) },
-      wastage: { create: mocks.wastageCreate },
+      wastage: { create: mocks.wastageCreate, findMany: mocks.wastageFindMany },
       stockMovement: { create: mocks.stockMovementCreate },
       housekeepingTask: { updateMany: mocks.housekeepingUpdateMany, findFirst: mocks.housekeepingFindFirst, findMany: mocks.housekeepingFindMany },
       maintenanceTicket: { updateMany: mocks.maintenanceUpdateMany, findFirst: mocks.maintenanceFindFirst, findMany: mocks.maintenanceFindMany },

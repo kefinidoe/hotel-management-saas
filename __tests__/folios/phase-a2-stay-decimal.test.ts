@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Decimal from "decimal.js";
+import { folioFinancialFingerprint } from "@/lib/folio-financial-snapshot";
 
 const mocks = vi.hoisted(() => ({
   getTenantFromRoute: vi.fn(),
@@ -50,7 +51,13 @@ vi.mock("@/lib/audit", () => ({
 
 vi.mock("@/lib/prisma", () => {
   const tx = {
-    $queryRaw: vi.fn(async () => [{ locked: "1" }]),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray) => {
+      const query = sql.join("");
+      if (query.includes("AS invalid")) return [{ invalid: false }];
+      if (query.includes("UNION ALL")) return [];
+      return [{ locked: "1" }];
+    }),
+    $executeRaw: vi.fn(async () => 0),
     reservation: {
       findUnique: mocks.reservationFindUnique,
       update: mocks.reservationUpdate,
@@ -70,7 +77,9 @@ vi.mock("@/lib/prisma", () => {
     room: {
       findUnique: mocks.roomFindUnique,
       update: mocks.roomUpdate,
+      updateMany: vi.fn(async () => ({ count: 1 })),
     },
+    maintenanceTicket: { findFirst: vi.fn(async () => null) },
     housekeepingTask: {
       create: mocks.housekeepingTaskCreate,
     },
@@ -151,6 +160,7 @@ describe("Phase A2: Decimal precision across stay check-in, check-out, extension
       id: "res-hist",
       hotelId: "hotel-1",
       guestId: "guest-1",
+      guest: { isArchived: false },
       status: "CONFIRMED",
       checkInDate: new Date("2026-11-10T00:00:00.000Z"),
       checkOutDate: new Date("2026-11-13T00:00:00.000Z"),
@@ -183,6 +193,7 @@ describe("Phase A2: Decimal precision across stay check-in, check-out, extension
       id: "res-snap",
       hotelId: "hotel-1",
       guestId: "guest-1",
+      guest: { isArchived: false },
       status: "CONFIRMED",
       checkInDate: new Date("2026-11-10T00:00:00.000Z"),
       checkOutDate: new Date("2026-11-12T00:00:00.000Z"),
@@ -234,14 +245,15 @@ describe("Phase A2: Decimal precision across stay check-in, check-out, extension
         {
           id: "folio-1",
           isClosed: false,
-          items: [{ total: "0.10" }, { total: "0.20" }],
-          payments: [{ amount: "0.30" }],
+          items: [{ id: "i1", total: "0.10", type: "OTHER_SERVICE", description: "a", quantity: 1, unitPrice: "0.10", taxRate: "0" }, { id: "i2", total: "0.20", type: "OTHER_SERVICE", description: "b", quantity: 1, unitPrice: "0.20", taxRate: "0" }],
+          payments: [{ id: "p1", amount: "0.30", status: "COMPLETED", reversalOfId: null, reference: null, paymentMethodId: "pm-1" }],
         },
       ],
     });
 
-    const result = await executeCheckOut(tenant, { reservationId: "res-out" });
-    expect(result).toEqual({
+    const reviewed = await mocks.reservationFindUnique();
+    const result = await executeCheckOut(tenant, { reservationId: "res-out", expectedFolioBalances: [{ folioId: "folio-1", balance: "0.00", fingerprint: folioFinancialFingerprint(reviewed.folios[0]) }] });
+    expect(result).toMatchObject({
       folioId: "folio-1",
       required: 0.3,
       paid: 0.3,
@@ -258,7 +270,7 @@ describe("Phase A2: Decimal precision across stay check-in, check-out, extension
           id: "folio-1",
           isClosed: false,
           items: [{ total: "0.10" }, { total: "0.20" }],
-          payments: [{ amount: "0.29" }],
+          payments: [{ amount: "0.29", status: "COMPLETED" }],
         },
       ],
     });
