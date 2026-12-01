@@ -1,6 +1,6 @@
 # Product completion queue
 
-> **Current product decision:** Automated refunds and provider payouts are not part of this system. Refund-specific prototypes have been removed; references below are historical and are not implementation requirements. Existing payment reversals are accounting entries, not payouts.
+> **Current product decision:** Automated refunds and provider payouts are not part of this system. Refund-specific prototypes have been removed; references below are historical and are not implementation requirements. Payment reversal creation has also been retired; historical reversal entries remain visible and continue to affect balances. The former endpoint returns 410 and never creates a reversal. References below describe historical work, not current functionality.
 
 ### Local backup upgrade rehearsal (2026-11-03)
 
