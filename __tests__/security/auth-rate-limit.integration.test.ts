@@ -517,8 +517,10 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     expect(rollbackTicket.rows[0]).toMatchObject({ count: 1, attempts: 1 });
     await expectJson(await finishTicket(), 200);
     const finishedTicket = await db.query(`SELECT (SELECT count(*) FROM "MaintenanceTicket" WHERE id=$1 AND status='COMPLETED')::int AS count,
-      (SELECT count(*) FROM "Room" WHERE id=$2 AND status='AVAILABLE')::int AS attempts`, [ticket.id, room.id]);
+      (SELECT count(*) FROM "Room" WHERE id=$2 AND status='DIRTY')::int AS attempts`, [ticket.id, room.id]);
     expect(finishedTicket.rows[0]).toMatchObject({ count: 1, attempts: 1 });
+    const cleaning = await db.query(`SELECT count(*)::int AS count FROM "HousekeepingTask" WHERE "hotelId"=$1 AND "roomId"=$2 AND status='NEEDS_CLEANING'`, [fixtures.hotels.a.id, room.id]);
+    expect(cleaning.rows[0].count).toBeGreaterThan(0);
 
     const settingsFingerprint = async () => (await db.query(`SELECT md5(
       (SELECT row_to_json(h)::text FROM "Hotel" h WHERE id=$1) ||

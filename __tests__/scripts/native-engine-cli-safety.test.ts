@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 
 function run(args: string[], env: NodeJS.ProcessEnv) {
   return spawnSync(process.execPath, ["scripts/native-engine-verify.mjs", ...args], { encoding: "utf8", env });
@@ -16,6 +17,6 @@ describe("native-engine verifier refuses ambiguous evidence", () => {
     const resultJson = JSON.parse(result.stdout);
     expect(resultJson.verdict).toBe("BLOCKED");
     expect(resultJson.checks[0].detail.searched).toHaveLength(1);
-    expect(resultJson.checks[0].detail.searched[0].path).toBe("/nonexistent/engine.node");
+    expect(resultJson.checks[0].detail.searched[0].path).toBe(resolve("/nonexistent/engine.node"));
   });
 });
