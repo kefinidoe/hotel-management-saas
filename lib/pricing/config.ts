@@ -122,7 +122,14 @@ export async function loadPricingConfig(
 ): Promise<HotelPricingConfig> {
   if (!client) {
     // The raw integrity check and all config reads share one snapshot.
-    return prisma.$transaction(tx => loadPricingConfig(hotelId, currency, tx), { isolationLevel: "RepeatableRead" });
+    try {
+      return await prisma.$transaction(tx => loadPricingConfig(hotelId, currency, tx), { isolationLevel: "RepeatableRead", timeout: 30_000 });
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === "P2028") {
+        throw new PricingUnavailableError("PRICING_CONFIG_UNREADABLE", "Pricing snapshot transaction closed before completion.", undefined, { cause: error });
+      }
+      throw error;
+    }
   }
   const source = clientFor(client);
   // Check the shape once, with a message that names the whole contract, before
