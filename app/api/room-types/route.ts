@@ -2,6 +2,9 @@ import { validateRoomStayMutation, roomTypeCreateSchema } from "@/lib/room-stay-
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { Prisma } from "@prisma/client";
+import { assertRoomTypeNumbers, markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
+import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import { isMealPlan } from "@/lib/tariffs";
 
 export async function GET() {
@@ -14,11 +17,18 @@ export async function GET() {
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS", "read");
   if (blocked) return blocked;
 
-  const roomTypes = await prisma.roomType.findMany({
-    where: { hotelId: tenant.hotelId },
-    orderBy: { name: "asc" },
-  });
-  return NextResponse.json(roomTypes.map((rt) => ({ ...rt, baseRate: Number(rt.baseRate) })));
+  try {
+    const roomTypes = await prisma.$transaction(async tx => {
+      await assertRoomTypeNumbers(tx, tenant.hotelId);
+      return tx.roomType.findMany({ where: { hotelId: tenant.hotelId }, orderBy: { name: "asc" } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return NextResponse.json(roomTypes.map((rt) => ({ ...rt, baseRate: Number(rt.baseRate) })), { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "GET /api/room-types");
+    if (unavailable) return unavailable;
+    console.error("Could not read room types:", error);
+    return NextResponse.json({ error: "Could not read room types." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function POST(req: Request) {
@@ -49,7 +59,10 @@ export async function POST(req: Request) {
   // booking, so it is validated rather than stored blindly.
   const mealPlan = isMealPlan(body.mealPlan) ? body.mealPlan : null;
 
-  const roomType = await prisma.roomType.create({
+  try {
+  const roomType = await prisma.$transaction(async tx => {
+    await markHotelPricingWrite(tx, hotelId);
+    return tx.roomType.create({
     data: {
       hotelId,
       name,
@@ -61,6 +74,14 @@ export async function POST(req: Request) {
       ...(body.extraAdultFee !== undefined && { extraAdultFee: body.extraAdultFee }),
       mealPlan,
     },
-  });
+    });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) }, { status: 201 });
+  } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "POST /api/room-types");
+    if (unavailable) return unavailable;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Pricing changed concurrently. Refresh and try again." }, { status: 409 });
+    console.error("Could not create room type:", error);
+    return NextResponse.json({ error: "Could not create room type." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }

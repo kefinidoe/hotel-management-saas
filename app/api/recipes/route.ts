@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { computeAvailablePortions } from "@/lib/inventory";
+import { lockRecipeInventory } from "@/lib/recipe-inventory-lock";
+import { lockRecipeMenus } from "@/lib/recipe-menu-lock";
+import { checkInventoryContext } from "@/lib/financial-mutation-validation";
 
 type IngredientInput = { inventoryItemId: string; quantity: number };
 
@@ -63,10 +66,14 @@ export async function GET() {
       unit: ingredient.inventoryItem.unit,
       quantityPerBatch: Number(ingredient.quantity),
       currentStock: Number(ingredient.inventoryItem.currentStock),
+      isActive: ingredient.inventoryItem.isActive,
       unitCost: Number(ingredient.inventoryItem.costPerUnit),
     }));
 
-    const { portions, limitingItem } = computeAvailablePortions(ingredients, recipe.portions);
+    const { portions, limitingItem } = computeAvailablePortions(
+      ingredients.map((ingredient) => ({ ...ingredient, currentStock: ingredient.isActive ? ingredient.currentStock : 0 })),
+      recipe.portions,
+    );
     const costPerBatch = ingredients.reduce(
       (sum, ingredient) => sum + ingredient.quantityPerBatch * ingredient.unitCost,
       0
@@ -91,6 +98,7 @@ export async function GET() {
         inventoryItemId: ingredient.inventoryItemId,
         name: ingredient.name,
         unit: ingredient.unit,
+        isActive: ingredient.isActive,
         quantityPerBatch: ingredient.quantityPerBatch,
       })),
     };
@@ -108,6 +116,8 @@ export async function POST(req: Request) {
 
   const blocked = await requireModule(tenant.hotelId, "RESTAURANT_POS");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   let body: any;
   try {
@@ -144,7 +154,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const recipe = await prisma.recipe.create({
+    const recipe = await prisma.$transaction(async (tx) => {
+      if (!(await lockRecipeMenus(tx, tenant.hotelId, [menuItem.id], true))) return null;
+      if (!(await lockRecipeInventory(tx, tenant.hotelId, ingredients.map((ingredient) => ingredient.inventoryItemId)))) return null;
+      return tx.recipe.create({
       data: {
         menuItemId: menuItem.id,
         hotelId: tenant.hotelId,
@@ -161,12 +174,14 @@ export async function POST(req: Request) {
         },
       },
       include: { ingredients: true },
-    });
+      });
+    }, { isolationLevel: "ReadCommitted" });
+    if (!recipe) return NextResponse.json({ error: "The menu item or an ingredient is inactive or no longer available. Refresh and retry." }, { status: 409 });
     return NextResponse.json(recipe, { status: 201 });
-  } catch {
-    return NextResponse.json(
-      { error: "That menu item already has a recipe, or an ingredient is invalid." },
-      { status: 400 }
-    );
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && ["P2002", "P2003"].includes(String(error.code))) {
+      return NextResponse.json({ error: "That menu item already has a recipe, or an ingredient is invalid." }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Recipe creation was not confirmed. Refresh and verify before retrying." }, { status: 500 });
   }
 }

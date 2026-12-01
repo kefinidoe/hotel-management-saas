@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useInventoryHistory } from "./useInventoryHistory";
 import { Plus, X } from "lucide-react";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import type { InventoryItemRow } from "./InventoryClient";
@@ -45,6 +46,12 @@ const REASON_LABEL: Record<string, string> = {
   OTHER: "Other",
 };
 
+function isWastage(value: unknown): value is WastageRow {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return [row.id, row.itemName, row.unit, row.reason, row.accountableName, row.recordedByName].every(v => typeof v === "string") && (row.department === null || typeof row.department === "string") && [row.quantity, row.value].every(v => typeof v === "number" && Number.isFinite(v)) && typeof row.createdAt === "string" && Number.isFinite(Date.parse(row.createdAt));
+}
+
 export default function WastageTab({
   inventoryItems,
   onChange,
@@ -52,15 +59,8 @@ export default function WastageTab({
   inventoryItems: InventoryItemRow[];
   onChange: () => void;
 }) {
-  const [rows, setRows] = useState<WastageRow[] | null>(null);
+  const { rows, error, loading, load } = useInventoryHistory("/api/wastage", isWastage);
   const [formOpen, setFormOpen] = useState(false);
-
-  function load() {
-    fetch("/api/wastage")
-      .then((r) => r.json())
-      .then(setRows);
-  }
-  useEffect(load, []);
 
   return (
     <div>
@@ -70,6 +70,9 @@ export default function WastageTab({
         </button>
       </div>
 
+      <p className="text-xs text-text-secondary mb-3">Showing up to 100 entries. Values are estimates using each item&apos;s current cost, not the historical cost at the time of loss; currency is not recorded.</p>
+      {loading && <p role="status" className="mb-3 text-sm">Loading wastage...</p>}
+      {error && <p role="alert" className="mb-3 text-sm text-danger">{error} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead>
@@ -80,7 +83,7 @@ export default function WastageTab({
               <th className="px-4 py-3 font-medium">Reason</th>
               <th className="px-4 py-3 font-medium">Department</th>
               <th className="px-4 py-3 font-medium">Accountable Person</th>
-              <th className="px-4 py-3 font-medium">Value</th>
+              <th className="px-4 py-3 font-medium">Estimated value</th>
               <th className="px-4 py-3 font-medium">Recorded By</th>
             </tr>
           </thead>
@@ -95,7 +98,7 @@ export default function WastageTab({
                 <td className="px-4 py-3">{REASON_LABEL[w.reason] ?? w.reason}</td>
                 <td className="px-4 py-3 text-text-secondary">{w.department || "—"}</td>
                 <td className="px-4 py-3 font-medium">{w.accountableName}</td>
-                <td className="px-4 py-3 text-danger">KSh {w.value.toLocaleString()}</td>
+                <td className="px-4 py-3 text-danger">{w.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
                 <td className="px-4 py-3 text-text-secondary">{w.recordedByName}</td>
               </tr>
             ))}

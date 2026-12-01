@@ -36,6 +36,7 @@ export default async function SettingsPage() {
         updatedAt: hotel.updatedAt.toISOString(),
       }}
       userRole={context.role}
+      actorId={context.userId}
     />
   );
 }

@@ -9,9 +9,11 @@ function inputClass() {
 }
 
 export default function AddItemModal({
+  currency = "currency unavailable",
   onClose,
   onCreated,
 }: {
+  currency?: string;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -29,8 +31,13 @@ export default function AddItemModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    const numeric = [currentStock, reorderLevel, costPerUnit].map(value => value.trim() === "" ? 0 : Number(value));
+    if (numeric.some(value => !Number.isFinite(value) || value < 0)) {
+      setError("Enter valid non-negative stock, reorder level and unit cost.");
+      return;
+    }
+    setLoading(true);
     requestSku.current ??= `SKU-${name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 20)}-${crypto.randomUUID().slice(0, 8)}`;
     const sku = requestSku.current;
     try {
@@ -39,9 +46,9 @@ export default function AddItemModal({
         name,
         category,
         unit,
-        currentStock: Number(currentStock) || 0,
-        reorderLevel: Number(reorderLevel) || 0,
-        costPerUnit: Number(costPerUnit) || 0,
+        currentStock: numeric[0],
+        reorderLevel: numeric[1],
+        costPerUnit: numeric[2],
         supplier: supplier || null,
       });
     setLoading(false);
@@ -91,11 +98,12 @@ export default function AddItemModal({
               <label className="text-xs text-text-secondary">Cost per {unit}</label>
               <input
                 type="number"
-                step="0.01"
+                step="0.0001"
+                min="0"
                 value={costPerUnit}
                 onChange={(e) => setCostPerUnit(e.target.value)}
                 className={inputClass()}
-                placeholder="KSh"
+                placeholder={`${currency} (hotel setting at page load)`}
               />
             </div>
           </div>

@@ -1,7 +1,12 @@
 import { validateIdempotencyKey, validateFinancialMutation, expenseSchema, checkInventoryContext } from "@/lib/financial-mutation-validation";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { inventoryRequest } from "@/lib/inventory-idempotency";
+import { readExpenseList, InvalidExpenseListError } from "@/lib/expense-list";
+import { randomUUID } from "node:crypto";
+import { recordAudit } from "@/lib/audit";
+import { verifyExpenseReplay } from "@/lib/expense-recovery-evidence";
+import { InvalidExpenseNumericError } from "@/lib/expense-numeric-integrity";
+import { mutationFingerprint, inventoryRequest } from "@/lib/inventory-idempotency";
 import { parseMoney } from "@/lib/billing";
 import { hasRole } from "@/lib/permissions";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
@@ -15,12 +20,12 @@ export async function GET() {
   const blocked = await requireModule(tenant.hotelId, "EXPENSES", "read");
   if (blocked) return blocked;
 
-  const expenses = await prisma.expense.findMany({
-    where: { hotelId: tenant.hotelId, ...(hasRole(tenant.role, ROLE_GROUPS.FINANCIAL_REPORTS) ? {} : { requestedById: tenant.userId }) },
-    include: { requestedBy: { select: { name: true, memberships: { where: { hotelId: tenant.hotelId }, select: { id: true }, take: 1 } } } },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  });
+  let expenses: Awaited<ReturnType<typeof readExpenseList>>;
+  try { expenses = await readExpenseList(prisma, tenant.hotelId, hasRole(tenant.role, ROLE_GROUPS.FINANCIAL_REPORTS) ? null : tenant.userId); }
+  catch (error) {
+    if (error instanceof InvalidExpenseListError) return NextResponse.json({ error: "Expense data is inconsistent. Contact an administrator before relying on this list." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
 
   return NextResponse.json(
     expenses.map((e) => ({
@@ -34,7 +39,7 @@ export async function GET() {
       status: e.status,
       requestedByName: e.requestedBy.memberships.length ? e.requestedBy.name : "Former staff",
       createdAt: e.createdAt,
-    }))
+    })), { headers: { "Cache-Control": "no-store" } }
   );
 }
 
@@ -79,7 +84,10 @@ export async function POST(req: Request) {
     );
   }
 
-  return inventoryRequest(req, tenant.hotelId, tenant.userId, "EXPENSE_CREATE", body, async (tx) => {
+  const key = (req.headers.get("idempotency-key") || req.headers.get("x-idempotency-key") || "").trim();
+  const fingerprint = mutationFingerprint(tenant.userId, body);
+  try {
+  return await inventoryRequest(req, tenant.hotelId, tenant.userId, "EXPENSE_CREATE", body, async (tx) => {
   const expense = await tx.expense.create({
     data: {
       hotelId: tenant.hotelId,
@@ -94,6 +102,12 @@ export async function POST(req: Request) {
     },
   });
 
-  return { status: 201, body: expense };
-  });
+  const recoveryAuditId = randomUUID();
+  await recordAudit({ id: recoveryAuditId, hotelId: tenant.hotelId, userId: tenant.userId, action: "EXPENSE_CREATED", entity: "EXPENSE", entityId: expense.id, metadata: { requestKey: key, fingerprint } }, tx, { strict: true });
+  return { status: 201, body: { ...expense, recoveryAuditId } };
+  }, { fingerprintVersion: "expense-audit-v1", expectedStatus: 201, validateReplay: (tx, response) => verifyExpenseReplay(tx, response, { hotelId: tenant.hotelId, actorId: tenant.userId, action: "EXPENSE_CREATED", key, fingerprint, payload: { category, description, amount: validAmount, paymentMethod, supplier, reference } }) });
+  } catch (error) {
+    if (error instanceof InvalidExpenseNumericError) return NextResponse.json({ error: "Expense amount is inconsistent. Review the record before proceeding." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
 }

@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 const m = vi.hoisted(() => ({ tenant: vi.fn(), role: vi.fn(), module: vi.fn(), transaction: vi.fn(), inventoryRequest: vi.fn() }));
 vi.mock("@/lib/authz", () => ({ getTenantFromRoute: m.tenant, requireRole: m.role, requireModule: m.module, ROLE_GROUPS: { ALL_STAFF: [], MANAGEMENT: [], FINANCIAL_REPORTS: [], ACCOMMODATION_PAYMENTS: [], RESTAURANT_POS: [] } }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: m.transaction } }));
-vi.mock("@/lib/inventory-idempotency", () => ({ inventoryRequest: m.inventoryRequest }));
+vi.mock("@/lib/inventory-idempotency", () => ({ mutationFingerprint: () => "mock-fingerprint", inventoryRequest: m.inventoryRequest }));
 vi.mock("@/lib/audit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ syncLowStockAlerts: vi.fn() }));
 import { POST as payment } from "@/app/api/payments/route";

@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   roomCount: vi.fn(),
   reservationCount: vi.fn(),
   paymentAggregate: vi.fn(),
+  financialBalancesQuery: vi.fn(),
   folioItemAggregate: vi.fn(),
   membershipCount: vi.fn(),
   menuItemCount: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/lib/prisma", () => ({
     reservation: { count: mocks.reservationCount },
     payment: { aggregate: mocks.paymentAggregate },
     folioItem: { aggregate: mocks.folioItemAggregate },
+    $queryRaw: mocks.financialBalancesQuery,
     hotelMembership: { count: mocks.membershipCount },
     menuItem: { count: mocks.menuItemCount },
   },
@@ -64,6 +66,8 @@ beforeEach(() => {
   mocks.reservationCount.mockResolvedValue(2);
   mocks.paymentAggregate.mockResolvedValue({ _sum: { amount: 500 } });
   mocks.folioItemAggregate.mockResolvedValue({ _sum: { total: 900 } });
+  // SQL adapter double returns sums of distinct folio balances: 400 debt, 350 credit.
+  mocks.financialBalancesQuery.mockResolvedValue([{ invalid: false, revenue: "500.00", debt: "400.00", credit: "350.00" }]);
   mocks.membershipCount.mockResolvedValue(4);
   mocks.menuItemCount.mockResolvedValue(8);
 });
@@ -73,14 +77,23 @@ describe("dashboard financial KPI authorization", () => {
     const page = await DashboardPage();
 
     expect(mocks.requirePageRole).toHaveBeenCalledWith(mocks.roles.ALL_STAFF, "RESERVATIONS");
-    expect(mocks.paymentAggregate).toHaveBeenCalledTimes(2);
-    expect(mocks.folioItemAggregate).toHaveBeenCalledOnce();
-    expect(textContent(page)).toContain("Today's Revenue");
+    expect(mocks.paymentAggregate).not.toHaveBeenCalled();
+    expect(mocks.financialBalancesQuery).toHaveBeenCalledOnce();
+    expect(mocks.financialBalancesQuery.mock.calls[0].slice(1)).toContain("hotel-a");
+    expect(textContent(page)).toContain("Today's Net Payments");
     expect(textContent(page)).toContain("Outstanding Balance");
+    expect(textContent(page)).toContain("Guest Credit");
     expect(textContent(page)).toContain("KES 500");
     expect(textContent(page)).toContain("KES 400");
+    expect(textContent(page)).toContain("KES 350");
   });
 
+  it("shows unavailable rather than zero when financial inputs are inconsistent", async () => {
+    mocks.financialBalancesQuery.mockResolvedValue([{ invalid: true, revenue: "0", debt: "0", credit: "0" }]);
+    const content = textContent(await DashboardPage());
+    expect(content).toContain("Financial totals are unavailable");
+    expect(content).toContain("Unavailable"); expect(content).not.toContain("KES 0");
+  });
   it("does not query or serialize financial aggregates for a receptionist", async () => {
     mocks.context.role = "RECEPTIONIST";
 
@@ -88,7 +101,9 @@ describe("dashboard financial KPI authorization", () => {
 
     expect(mocks.paymentAggregate).not.toHaveBeenCalled();
     expect(mocks.folioItemAggregate).not.toHaveBeenCalled();
-    expect(textContent(page)).not.toContain("Today's Revenue");
+    expect(mocks.financialBalancesQuery).not.toHaveBeenCalled();
+    expect(textContent(page)).not.toContain("Today's Net Payments");
     expect(textContent(page)).not.toContain("Outstanding Balance");
+    expect(textContent(page)).not.toContain("Guest Credit");
   });
 });

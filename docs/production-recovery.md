@@ -254,7 +254,8 @@ the restored rows are the source of truth for those accounts.
 | Nobody can sign in | Break-glass CLI: `npm run reset-password -- admin@hotel.com` (generates a strong password) or `npm run reset-password -- admin@hotel.com 'NewPassword'`. It writes only a bcrypt hash and runs the fail-closed database target guard first |
 | Staff member has left | Hotel owner/admin removes the membership (`DELETE /api/staff/:id`); with history it is suspended, not deleted, to preserve audit trails |
 | New colleague already has an account | The administrator's "add staff" call creates an **invitation**: a `SUSPENDED` membership plus a `STAFF_INVITATION_CREATED` audit row, never access. The invitee accepts or declines from `/select-hotel` (`POST /api/auth/invitations/:id`), and the plan's staff limit is enforced at acceptance. Until then the membership is invisible to them. Detail and threat model: `docs/membership-invitations.md` |
-| Session must be invalidated | Rotate `NEXTAUTH_SECRET`; all existing JWTs become invalid immediately |
+| Session must be invalidated | A password reset invalidates that user's existing sessions on their next server-side session check. Rotate `NEXTAUTH_SECRET` to invalidate all JWTs. Existing sessions issued before password-bound stamps were introduced must sign in again. Deactivation blocks access while inactive, but deactivation followed by reactivation alone does not permanently revoke an old JWT; reset the password or rotate the secret if revocation is required. |
+| Legacy password exceeds bcrypt's 72-byte UTF-8 limit | It cannot safely be used for sign-in or a self-service change; use the guarded break-glass reset procedure. New passwords are limited to 72 UTF-8 bytes to prevent bcrypt truncation. |
 | A user belongs to several hotels | Membership is per hotel; the active hotel is chosen through `POST /api/auth/switch-hotel` and re-validated server-side on every request |
 
 ## 11. Post-restore validation checklist

@@ -8,13 +8,14 @@ const tests = report.testResults.flatMap((suite) => suite.assertionResults.map((
 const skipped = tests.filter((test) => ["pending", "skipped", "todo"].includes(test.status));
 const run = tests.filter((test) => !["pending", "skipped", "todo"].includes(test.status));
 console.log(`Tests run: ${run.length}; passed: ${report.numPassedTests}; failed: ${report.numFailedTests}; skipped/todo: ${skipped.length}; total: ${report.numTotalTests}`);
+console.log(`::notice::${platform} tests: ${report.numPassedTests} passed, ${report.numFailedTests} failed, ${skipped.length} skipped/todo, ${report.numTotalTests} total`);
 if (tests.length !== report.numTotalTests || skipped.length !== report.numPendingTests + report.numTodoTests) throw new Error("Incomplete or inconsistent Vitest report");
 if (skipped.length) {
   console.log("Skipped tests (full names):");
   for (const test of skipped) console.log(`  ${test.file}: ${test.fullName} [${test.status}]`);
 } else console.log("Skipped tests: none");
 const required = [
-  ["__tests__/security/auth-rate-limit.integration.test.ts", 11],
+  ["__tests__/security/auth-rate-limit.integration.test.ts", 14],
   ["__tests__/scripts/cleanup-disposable.integration.test.ts", 5],
   ["__tests__/scripts/migration-evidence-tools.test.ts", null],
   ["__tests__/scripts/archive-toc.test.ts", null],

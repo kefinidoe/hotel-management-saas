@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { checkGuestRequestContext } from "@/lib/guest-request-context";
 
 export async function GET(req: Request) {
   const tenant = await getTenantFromRoute("read");
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
 
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS", "read");
   if (blocked) return blocked;
+  const mismatch = checkGuestRequestContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   const hotelId = tenant.hotelId;
 
@@ -39,7 +42,7 @@ export async function GET(req: Request) {
         where: { hotelId },
         orderBy: { checkInDate: "desc" },
         take: 1,
-        include: { rooms: { include: { room: true } } },
+        include: { rooms: { where: { hotelId, room: { is: { hotelId } } }, include: { room: { select: { number: true } } } } },
       },
     },
   });

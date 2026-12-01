@@ -1,9 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import { Search, X, Archive, RotateCcw } from "lucide-react";
+import { ROOM_BLOCKING_RESERVATION_STATUSES } from "@/lib/reservation-status";
 import { formatDisplayDate } from "@/lib/dates";
-import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
+import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
+import FolioModal from "@/components/frontdesk/FolioModal";
 
 type GuestRow = {
   id: string;
@@ -109,7 +112,9 @@ function isArchiveResult(value: unknown, id: string, isArchived: boolean): boole
   return isObject(value) && value.id === id && value.isArchived === isArchived;
 }
 
-export default function GuestsClient({ initialGuests }: { initialGuests: GuestRow[] }) {
+export default function GuestsClient({ initialGuests, activeTenantId, activeUserId, canSettleClosedFolios = false }: { initialGuests: GuestRow[]; activeTenantId?: string; activeUserId?: string; canSettleClosedFolios?: boolean }) {
+  const { submit } = useDurableMutation();
+  const [selectedFolioId, setSelectedFolioId] = useState<string | null>(null);
   const [guests, setGuests] = useState<GuestRow[]>(() => initialGuests.filter(isGuestRow));
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
@@ -118,6 +123,9 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
   const [listLoading, setListLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
+  const archiveInFlight = useRef(false);
+  const archiveNeedsReview = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailErrorStatus, setDetailErrorStatus] = useState<number | null>(null);
@@ -127,6 +135,10 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
   const selectedIdRef = useRef<string | null>(null);
   const queryRef = useRef("");
   const showArchivedRef = useRef(false);
+  const contextHeaders = {
+    ...(activeTenantId ? { "X-Expected-Hotel-Id": activeTenantId } : {}),
+    ...(activeUserId ? { "X-Expected-Actor-Id": activeUserId } : {}),
+  };
 
   async function loadGuestList(q: string, includeArchived: boolean) {
     const requestId = ++listRequestSequence.current;
@@ -135,7 +147,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
     const params = new URLSearchParams({ q });
     if (includeArchived) params.set("includeArchived", "true");
     try {
-      const rows: unknown = await requestJson<unknown>(`/api/guests?${params.toString()}`);
+      const rows: unknown = await requestJson<unknown>(`/api/guests?${params.toString()}`, { headers: contextHeaders, cache: "no-store" });
       if (requestId !== listRequestSequence.current) return;
       if (!isGuestList(rows)) throw new Error("The server returned an invalid guest list.");
       setGuests(rows);
@@ -174,7 +186,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
     setDetailRetryable(false);
     setDetailLoading(true);
     try {
-      const guest: unknown = await requestJson<unknown>(`/api/guests/${encodeURIComponent(id)}`);
+      const guest: unknown = await requestJson<unknown>(`/api/guests/${encodeURIComponent(id)}`, { headers: contextHeaders, cache: "no-store" });
       if (requestId !== detailRequestSequence.current || selectedIdRef.current !== id) return;
       if (!isGuestDetail(guest) || guest.id !== id) {
         throw new Error("The server returned invalid guest details. Please try again.");
@@ -200,6 +212,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
   function closeGuestDetail(refreshList = false) {
     detailRequestSequence.current += 1;
     selectedIdRef.current = null;
+    setSelectedFolioId(null);
     setSelectedId(null);
     setDetail(null);
     setDetailLoading(false);
@@ -214,7 +227,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
     const selectedDetail = detail;
     const selectionRequestId = detailRequestSequence.current;
     if (
-      archiving || !id || !isGuestDetail(selectedDetail) || selectedDetail.id !== id ||
+      archiveInFlight.current || archiveNeedsReview.current || !id || !isGuestDetail(selectedDetail) || selectedDetail.id !== id ||
       id !== selectedIdRef.current
     ) return;
     if (isArchived && !confirm("Archive this guest? They'll be hidden from the list, but all their stay and payment history stays intact and can be restored anytime.")) {
@@ -222,16 +235,18 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
     }
     if (selectedIdRef.current !== id || detailRequestSequence.current !== selectionRequestId) return;
 
+    archiveInFlight.current = true;
     setArchiving(true);
     setDetailError(null);
     setDetailErrorStatus(null);
     setDetailRetryable(false);
     try {
-      const result: unknown = await requestJson<unknown>(`/api/guests/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isArchived }),
-      });
+      const response = await submit("GUEST_ARCHIVE", `/api/guests/${encodeURIComponent(id)}`, "PATCH", { isArchived, expectedIsArchived: selectedDetail.isArchived });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const { message, code } = responseErrorMessage(result, response.status);
+        throw new ApiRequestError(message, { kind: response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : "http", status: response.status, code });
+      }
       if (!isArchiveResult(result, id, isArchived)) {
         throw new Error("The server returned an invalid guest update. Please refresh and try again.");
       }
@@ -240,8 +255,11 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
       }
       await loadGuestList(queryRef.current, showArchivedRef.current);
     } catch (mutationError) {
+      const uncertain = !(mutationError instanceof ApiRequestError) || mutationError.kind === "network" || mutationError.kind === "invalid-response" ||
+        mutationError.status === 404 || mutationError.status === 409 || (mutationError.status !== undefined && mutationError.status >= 500);
+      if (uncertain) { archiveNeedsReview.current = true; setNeedsReview(true); }
       if (selectedIdRef.current === id && detailRequestSequence.current === selectionRequestId) {
-        setDetailError(apiErrorMessage(mutationError, "Could not update this guest."));
+        setDetailError(uncertain ? "The update was not confirmed or guest details changed. Refresh and independently verify before making another guest update." : apiErrorMessage(mutationError, "Could not update this guest."));
         setDetailErrorStatus(mutationError instanceof ApiRequestError ? mutationError.status ?? null : null);
         setDetailRetryable(
           !(mutationError instanceof ApiRequestError) ||
@@ -250,6 +268,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
         );
       }
     } finally {
+      archiveInFlight.current = false;
       setArchiving(false);
     }
   }
@@ -287,6 +306,10 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
         </div>
       )}
 
+      {needsReview && <div role="alert" className="mb-3 rounded-control border border-danger/20 bg-danger/5 px-3 py-2 text-sm text-danger">
+        A guest update could not be confirmed or used stale details. Refresh and independently verify its outcome before another update. <a href="/dashboard/guests" className="underline">Refresh guest page</a>
+      </div>}
+
       <div className="card p-0 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -298,7 +321,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
             </tr>
           </thead>
           <tbody>
-            {guests.map((g) => (
+            {!listLoading && !error && guests.map((g) => (
               <tr
                 key={g.id}
                 onClick={() => openGuest(g.id)}
@@ -340,7 +363,7 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
           <div className="card w-full max-w-lg max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2>{detail?.fullName ?? (detailLoading ? "Loading..." : "Guest details")}</h2>
-              <button onClick={() => closeGuestDetail()} className="text-text-secondary hover:text-text-primary">
+              <button type="button" aria-label="Close guest details" onClick={() => closeGuestDetail()} className="text-text-secondary hover:text-text-primary">
                 <X size={18} />
               </button>
             </div>
@@ -398,13 +421,15 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
 
                 <div>
                   <h3 className="mb-2">Financial History</h3>
+                  {detail.folios.length > 0 && <p className="text-xs text-text-secondary mb-2">Historical currency is not reliably recorded. Amounts may combine currencies and must be verified before reconciliation.</p>}
                   <div className="space-y-2">
                     {detail.folios.map((f) => (
                       <div key={f.id} className="border border-border rounded-control px-3 py-2 text-sm flex justify-between">
                         <span className="text-text-secondary">{f.isClosed ? "Closed folio" : "Open folio"}</span>
                         <span className={f.balance > 0 ? "text-danger font-medium" : "text-success font-medium"}>
-                          Balance: KSh {f.balance.toLocaleString()}
+                          {f.balance < 0 ? "Credit" : "Balance due"}: {Math.abs(f.balance).toLocaleString()}
                         </span>
+                        {activeTenantId && <button type="button" className="underline" onClick={() => setSelectedFolioId(f.id)} aria-label={`View folio ${f.id}`}>View folio</button>}
                       </div>
                     ))}
                     {detail.folios.length === 0 && (
@@ -417,30 +442,34 @@ export default function GuestsClient({ initialGuests }: { initialGuests: GuestRo
                   {detail.isArchived ? (
                     <button
                       onClick={() => void setArchived(false)}
-                      disabled={archiving || Boolean(detailError)}
+                      disabled={archiving || needsReview || Boolean(detailError)}
                       className="flex items-center gap-2 text-sm text-primary-600 hover:text-primary-700 disabled:opacity-50"
                     >
                       <RotateCcw size={16} /> Restore guest
                     </button>
                   ) : (
+                    <>
+                    {detail.reservations.some((r) => (ROOM_BLOCKING_RESERVATION_STATUSES as readonly string[]).includes(r.status)) && <p className="text-xs text-text-secondary mb-2">Guests with pending, confirmed, or checked-in reservations cannot be archived.</p>}
                     <button
                       onClick={() => void setArchived(true)}
-                      disabled={archiving || Boolean(detailError) || detail.reservations.some((r) => r.status === "CHECKED_IN")}
+                      disabled={archiving || needsReview || Boolean(detailError) || detail.reservations.some((r) => (ROOM_BLOCKING_RESERVATION_STATUSES as readonly string[]).includes(r.status))}
                       className="flex items-center gap-2 text-sm text-danger hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={
-                        detail.reservations.some((r) => r.status === "CHECKED_IN")
-                          ? "Can't archive a guest who is currently checked in"
-                          : undefined
-                      }
+                      title={detail.reservations.some((r) => (ROOM_BLOCKING_RESERVATION_STATUSES as readonly string[]).includes(r.status)) ? "Can't archive a guest with a pending, confirmed, or checked-in reservation" : undefined}
                     >
                       <Archive size={16} /> Archive guest
                     </button>
+                    </>
                   )}
                 </div>
               </div>
             )}
           </div>
         </div>
+      )}
+      {selectedFolioId && activeTenantId && activeUserId && selectedId && (
+        <FolioModal key={`${activeTenantId}:${activeUserId}:${selectedFolioId}`} activeTenantId={activeTenantId} activeUserId={activeUserId} folioId={selectedFolioId} reservationId="" canCheckout={false} canOverrideBalance={canSettleClosedFolios}
+          onClose={() => { setSelectedFolioId(null); void openGuest(selectedId); }}
+          onDone={() => { void openGuest(selectedId); }} />
       )}
     </div>
   );

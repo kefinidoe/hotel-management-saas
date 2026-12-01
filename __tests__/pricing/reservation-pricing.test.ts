@@ -151,8 +151,8 @@ function prismaDouble() {
     taxRule: { findMany: list(db.taxes) },
     hotelPricingSettings: { findMany: list(db.settings) },
     guest: {
-      findFirst: async ({ where }: { where: Row }) =>
-        db.guests.find((guest) => matches(guest, where)) ?? null,
+      findMany: async ({ where, take }: { where: Row; take: number }) =>
+        db.guests.filter((guest) => matches(guest, where)).slice(0, take),
       create: async ({ data }: { data: Row }) => {
         const guest = { id: `guest-${db.guests.length + 1}`, ...data };
         db.guests.push(guest);
@@ -222,7 +222,8 @@ function prismaDouble() {
         return data;
       },
     },
-    $queryRaw: async () => [{ locked: "1" }],
+    // Simulates clean pricing data; native PostgreSQL tests exercise the query.
+    $queryRaw: async (parts: TemplateStringsArray) => parts.join("").includes("AS invalid") ? [{ invalid: false }] : [{ locked: "1" }],
     $transaction: async (fn: (tx: Row) => Promise<unknown>) => fn(client),
   };
   return client;
@@ -245,6 +246,7 @@ vi.doMock("@/lib/prisma", () => {
     get(target, property, receiver) {
       if (typeof property !== "string") return Reflect.get(target, property, receiver);
       if (hiddenModels.has(property)) return undefined;
+      if (property === "$transaction") return async (fn: (tx: Row) => Promise<unknown>) => fn(wrapped);
       const model = Reflect.get(target, property, receiver);
       const failure = pricingFailure.get(property);
       if (failure && model && typeof model === "object") {

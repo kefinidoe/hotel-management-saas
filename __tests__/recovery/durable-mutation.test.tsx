@@ -66,6 +66,68 @@ describe("durable mutation recovery", () => {
     await waitFor(() => expect(screen.queryByText(/Unresolved purchase request/)).toBeNull());
     expect(localStorage.getItem(key)).toBeNull();
   });
+  it("does not send a request too large for the recovery record", async () => {
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+    function Oversized() { const { submit } = useDurableMutation(); return <button onClick={() => { void submit("RESERVATION_CREATE", "/api/reservations", "POST", { guestName: "x".repeat(17000) }).catch(() => {}); }}>Oversized</button>; }
+    render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Oversized /></DurableMutationProvider>);
+    fireEvent.click(screen.getByText("Oversized")); await new Promise(resolve => setTimeout(resolve, 0));
+    expect(fetchMock).not.toHaveBeenCalled(); expect(localStorage.getItem(key)).toBeNull();
+  });
+  it("retains a reservation payload and key after a lost or malformed response and recovers the exact attempt", async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("network lost")).mockResolvedValueOnce(new Response('{"id":"res-1"}', { status: 201 })).mockResolvedValueOnce(new Response('{"id":"res-1","code":"R1"}', { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    function Booking() { const { submit } = useDurableMutation(); return <button onClick={() => { void submit("RESERVATION_CREATE", "/api/reservations", "POST", { guestName: "Guest", roomId: "room" }).catch(() => {}); }}>Book</button>; }
+    const first = render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Booking /></DurableMutationProvider>);
+    fireEvent.click(screen.getByText("Book")); await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const saved = localStorage.getItem(key); expect(saved).not.toBeNull(); first.unmount();
+    render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Booking /></DurableMutationProvider>);
+    expect(await screen.findByText(/Unresolved reservation create/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Retry saved request")); await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(localStorage.getItem(key)).toBe(saved);
+    fireEvent.click(screen.getByText("Retry saved request")); await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(fetchMock.mock.calls[0][1]).toEqual(fetchMock.mock.calls[2][1]);
+  });
+  it("recovers a calendar update using the same stored key and rejects an incorrect success", async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("lost response"))
+      .mockResolvedValueOnce(new Response('{"id":"res-1","status":"CONFIRMED"}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"id":"res-1","status":"CANCELLED"}', { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    function Cancel() { const { submit } = useDurableMutation(); return <button onClick={() => { void submit("RESERVATION_UPDATE", "/api/reservations/res-1", "PUT", { status: "CANCELLED", expected: { status: "CONFIRMED" } }).catch(() => {}); }}>Cancel booking</button>; }
+    const first = render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Cancel /></DurableMutationProvider>);
+    fireEvent.click(screen.getByText("Cancel booking")); await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const saved = localStorage.getItem(key); expect(saved).not.toBeNull(); first.unmount();
+    render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Cancel /></DurableMutationProvider>);
+    fireEvent.click(await screen.findByText("Retry saved request")); await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(localStorage.getItem(key)).toBe(saved);
+    fireEvent.click(screen.getByText("Retry saved request")); await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(fetchMock.mock.calls[0][1]).toEqual(fetchMock.mock.calls[2][1]);
+  });
+  it.each([
+    { hotelId: "other" }, { requestedById: "other" }, { status: "APPROVED" }, { amount: "99.00" },
+    { description: "wrong" }, { id: "" }, { createdAt: "not-a-date" }, { supplier: "unexpected" },
+  ])("preserves an expense creation on a mismatched response: %o", async change => {
+    const valid = { id: "expense", hotelId: "hotel-a", requestedById: "actor-a", status: "PENDING_APPROVAL", category: "Supplies", description: "Soap", amount: "12.50", paymentMethod: "Cash", supplier: null, reference: null, createdAt: "2026-11-03T10:00:00.000Z" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...valid, ...change }), { status: 201, headers: { "content-type": "application/json" } })));
+    function Create() { const { submit } = useDurableMutation(); return <button onClick={() => { void submit("EXPENSE_CREATE", "/api/expenses", "POST", { category: "Supplies", description: "Soap", amount: 12.5, paymentMethod: "Cash" }).catch(() => {}); }}>Create</button>; }
+    render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Create /></DurableMutationProvider>);
+    fireEvent.click(screen.getByText("Create"));
+    expect(await screen.findByText(/Unresolved expense create/)).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem(key)).not.toBeNull());
+  });
+  it("preserves an expense review until the response matches the saved decision and expense", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response('{"id":"other","status":"APPROVED"}', { status: 200 })).mockResolvedValueOnce(new Response('{"id":"e1","status":"APPROVED"}', { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    function Review() { const { submit } = useDurableMutation(); return <button onClick={() => { void submit("EXPENSE_REVIEW", "/api/expenses/e1", "PATCH", { status: "APPROVED" }).catch(() => {}); }}>Review</button>; }
+    render(<DurableMutationProvider hotelId="hotel-a" actorId="actor-a"><Review /></DurableMutationProvider>);
+    fireEvent.click(screen.getByText("Review"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem(key)).not.toBeNull();
+    expect(await screen.findByText(/Unresolved expense review/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Retry saved request"));
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(fetchMock.mock.calls[0][1].headers).toEqual(fetchMock.mock.calls[1][1].headers);
+  });
   it("retains recovery until explicit reconciliation even when a request is rejected", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response('{}', { status: 400, headers: { "content-type": "application/json" } })));
     mount(); fireEvent.click(screen.getByText("Submit"));

@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
-import { normaliseBillingCurrency, priceForSubscription, BillingInterval } from "@/lib/plans";
+import { normaliseBillingCurrency, priceForSubscription, BillingInterval, PRICING_CONFIG } from "@/lib/plans";
+
+class BillingScheduleUnapproved extends Error {}
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SUPPORTED_CURRENCIES = ["KES", "USD", "EUR", "GBP", "TZS", "UGX", "RWF", "ZAR", "AED"];
@@ -58,6 +60,11 @@ export async function PATCH(req: Request) {
   const forbidden = requireRole(tenant.role, ROLE_GROUPS.STAFF_ADMIN);
   if (forbidden) return forbidden;
 
+  const expectedHotel = req.headers.get("x-expected-hotel-id");
+  const expectedActor = req.headers.get("x-expected-actor-id");
+  if ((expectedHotel && expectedHotel !== tenant.hotelId) || (expectedActor && expectedActor !== tenant.userId)) {
+    return NextResponse.json({ error: "The active hotel or user changed. Refresh settings before saving." }, { status: 409 });
+  }
   const validation = validateMutation(req, settingsSchema, await readMutationBody(req), {});
   if (validation.response) return validation.response;
   const body = validation.data;
@@ -124,22 +131,16 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const before = await prisma.hotel.findUnique({
-      where: { id: tenant.hotelId },
-      select: { currency: true },
-    });
-    const currencyChanges =
-      updateData.currency !== undefined && before?.currency !== updateData.currency;
-
-    // A currency change re-denominates the property. The subscription is still
-    // billed in KES or USD, so when the operation currency crosses that line the
-    // stored amount must be re-priced in the same transaction -- otherwise the
-    // hotel would keep paying the old currency's amount while every screen
-    // quotes the new one.
-    const subscriptionModel = (prisma as any).subscription;
-    const canTouchSubscription = typeof subscriptionModel?.findUnique === "function";
-
-    const applyChange = async (tx: any) => {
+    // Keep the read, hotel/subscription updates and required audit in one
+    // serializable transaction. Concurrent currency edits must not make the
+    // subscription decision using an obsolete hotel currency.
+    const { updated, repriced } = await prisma.$transaction(async (tx) => {
+      const before = await tx.hotel.findUnique({
+        where: { id: tenant.hotelId },
+        select: { currency: true },
+      });
+      const currencyChanges =
+        updateData.currency !== undefined && before?.currency !== updateData.currency;
       const updated = await tx.hotel.update({
         where: { id: tenant.hotelId },
         data: updateData,
@@ -158,17 +159,20 @@ export async function PATCH(req: Request) {
       });
 
       let repriced: { currency: string; amount: number } | null = null;
-      if (currencyChanges && canTouchSubscription) {
+      if (currencyChanges) {
         const sub = await tx.subscription.findUnique({ where: { hotelId: tenant.hotelId } });
         if (sub) {
           const nextCurrency = normaliseBillingCurrency(updated.currency);
           if (nextCurrency !== normaliseBillingCurrency(sub.currency)) {
+            // An unapproved placeholder schedule cannot silently rewrite a
+            // customer's stored subscription amount or currency.
+            if (!PRICING_CONFIG.isScheduleApproved) throw new BillingScheduleUnapproved();
             const nextAmount = priceForSubscription({
               planId: sub.planId,
               billingInterval: sub.billingInterval ?? BillingInterval.MONTHLY,
               currency: nextCurrency,
             });
-            if (nextAmount !== null && nextAmount !== sub.amount) {
+            if (nextAmount !== null) {
               await tx.subscription.update({
                 where: { hotelId: tenant.hotelId },
                 data: { currency: nextCurrency, amount: nextAmount },
@@ -193,15 +197,12 @@ export async function PATCH(req: Request) {
             subscriptionRepriced: repriced,
           },
         },
-        tx
+        tx,
+        { strict: true }
       );
 
       return { updated, repriced };
-    };
-
-    const { updated, repriced } = canTouchSubscription
-      ? await prisma.$transaction(applyChange)
-      : { ...(await applyChange(prisma)), repriced: null };
+    }, { isolationLevel: "Serializable" });
 
     return NextResponse.json({
       hotel: updated,
@@ -209,6 +210,7 @@ export async function PATCH(req: Request) {
       ...(repriced ? { subscriptionRepriced: repriced } : {}),
     });
   } catch (error) {
+    if (error instanceof BillingScheduleUnapproved) return NextResponse.json({ error: "This change would alter subscription billing using an unapproved price schedule. Contact platform billing to review the currency before changing it." }, { status: 409 });
     console.error("Failed to update hotel settings:", error);
     return NextResponse.json(
       { error: "Could not save hotel settings. Please try again." },

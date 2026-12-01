@@ -36,6 +36,7 @@ beforeEach(() => {
   mocks.tenant.mockResolvedValue({ hotelId: "hotel-a", role: "MANAGER" });
   mocks.role.mockReturnValue(null);
   mocks.module.mockResolvedValue(null);
+  mocks.transaction.mockImplementation(async (fn) => fn({ roomType: { findUnique: mocks.findType, update: mocks.updateType, create: mocks.createType, delete: mocks.deleteType }, $queryRaw: async (parts: TemplateStringsArray) => parts.join("").includes('UPDATE "Hotel"') ? [{ id: "hotel-a" }] : [{ invalid: false }] }));
 });
 describe.each(calls)("$name", ({ run, method, invalid, valid }) => {
   it("checks authentication, role and module before parsing", async () => {
@@ -69,24 +70,27 @@ it("preserves hotel-scoped lookup on a valid room-type update", async () => {
   mocks.updateType.mockResolvedValue({ name: "Suite", baseRate: 50 });
   const response = await updateType(request("PUT", '{"name":"Suite"}'), context);
   expect(response.status).toBe(200);
-  expect(mocks.findType).toHaveBeenCalledWith({ where: { id_hotelId: { id: "room-1", hotelId: "hotel-a" } } });
+  expect(mocks.findType).toHaveBeenCalledWith(expect.objectContaining({ where: { id_hotelId: { id: "room-1", hotelId: "hotel-a" } } }));
   expect(mocks.updateType).toHaveBeenCalledWith(expect.objectContaining({ where: { id_hotelId: { id: "room-1", hotelId: "hotel-a" } } }));
 });
 
 it("creates a room only after resolving its type in the current hotel and taking the usage lock", async () => {
-  mocks.findType.mockResolvedValue({ id: "type-1" });
-  mocks.lock.mockResolvedValue({ allowed: true, value: { id: "room-1", roomType: { baseRate: 100 } } });
+  const raw = vi.fn().mockResolvedValue([{ id: "type-1", rate: "100" }]);
+  const create = vi.fn().mockResolvedValue({ id: "room-1", roomType: { baseRate: 100 } });
+  mocks.lock.mockImplementation(async (_hotelId, _limit, _count, callback) => ({ allowed: true, value: await callback({ $queryRaw: raw, room: { create } }) }));
   const response = await createRoom(request("POST", '{"number":"101","roomTypeId":"type-1"}'));
   expect(response.status).toBe(201);
-  expect(mocks.findType).toHaveBeenCalledWith({ where: { id_hotelId: { id: "type-1", hotelId: "hotel-a" } } });
+  expect(raw).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledOnce();
   expect(mocks.lock).toHaveBeenCalledWith("hotel-a", "maxRooms", 1, expect.any(Function));
 });
 
 it("updates a room using its tenant-scoped identifier", async () => {
   const update = vi.fn().mockResolvedValue({ id: "room-1", roomType: { baseRate: 100 } });
-  // The route writes through prisma; assign the mocked method on that shared object.
-  const { prisma } = await import("@/lib/prisma");
-  (prisma.room as unknown as { update: typeof update }).update = update;
+  mocks.transaction.mockImplementation(async (fn) => fn({
+    room: { findUnique: mocks.findRoom, update },
+    $queryRaw: async (parts: TemplateStringsArray) => parts.join("").includes('FROM "RoomType"') ? [{ id: "type-1", rate: "100" }] : [{ id: "room-1" }],
+  }));
   mocks.findRoom.mockResolvedValue({ id: "room-1", hotelId: "hotel-a", number: "101", roomTypeId: "type-1", status: "AVAILABLE", floor: null, notes: null, isActive: true });
   const response = await updateRoom(request("PUT", '{"number":"102"}'), context);
   expect(response.status).toBe(200);

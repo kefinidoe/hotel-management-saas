@@ -10,6 +10,7 @@ import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 import type { RoomStatus } from "@prisma/client";
 import CreateReservationModal from "./CreateReservationModal";
 import { apiErrorMessage, requestJson } from "@/lib/client-api";
+import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 
 type Room = {
   id: string;
@@ -110,6 +111,10 @@ function canEditReservation(status: string) {
   return status === "PENDING" || status === "CONFIRMED";
 }
 
+function reviewedState(reservation: Reservation) {
+  return { status: reservation.status, checkInDate: reservation.checkInDate, checkOutDate: reservation.checkOutDate, roomIds: reservation.rooms.map(room => room.roomId) };
+}
+
 function statusBarClasses(status: string) {
   switch (status) {
     case "CHECKED_IN":
@@ -128,11 +133,15 @@ export default function ReservationsClient({
   roomTypes,
   currency,
   currentUserRole,
+  hotelId,
+  actorId,
 }: {
   rooms: Room[];
   roomTypes: { id: string; name: string; baseRate: number; mealPlan: string | null }[];
   currency: string;
   currentUserRole: HotelRole;
+  hotelId: string;
+  actorId: string;
 }) {
   const router = useRouter();
   const canApplyDiscount = hasRole(currentUserRole, ROLE_GROUPS.MANAGEMENT);
@@ -141,11 +150,14 @@ export default function ReservationsClient({
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const durable = useDurableMutation();
   const [mutationError, setMutationError] = useState<ReservationMutationError | null>(null);
+  const [needsMutationRefresh, setNeedsMutationRefresh] = useState(false);
   const [savingReservationId, setSavingReservationId] = useState<string | null>(null);
   const [createFor, setCreateFor] = useState<{ roomId: string; date: Date; weekOffset: number; weekLabel: string } | null>(null);
   const calendarRequestSequence = useRef(0);
   const weekOffsetRef = useRef(0);
+  const uncertainWeek = useRef<number | null>(null);
 
   const weekStart = startOfWeek(addDays(new Date(), weekOffset * 7));
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
@@ -183,6 +195,7 @@ export default function ReservationsClient({
     try {
       const data = await requestJson<unknown>(
         `/api/reservations?from=${isoDay(weekStart)}&to=${isoDay(weekEnd)}`,
+        { headers: { "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId }, cache: "no-store" },
       );
       if (requestId !== calendarRequestSequence.current || requestedWeekOffset !== weekOffsetRef.current) return;
       if (!isReservationList(data)) {
@@ -194,8 +207,10 @@ export default function ReservationsClient({
         new Date(reservation.checkInDate).getTime() < weekEndTime &&
         new Date(reservation.checkOutDate).getTime() > weekStartTime
       ));
+      if (uncertainWeek.current === requestedWeekOffset) { uncertainWeek.current = null; setNeedsMutationRefresh(false); }
     } catch (loadError) {
       if (requestId === calendarRequestSequence.current && requestedWeekOffset === weekOffsetRef.current) {
+        setCreateFor(null);
         setError(apiErrorMessage(loadError, "Could not load reservations."));
       }
     } finally {
@@ -239,7 +254,7 @@ export default function ReservationsClient({
 
   async function handleDrop(targetRoomId: string, targetCol: number, e: React.DragEvent) {
     e.preventDefault();
-    if (savingReservationId) return;
+    if (loading || error || needsMutationRefresh || savingReservationId) return;
 
     let parsed: unknown;
     try {
@@ -298,19 +313,15 @@ export default function ReservationsClient({
     setSavingReservationId(reservation.id);
     setMutationError(null);
     try {
-      await requestJson<{ id: string }>(`/api/reservations/${encodeURIComponent(reservation.id)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          checkInDate: newCheckIn.toISOString(),
-          checkOutDate: newCheckOut.toISOString(),
-          roomId: targetRoom.id,
-        }),
+      const response = await durable.submit("RESERVATION_UPDATE", `/api/reservations/${encodeURIComponent(reservation.id)}`, "PUT", {
+        checkInDate: newCheckIn.toISOString(), checkOutDate: newCheckOut.toISOString(), roomId: targetRoom.id, expected: reviewedState(reservation),
       });
+      if (!response.ok) { const data = await response.json().catch(() => null); throw new Error(data?.error || "Could not move reservation."); }
       await load();
     } catch (mutationError) {
+      uncertainWeek.current = actionWeekOffset; setNeedsMutationRefresh(true);
       reportMutationError(
-        apiErrorMessage(mutationError, "Could not move reservation."),
+        `${apiErrorMessage(mutationError, "Could not move reservation.")} Use the saved request recovery panel or independently verify the outcome before clearing it. Refresh the affected week before further changes.`,
         actionWeekOffset,
         actionWeekLabel,
       );
@@ -320,21 +331,20 @@ export default function ReservationsClient({
   }
 
   async function cancelReservation(id: string) {
-    if (savingReservationId || !confirm("Cancel this reservation?")) return;
+    const reservation = reservations.find(row => row.id === id);
+    if (loading || error || needsMutationRefresh || !reservation || savingReservationId || !confirm("Cancel this reservation?")) return;
     const actionWeekOffset = weekOffset;
     const actionWeekLabel = formatWeekLabel(weekStart);
     setSavingReservationId(id);
     setMutationError(null);
     try {
-      await requestJson<{ id: string; status: string }>(`/api/reservations/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "CANCELLED" }),
-      });
+      const response = await durable.submit("RESERVATION_UPDATE", `/api/reservations/${encodeURIComponent(id)}`, "PUT", { status: "CANCELLED", expected: reviewedState(reservation) });
+      if (!response.ok) { const data = await response.json().catch(() => null); throw new Error(data?.error || "Could not cancel the reservation."); }
       await load();
     } catch (mutationError) {
+      uncertainWeek.current = actionWeekOffset; setNeedsMutationRefresh(true);
       reportMutationError(
-        apiErrorMessage(mutationError, "Could not cancel the reservation."),
+        `${apiErrorMessage(mutationError, "Could not cancel the reservation.")} Use the saved request recovery panel or independently verify the outcome before clearing it. Refresh the affected week before further changes.`,
         actionWeekOffset,
         actionWeekLabel,
       );
@@ -382,7 +392,7 @@ export default function ReservationsClient({
           className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2 mb-4 flex items-center justify-between gap-3"
         >
           <span>
-            Reservation change failed for the week of {mutationError.weekLabel}: {mutationError.message}
+            Reservation change not confirmed for the week of {mutationError.weekLabel}: {mutationError.message}
           </span>
           <div className="flex shrink-0 items-center gap-3">
             {mutationError.weekOffset !== weekOffsetRef.current && (
@@ -397,7 +407,7 @@ export default function ReservationsClient({
             <button type="button" onClick={load} disabled={loading} className="underline disabled:opacity-50">
               Refresh calendar
             </button>
-            <button type="button" onClick={() => setMutationError(null)} className="underline">
+            <button type="button" onClick={() => setMutationError(null)} disabled={needsMutationRefresh} className="underline disabled:opacity-50">
               Dismiss
             </button>
           </div>
@@ -433,13 +443,12 @@ export default function ReservationsClient({
                       key={colIndex}
                       role="gridcell"
                       aria-label={`Room ${room.number}, ${isoDay(d)}`}
-                      className="border-l border-border hover:bg-primary-50/40 cursor-pointer"
-                      onClick={() => setCreateFor({
-                        roomId: room.id,
-                        date: d,
-                        weekOffset,
-                        weekLabel: formatWeekLabel(weekStart),
-                      })}
+                      aria-disabled={loading || !!error || needsMutationRefresh}
+                      className={clsx("border-l border-border", loading || error || needsMutationRefresh ? "cursor-not-allowed" : "hover:bg-primary-50/40 cursor-pointer")}
+                      onClick={() => {
+                        if (loading || error || needsMutationRefresh) return;
+                        setCreateFor({ roomId: room.id, date: d, weekOffset, weekLabel: formatWeekLabel(weekStart) });
+                      }}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => handleDrop(room.id, colIndex, e)}
                     />
@@ -449,7 +458,7 @@ export default function ReservationsClient({
                 {barsForRoom(room.id).map(({ reservation, startCol, span }) => (
                   <div
                     key={reservation.id}
-                    draggable={canEditReservation(reservation.status) && savingReservationId !== reservation.id}
+                    draggable={!needsMutationRefresh && canEditReservation(reservation.status) && savingReservationId !== reservation.id}
                     onDragStart={(e) => {
                       if (!canEditReservation(reservation.status)) return;
                       e.dataTransfer.setData(
@@ -507,6 +516,8 @@ export default function ReservationsClient({
           defaultRoomId={createFor.roomId}
           defaultDate={createFor.date}
           currency={currency}
+          hotelId={hotelId}
+          actorId={actorId}
           canApplyDiscount={canApplyDiscount}
           onClose={() => setCreateFor(null)}
           onCreated={(reservationId) => {

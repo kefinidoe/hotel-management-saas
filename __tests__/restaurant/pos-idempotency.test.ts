@@ -78,6 +78,7 @@ vi.doMock("@prisma/client", () => ({
   Prisma: {
     TransactionIsolationLevel: {
       Serializable: "Serializable",
+      RepeatableRead: "RepeatableRead",
     },
     PrismaClientKnownRequestError: MockPrismaClientKnownRequestError,
   },
@@ -144,9 +145,11 @@ interface TestDB {
   stockMovements: any[];
   locks: string[];
   simulateP2002OnPaymentCreate?: boolean;
+  hidePaymentDuringTransaction?: boolean;
   simulateP2002Target?: any;
   simulateOrderLookupMiss?: boolean;
   failRecipeStockDeduction?: boolean;
+  failMenuLock?: boolean;
 }
 
 function createFreshTestDB(): TestDB {
@@ -197,17 +200,20 @@ function createFreshTestDB(): TestDB {
   db.inventoryItems.set("inv-a-patty", {
     id: "inv-a-patty",
     hotelId: "hotel-a",
+    isActive: true,
     name: "Beef Patty",
     currentStock: 100,
     unit: "pcs",
   });
   db.recipes.set("recipe-burger", {
     id: "recipe-burger",
+    hotelId: "hotel-a",
     menuItemId: "item-a-burger",
     portions: 1,
     menuItem: { id: "item-a-burger", hotelId: "hotel-a" },
     ingredients: [
       {
+        hotelId: "hotel-a",
         inventoryItemId: "inv-a-patty",
         quantity: 1,
         inventoryItem: { id: "inv-a-patty", hotelId: "hotel-a", name: "Beef Patty" },
@@ -283,7 +289,7 @@ vi.doMock("@/lib/prisma", () => ({
         return p ? buildPaymentResult(p) : null;
       },
     },
-    $transaction: async (fn: any) => {
+    $transaction: async (fn: any, options?: any) => {
       // Serialize mock transactions to model the route's PostgreSQL advisory lock.
       const previous = transactionTail;
       let release!: () => void;
@@ -337,10 +343,20 @@ vi.doMock("@/lib/prisma", () => ({
           const parts = Array.isArray(query) ? query : [query];
           const rendered = parts.map((p: any, i: number) => `${p}${values[i] !== undefined ? values[i] : ""}`).join("");
           db.locks.push(rendered);
+          if (db.failMenuLock && rendered.includes('FROM "MenuItem"')) throw { code: "P2010", meta: { code: "40001" }, message: "private database details" };
+          // Adapter simulation only; native PostgreSQL tests validate the SQL itself.
+          if (rendered.includes('price::text IN')) return [{ invalid: false }];
+          if (rendered.includes('AS valid') && rendered.includes('"Payment"')) return [{ valid: true }];
+          if (rendered.includes('"currentStock"::text AS stock')) {
+            const row = db.inventoryItems.get(values[0]);
+            return row && row.hotelId === values[1] ? [{ stock: String(row.currentStock) }] : [];
+          }
           return [{ locked: "1" }];
         },
         payment: {
+          findUniqueOrThrow: async ({ where }: any) => { const payment = db.payments.get(where.id); if (!payment) throw new Error("Missing payment"); return buildPaymentResult(payment); },
           findUnique: async ({ where }: any) => {
+            if (db.hidePaymentDuringTransaction && options?.isolationLevel !== "RepeatableRead") return null;
             if (where?.hotelId_idempotencyKey) {
               const { hotelId, idempotencyKey } = where.hotelId_idempotencyKey;
               for (const p of db.payments.values()) {
@@ -407,6 +423,7 @@ vi.doMock("@/lib/prisma", () => ({
             return results;
           },
         },
+        recipeIngredient: { findMany: async () => [...db.recipes.values()].flatMap((r: any) => r.ingredients.map((i: any) => ({ recipeId: r.id, hotelId: i.hotelId, inventoryItemId: i.inventoryItemId, quantity: i.quantity }))) },
         recipe: {
           findMany: async ({ where }: any) => {
             const results: any[] = [];
@@ -640,6 +657,18 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
     expect(db.orders.size).toBe(0);
   });
 
+  it("keeps raw menu-lock conflicts uncertain and does not leak database details", async () => {
+    db.failMenuLock = true;
+    const headers = { "Content-Type": "application/json", "X-Idempotency-Key": "recipe-conflict-key" };
+    const payment = await payNowRoute(new Request("http://localhost/api/restaurant/pay-now", { method: "POST", headers, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-burger", quantity: 1 }] }) }));
+    expect(payment.status).toBe(409); const payBody = await payment.json();
+    expect(payBody.outcome).toBe("UNKNOWN"); expect(JSON.stringify(payBody)).not.toContain("private database details");
+    expect(db.payments.size).toBe(0); expect(db.stockMovements.length).toBe(0);
+    seedRoomFolio();
+    const room = await chargeToRoomRoute(new Request("http://localhost/api/restaurant/charge-to-room", { method: "POST", headers, body: JSON.stringify({ folioId: "folio-a-open", tableNumber: "5", items: [{ menuItemId: "item-a-burger", quantity: 1 }] }) }));
+    const roomBody = await room.json(); expect(room.status).toBe(409); expect(roomBody.outcome).toBe("UNKNOWN");
+    expect(JSON.stringify(roomBody)).not.toContain("private database details"); expect(db.orders.size).toBe(0); expect(db.stockMovements.length).toBe(0);
+  });
   it("1. Normal POS payment succeeds and deducts inventory atomically", async () => {
     const req = new Request("http://localhost:3000/api/restaurant/pay-now", {
       method: "POST",
@@ -850,6 +879,24 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
     });
     const resLong = await payNowRoute(reqLong);
     expect(resLong.status).toBe(400);
+  });
+
+  it.each(["PENDING", "FAILED", "REFUNDED"])("does not confirm a %s POS payment on replay or mocked unique-conflict recovery", async (status) => {
+    const payload = { paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-burger", quantity: 1 }] };
+    const request = () => new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "pos-incomplete-key" }, body: JSON.stringify(payload) });
+    const first = await payNowRoute(request());
+    expect(first.status).toBe(201);
+    const { paymentId } = await first.json();
+    db.payments.set(paymentId, { ...db.payments.get(paymentId), status });
+    const replay = await payNowRoute(request());
+    expect(replay.status).toBe(409);
+    expect(await replay.json()).toMatchObject({ code: "PAYMENT_STATUS_UNRESOLVED", outcome: "UNKNOWN" });
+    db.hidePaymentDuringTransaction = true;
+    db.simulateP2002OnPaymentCreate = true;
+    const race = await payNowRoute(request());
+    expect(race.status).toBe(409);
+    expect(await race.json()).toMatchObject({ code: "PAYMENT_STATUS_UNRESOLVED", outcome: "UNKNOWN" });
+    expect(db.payments.size).toBe(1);
   });
 
   it("6. Recovers winning payment outside failed transaction when concurrent race triggers P2002", async () => {
@@ -1170,6 +1217,47 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
     }
   });
 
+  it("binds pay-now replay and status to the recorded cashier, including unique-conflict recovery", async () => {
+    const payload = { paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-burger", quantity: 1 }] };
+    const request = (actor?: string) => new Request("http://localhost:3000/api/restaurant/pay-now", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "actor-bound-pos", ...(actor ? { "X-Expected-Actor-Id": actor } : {}) }, body: JSON.stringify(payload),
+    });
+    const first = await payNowRoute(request("user-cashier-a"));
+    expect(first.status).toBe(201);
+    const committed = await first.json();
+    mockCurrentTenant.userId = "user-cashier-b";
+    expect((await payNowRoute(request("user-cashier-a"))).status).toBe(409);
+    expect((await payNowRoute(request())).status).toBe(409);
+    db.hidePaymentDuringTransaction = true;
+    db.simulateP2002OnPaymentCreate = true;
+    expect((await payNowRoute(request())).status).toBe(409);
+    db.hidePaymentDuringTransaction = false;
+    db.simulateP2002OnPaymentCreate = false;
+    const query = new URLSearchParams({ key: "actor-bound-pos", operation: "PAY_NOW", fingerprint: committed.requestFingerprint });
+    const status = await paymentStatusRoute(new Request(`http://localhost/api/restaurant/payments/status?${query}`));
+    expect(await status.json()).toEqual({ found: true, operation: null, matchesFingerprint: false });
+    expect(status.headers.get("cache-control")).toBe("no-store");
+    mockCurrentTenant.userId = "user-cashier-a";
+    expect((await payNowRoute(request())).status).toBe(201);
+    const originalStatus = await paymentStatusRoute(new Request(`http://localhost/api/restaurant/payments/status?${query}`));
+    expect(await originalStatus.json()).toMatchObject({ found: true, matchesFingerprint: true, paymentId: committed.paymentId });
+    expect(db.payments.size).toBe(1);
+  });
+
+  it("rejects changed actor context before either room charging or status lookup", async () => {
+    const room = await chargeToRoomRoute(new Request("http://localhost/api/restaurant/charge-to-room", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "room-actor-context", "X-Expected-Actor-Id": "former-actor" },
+      body: JSON.stringify({ folioId: "folio-a", items: [{ menuItemId: "item-a-burger", quantity: 1 }] }),
+    }));
+    expect(room.status).toBe(409);
+    expect(await room.json()).toMatchObject({ code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" });
+    const query = new URLSearchParams({ key: "room-actor-context", operation: "PAY_NOW", fingerprint: "a".repeat(64) });
+    const status = await paymentStatusRoute(new Request(`http://localhost/api/restaurant/payments/status?${query}`, { headers: { "X-Expected-Actor-Id": "former-actor" } }));
+    expect(status.status).toBe(409);
+    expect(await status.json()).toMatchObject({ code: "TENANT_CONTEXT_MISMATCH" });
+    expect(db.payments.size).toBe(0);
+  });
+
   it("14. Server status inquiry endpoint returns payment status for matching key and fingerprint", async () => {
     // Commit a real payment first
     const payReq = new Request("http://localhost:3000/api/restaurant/pay-now", {
@@ -1369,6 +1457,26 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
     expect(db.folioItems.size).toBe(1);
     expect(db.inventoryItems.get("inv-a-patty").currentStock).toBe(98);
     expect(db.stockMovements).toHaveLength(1);
+  });
+
+  it("checks actor identity in both ordinary replay and unique-conflict winner lookup", async () => {
+    const folioId = seedRoomFolio();
+    const body = { folioId, items: [{ menuItemId: "item-a-burger", quantity: 1 }] };
+    const first = await chargeToRoomRoute(roomChargeRequest("room-actor-bound", body));
+    expect(first.status).toBe(201); const result = await first.json();
+    expect(result.requestFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect([...db.orders.values()][0].requestFingerprint).toMatch(/^actor-v1:[a-f0-9]{64}$/);
+    mockCurrentTenant.userId = "user-cashier-b";
+    const different = await chargeToRoomRoute(roomChargeRequest("room-actor-bound", body));
+    expect(different.status).toBe(409); expect(await different.json()).toMatchObject({ outcome: "CONFLICT" });
+    db.simulateOrderLookupMiss = true;
+    const raced = await chargeToRoomRoute(roomChargeRequest("room-actor-bound", body));
+    expect(raced.status).toBe(409); expect(await raced.json()).toMatchObject({ outcome: "CONFLICT" });
+    db.simulateOrderLookupMiss = false;
+    mockCurrentTenant.userId = "user-cashier-a";
+    const replay = await chargeToRoomRoute(roomChargeRequest("room-actor-bound", body));
+    expect(replay.status).toBe(201); expect(await replay.json()).toMatchObject({ isIdempotentReplay: true, requestFingerprint: result.requestFingerprint });
+    expect(db.orders.size).toBe(1); expect(db.folioItems.size).toBe(1);
   });
 
   it("resolves a unique-index race by reading the committed winner after rollback", async () => {

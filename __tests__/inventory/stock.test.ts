@@ -176,6 +176,23 @@ describe("computeAvailablePortions", () => {
   });
 });
 
+describe("decimal availability", () => {
+  it("calculates exact decimal boundaries rather than losing a portion to binary rounding", () => {
+    expect(computeAvailablePortions([{ inventoryItemId: "a", name: "Rice", unit: "g", quantityPerBatch: "0.1", currentStock: "0.3" }], 1)).toEqual({ portions: 3, limitingItem: "Rice" });
+  });
+  it("fails closed on an invalid decimal and an unsafe output", () => {
+    const line = { inventoryItemId: "a", name: "Rice", unit: "g", quantityPerBatch: "0.1", currentStock: "bad" };
+    expect(computeAvailablePortions([line], 1)).toEqual({ portions: 0, limitingItem: "Rice" });
+    expect(computeAvailablePortions([{ ...line, currentStock: "999999999999999999999999" }], 1)).toEqual({ portions: 0, limitingItem: "Rice" });
+  });
+});
+
+describe("malformed availability quantities", () => {
+  it.each([NaN, Infinity, -Infinity])("fails closed if one ingredient has non-finite stock %s", stock => {
+    expect(computeAvailablePortions([{ inventoryItemId: "a", name: "Rice", unit: "g", quantityPerBatch: 1, currentStock: 10 }, { inventoryItemId: "b", name: "Beans", unit: "g", quantityPerBatch: 1, currentStock: stock }], 1)).toEqual({ portions: 0, limitingItem: "Beans" });
+  });
+});
+
 describe("deductRecipeStock — multi-tenant isolation and stock deduction", () => {
   const TEST_HOTEL_ID = "hotel-test";
 
@@ -194,6 +211,7 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
       recipe: {
         findMany: async () => [
           {
+            hotelId: "other-hotel",
             menuItemId: "item-1",
             portions: 1,
             menuItem: { id: "item-1", hotelId: "other-hotel" },
@@ -202,21 +220,37 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
         ],
       },
     } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => (await tx.recipe.findMany())[0].ingredients.map((child: any) => ({ recipeId: undefined, hotelId: child.hotelId, inventoryItemId: child.inventoryItemId, quantity: child.quantity })) };
     await expect(
       deductRecipeStock(tx, [{ menuItemId: "item-1", name: "Dish", unitPrice: 100, quantity: 1 }], "ref", "user-1", TEST_HOTEL_ID)
     ).rejects.toThrow(/Cannot deduct recipe stock for a menu item from another hotel/i);
   });
 
+  it("rejects an empty recipe rather than selling it without stock", async () => {
+    const tx = { recipe: { findMany: async () => [{ hotelId: TEST_HOTEL_ID, menuItemId: "item-1", portions: 1, menuItem: { id: "item-1", hotelId: TEST_HOTEL_ID }, ingredients: [] }] } } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => [] };
+    await expect(deductRecipeStock(tx, [{ menuItemId: "item-1", name: "Dish", unitPrice: 1, quantity: 1 }], "ref", "user-1", TEST_HOTEL_ID)).rejects.toThrow(/no ingredients/);
+  });
+  it("rejects a foreign recipe row even when the menu item is local", async () => {
+    const tx = { recipe: { findMany: async () => [{ hotelId: "other-hotel", menuItemId: "item-1", portions: 1, menuItem: { id: "item-1", hotelId: TEST_HOTEL_ID }, ingredients: [] }] } } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => [] };
+    await expect(deductRecipeStock(tx, [{ menuItemId: "item-1", name: "Dish", unitPrice: 1, quantity: 1 }], "ref", "user-1", TEST_HOTEL_ID)).rejects.toThrow(/another hotel/);
+  });
   it("rejects recipe ingredient belonging to another hotel", async () => {
     const tx = {
       recipe: {
         findMany: async () => [
           {
+            hotelId: TEST_HOTEL_ID,
             menuItemId: "item-1",
             portions: 1,
             menuItem: { id: "item-1", hotelId: TEST_HOTEL_ID },
             ingredients: [
               {
+                hotelId: "other-hotel",
                 inventoryItemId: "inv-foreign",
                 quantity: 100,
                 inventoryItem: { id: "inv-foreign", hotelId: "other-hotel", name: "Foreign Beef" },
@@ -226,9 +260,11 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
         ],
       },
     } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => (await tx.recipe.findMany())[0].ingredients.map((child: any) => ({ recipeId: undefined, hotelId: child.hotelId, inventoryItemId: child.inventoryItemId, quantity: child.quantity })) };
     await expect(
       deductRecipeStock(tx, [{ menuItemId: "item-1", name: "Dish", unitPrice: 100, quantity: 1 }], "ref", "user-1", TEST_HOTEL_ID)
-    ).rejects.toThrow(/references an inventory item from another hotel/i);
+    ).rejects.toThrow(/invalid ingredient links/i);
   });
 
   it("rejects when an ingredient is not in the active hotel inventory", async () => {
@@ -236,11 +272,13 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
       recipe: {
         findMany: async () => [
           {
+            hotelId: TEST_HOTEL_ID,
             menuItemId: "item-1",
             portions: 1,
             menuItem: { id: "item-1", hotelId: TEST_HOTEL_ID },
             ingredients: [
               {
+                hotelId: TEST_HOTEL_ID,
                 inventoryItemId: "inv-missing",
                 quantity: 100,
                 inventoryItem: { id: "inv-missing", hotelId: TEST_HOTEL_ID, name: "Missing Item" },
@@ -253,6 +291,8 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
         findMany: async () => [], // not found in active hotel
       },
     } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => (await tx.recipe.findMany())[0].ingredients.map((child: any) => ({ recipeId: undefined, hotelId: child.hotelId, inventoryItemId: child.inventoryItemId, quantity: child.quantity })) };
     await expect(
       deductRecipeStock(tx, [{ menuItemId: "item-1", name: "Dish", unitPrice: 100, quantity: 1 }], "ref", "user-1", TEST_HOTEL_ID)
     ).rejects.toThrow(/unavailable or belongs to another hotel/i);
@@ -263,11 +303,13 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
       recipe: {
         findMany: async () => [
           {
+            hotelId: TEST_HOTEL_ID,
             menuItemId: "item-1",
             portions: 1,
             menuItem: { id: "item-1", hotelId: TEST_HOTEL_ID },
             ingredients: [
               {
+                hotelId: TEST_HOTEL_ID,
                 inventoryItemId: "inv-1",
                 quantity: 500,
                 inventoryItem: { id: "inv-1", hotelId: TEST_HOTEL_ID, name: "Flour" },
@@ -278,10 +320,12 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
       },
       inventoryItem: {
         findMany: async () => [
-          { id: "inv-1", hotelId: TEST_HOTEL_ID, name: "Flour", currentStock: 200, unit: "g" },
+          { id: "inv-1", hotelId: TEST_HOTEL_ID, isActive: true, name: "Flour", currentStock: 200, unit: "g" },
         ],
       },
     } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => (await tx.recipe.findMany())[0].ingredients.map((child: any) => ({ recipeId: undefined, hotelId: child.hotelId, inventoryItemId: child.inventoryItemId, quantity: child.quantity })) };
     await expect(
       deductRecipeStock(tx, [{ menuItemId: "item-1", name: "Dish", unitPrice: 100, quantity: 1 }], "ref", "user-1", TEST_HOTEL_ID)
     ).rejects.toThrow(/Not enough "Flour" in stock/i);
@@ -294,11 +338,13 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
       recipe: {
         findMany: async () => [
           {
+            hotelId: TEST_HOTEL_ID,
             menuItemId: "item-1",
             portions: 1,
             menuItem: { id: "item-1", hotelId: TEST_HOTEL_ID },
             ingredients: [
               {
+                hotelId: TEST_HOTEL_ID,
                 inventoryItemId: "inv-1",
                 quantity: 200,
                 inventoryItem: { id: "inv-1", hotelId: TEST_HOTEL_ID, name: "Rice" },
@@ -309,7 +355,7 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
       },
       inventoryItem: {
         findMany: async () => [
-          { id: "inv-1", hotelId: TEST_HOTEL_ID, name: "Rice", currentStock: 1000, unit: "g" },
+          { id: "inv-1", hotelId: TEST_HOTEL_ID, isActive: true, name: "Rice", currentStock: 1000, unit: "g" },
         ],
         updateMany: async (args: any) => { updates.push(args); return { count: 1 }; },
         findUniqueOrThrow: async () => ({ currentStock: new (await import("@prisma/client")).Prisma.Decimal(600) }),
@@ -321,6 +367,8 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
         },
       },
     } as any;
+    tx.$queryRaw = async (_query: unknown, id: string) => [{ id, stock: "50" }];
+    tx.recipeIngredient = { findMany: async () => (await tx.recipe.findMany())[0].ingredients.map((child: any) => ({ recipeId: undefined, hotelId: child.hotelId, inventoryItemId: child.inventoryItemId, quantity: child.quantity })) };
 
     await deductRecipeStock(
       tx,
@@ -331,7 +379,7 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
     );
 
     expect(updates.length).toBe(1);
-    expect(updates[0].where).toEqual({ id: "inv-1", hotelId: TEST_HOTEL_ID, currentStock: { gte: expect.anything() } });
+    expect(updates[0].where).toEqual({ id: "inv-1", hotelId: TEST_HOTEL_ID, isActive: true, currentStock: { gte: expect.anything() } });
     expect(Number(updates[0].data.currentStock.decrement)).toBe(400); // 1000 - (200 * 2)
     expect(movements.length).toBe(1);
     expect(movements[0].data.hotelId).toBe(TEST_HOTEL_ID);

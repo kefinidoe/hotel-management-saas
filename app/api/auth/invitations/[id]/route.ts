@@ -52,22 +52,50 @@ export async function POST(
     return NextResponse.json({ error: "An explicit invitation decision is required." }, { status: 400 });
   }
   const decision = body.action;
-
-
-  // 404 rather than 403 for somebody else's invitation: do not confirm that an
-  // arbitrary membership id exists.
-  const pending = await isPendingInvitationFor(id, session.user.id);
-  if (!pending) {
-    return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
+  const expectedEventId = req.headers.get("X-Expected-Invitation-Id");
+  if (expectedEventId !== null && (!expectedEventId.trim() || expectedEventId.length > 128)) {
+    return NextResponse.json({ error: "Invalid invitation version." }, { status: 400 });
   }
 
-  const membership = await prisma.hotelMembership.findUnique({
-    where: { id },
+  const key = (req.headers.get("Idempotency-Key") || "").trim();
+  const expectedActor = req.headers.get("X-Expected-Actor-Id");
+  const expectedHotel = req.headers.get("X-Expected-Hotel-Id");
+  if (expectedActor && expectedActor !== session.user.id) return NextResponse.json({ error: "ACCOUNT_CONTEXT_MISMATCH" }, { status: 409 });
+  if (key && (key.length < 4 || key.length > 128 || expectedActor !== session.user.id || !expectedHotel || !expectedEventId)) return NextResponse.json({ error: "A valid recovery key, account, hotel and invitation version are required." }, { status: 400 });
+  // Look up only the signed-in user's membership before checking a recovery key.
+  const membership = await prisma.hotelMembership.findFirst({
+    where: { id, userId: session.user.id },
     include: { hotel: { select: { id: true, name: true, slug: true, status: true } } },
   });
-  if (!membership) {
-    return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
+  if (!membership) return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
+  const membershipHotelId = membership.hotelId;
+  if (expectedHotel && expectedHotel !== membershipHotelId) return NextResponse.json({ error: "ACCOUNT_CONTEXT_MISMATCH" }, { status: 409 });
+  const { mutationFingerprint } = await import("@/lib/inventory-idempotency");
+  const fingerprint = key ? mutationFingerprint(session.user.id, { id, decision, expectedEventId }) : null;
+  const replayWhere = { hotelId_operation_requestKey: { hotelId: membership.hotelId, operation: "INVITATION_DECISION", requestKey: key } };
+  async function replay(client: typeof prisma | any) {
+    const previous = await client.inventoryRequest.findUnique({ where: replayWhere });
+    if (!previous) return null;
+    if (previous.fingerprint !== fingerprint) throw new Error("INVITATION_KEY_CONFLICT");
+    const response = previous.response;
+    if (previous.statusCode !== 200 || !response || typeof response !== "object" || Array.isArray(response) || response.ok !== true || response.decision !== (decision === "accept" ? "accepted" : "declined") || response.invitationId !== id || (decision === "accept" && (response.membership?.id !== id || response.membership?.hotelId !== membershipHotelId || response.membership?.status !== "ACTIVE"))) throw new Error("INVITATION_REPLAY_INVALID");
+    return response;
   }
+  if (key) {
+    try {
+      const active = await prisma.user.findUnique({ where: { id: session.user.id }, select: { isActive: true } });
+      if (!active?.isActive) return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
+      const previous = await replay(prisma);
+      if (previous) return NextResponse.json(previous, { headers: { "Cache-Control": "no-store" } });
+    } catch (error: any) {
+      if (error?.message === "INVITATION_KEY_CONFLICT" || error?.message === "INVITATION_REPLAY_INVALID") return NextResponse.json({ error: "Saved invitation outcome conflicts or is invalid. Verify it independently." }, { status: 409 });
+      return NextResponse.json({ error: "Invitation recovery unavailable." }, { status: 503 });
+    }
+  }
+  // No arbitrary membership IDs are exposed to another account.
+  const pending = await isPendingInvitationFor(id, session.user.id, prisma, true, expectedEventId ?? undefined);
+  if (!pending) return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
+
   if (!["ACTIVE", "TRIALING"].includes(membership.hotel.status)) {
     return NextResponse.json(
       { error: "HOTEL_UNAVAILABLE", message: "This hotel is not accepting members right now." },
@@ -81,7 +109,11 @@ export async function POST(
   const resolve = async (tx: any) => {
     const activeUser = await tx.user.findUnique({ where: { id: session.user.id }, select: { isActive: true } });
     if (!activeUser?.isActive) throw new Error("INVITATION_NOT_AVAILABLE");
-    const pendingNow = await isPendingInvitationFor(id, session.user.id, tx);
+    if (key) {
+      const previous = await replay(tx);
+      if (previous) return { replay: previous };
+    }
+    const pendingNow = await isPendingInvitationFor(id, session.user.id, tx, true, expectedEventId ?? undefined);
     const current = await tx.hotelMembership.findUnique({
       where: { id },
       include: { hotel: { select: { id: true, name: true, slug: true, status: true } } },
@@ -96,13 +128,16 @@ export async function POST(
       action: decision === "decline" ? INVITATION_ACTIONS.DECLINED : INVITATION_ACTIONS.ACCEPTED,
       client: tx,
     });
-    return current;
+    const response = { ok: true, decision: decision === "accept" ? "accepted" : "declined", invitationId: id,
+      ...(decision === "accept" ? { membership: { id: current.id, hotelId: current.hotelId, hotelName: current.hotel.name, role: current.role, status: "ACTIVE" } } : {}) };
+    if (key) await tx.inventoryRequest.create({ data: { hotelId: membership.hotelId, operation: "INVITATION_DECISION", requestKey: key, fingerprint: fingerprint!, statusCode: 200, response } });
+    return { response };
   };
 
   try {
     if (decision === "decline") {
-      await prisma.$transaction(resolve, { isolationLevel: "Serializable" });
-      return NextResponse.json({ ok: true, decision: "declined" });
+      const result = await prisma.$transaction(resolve, { isolationLevel: "Serializable" });
+      return NextResponse.json(result.replay ?? result.response);
     }
     const result = await withUsageLimitLock(membership.hotelId, "maxStaff", 1, resolve);
     if (!result.allowed) {
@@ -111,15 +146,11 @@ export async function POST(
         { status: result.limit.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || result.limit.code === "USAGE_LIMIT_UNAVAILABLE" ? 503 : 403 }
       );
     }
-    return NextResponse.json({
-      ok: true, decision: "accepted",
-      membership: {
-        id: result.value.id, hotelId: result.value.hotelId,
-        hotelName: result.value.hotel.name, role: result.value.role, status: "ACTIVE",
-      },
-    });
+    return NextResponse.json(result.value.replay ?? result.value.response);
   } catch (error: any) {
+    if (error?.message === "INVITATION_KEY_CONFLICT" || error?.message === "INVITATION_REPLAY_INVALID") return NextResponse.json({ error: "Saved invitation outcome conflicts or is invalid. Verify it independently." }, { status: 409 });
     if (error?.message === "INVITATION_NOT_AVAILABLE") return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
+    if (error?.code === "P2034" || error?.code === "40001") return NextResponse.json({ error: "Invitation changed concurrently. Refresh and verify before retrying." }, { status: 409 });
     if (error?.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || error?.code === "USAGE_LIMIT_UNAVAILABLE") {
       return NextResponse.json({ error: error.code, message: error.message }, { status: 503 });
     }

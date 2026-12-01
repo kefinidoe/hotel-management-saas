@@ -10,7 +10,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (url === "/api/settings/hotel") return reply({ useModularPricing: init?.method === "PATCH" });
-    if (url === "/api/settings/meals") return init?.method === "PUT" ? reply({ ok: true }) : reply([
+    if (url === "/api/settings/meals") return init?.method === "PUT" ? reply(JSON.parse(String(init.body))) : reply([
       { mealPlan: "ROOM_ONLY", adultSurcharge: 0, childSurcharge: 0, isActive: true },
       { mealPlan: "HALF_BOARD", adultSurcharge: 500, childSurcharge: 250, isActive: true },
     ]);
@@ -36,4 +36,20 @@ describe("modular pricing settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save Half Board" }));
     await waitFor(() => expect(calls.at(-1)).toEqual({ url: "/api/settings/meals", body: { mealPlan: "HALF_BOARD", adultSurcharge: 800, childSurcharge: 250, isActive: true } }));
   });
+});
+it("hides stale meal fields after an uncertain save and reloads before edits", async () => {
+  const meal = { mealPlan: "HALF_BOARD", adultSurcharge: 500, childSurcharge: 250, isActive: true };
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "PUT") throw new Error("lost response");
+    if (url === "/api/settings/hotel") return reply({ useModularPricing: true });
+    return reply([meal]);
+  });
+  vi.stubGlobal("fetch", fetchMock); render(<ModularPricingSettings currency="KES" />);
+  const field = await screen.findByLabelText("Half Board adult surcharge");
+  fireEvent.change(field, { target: { value: "800" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Half Board" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/save outcome/);
+  expect(screen.queryByLabelText("Half Board adult surcharge")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry meal pricing" }));
+  expect((await screen.findByLabelText("Half Board adult surcharge") as HTMLInputElement).value).toBe("500");
 });

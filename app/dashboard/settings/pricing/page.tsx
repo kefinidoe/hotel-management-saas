@@ -26,7 +26,7 @@ function PricingUnavailable({ message, code }: { message: string; code: string }
         <p className="mt-2 text-sm">{message}</p>
         <p className="mt-3 text-xs uppercase tracking-wide text-amber-700">Reference: {code}</p>
         <p className="mt-3 text-sm">
-          No prices were changed and no reservations were priced while this problem exists.
+          Pricing could not be displayed safely. Contact an administrator to inspect and repair the configuration before relying on these rates.
         </p>
       </div>
     </div>

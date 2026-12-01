@@ -70,9 +70,7 @@ vi.mock("@/lib/prisma", () => ({
     $transaction: mocks.transaction,
   },
 }));
-vi.mock("@/lib/inventory", () => ({
-  computeAvailablePortions: () => ({ portions: 2, limitingItem: null }),
-}));
+vi.mock("@/lib/inventory", async (importOriginal) => importOriginal());
 
 import { NextResponse } from "next/server";
 import { PATCH as reviewExpense } from "@/app/api/expenses/[id]/route";
@@ -121,9 +119,13 @@ beforeEach(() => {
   mocks.stockMovementFindMany.mockResolvedValue([]);
   mocks.transaction.mockImplementation(async (callback: (tx: any) => unknown) =>
     callback({
+      guest: { findMany: mocks.guestFindMany },
+      reservation: { findMany: mocks.reservationFindMany },
+      room: { findMany: mocks.roomFindMany },
       expense: { updateMany: mocks.expenseUpdateMany, findFirst: mocks.expenseFindFirst },
       auditLog: { create: mocks.auditCreate },
-      recipe: { updateMany: mocks.recipeUpdateMany, findFirst: mocks.recipeFindFirst },
+      $queryRaw: async (_strings: TemplateStringsArray, id: string) => [{ id, isActive: true }],
+      recipe: { create: mocks.recipeCreate, updateMany: mocks.recipeUpdateMany, findFirst: mocks.recipeFindFirst, deleteMany: mocks.recipeDeleteMany },
       recipeIngredient: {
         deleteMany: mocks.recipeIngredientDeleteMany,
         createMany: mocks.recipeIngredientCreateMany,
@@ -287,6 +289,14 @@ describe("legacy API routes now use the active tenant context", () => {
     expect(JSON.stringify(result)).not.toContain("B secret");
   });
 
+  it("shows a recipe with an inactive ingredient as unavailable", async () => {
+    mocks.recipeFindMany.mockResolvedValueOnce([{ id: "recipe", menuItemId: "dish", portions: 1, menuItem: { name: "Dish", price: 20, category: { name: "Food" } }, ingredients: [{ inventoryItemId: "item", quantity: 1, inventoryItem: { name: "Rice", unit: "pcs", currentStock: 10, costPerUnit: 1, isActive: false } }] }]);
+    const response = await listRecipes();
+    const [recipe] = await responseJson(response);
+    expect(recipe.availablePortions).toBe(0);
+    expect(recipe.ingredients[0].isActive).toBe(false);
+  });
+
   it("creates recipes only from a same-hotel menu item and inventory items", async () => {
     mocks.menuItemFindFirst.mockImplementation(async (args) =>
       args.where.hotelId === "hotel-a" && args.where.id === "menu-a" ? { id: "menu-a" } : null
@@ -349,13 +359,17 @@ describe("legacy API routes now use the active tenant context", () => {
     mocks.recipeDeleteMany.mockResolvedValueOnce({ count: 0 });
     const deleteResponse = await deleteRecipe(new Request("https://hotel.test/api/recipes/recipe-b", { method: "DELETE" }), routeParams("recipe-b"));
     expect(deleteResponse.status).toBe(404);
-    expect(mocks.recipeDeleteMany.mock.calls[0][0].where).toEqual({
-      id: "recipe-b", menuItem: { is: { hotelId: "hotel-a" } },
-    });
+    expect(mocks.recipeDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty ingredient list instead of silently untracking a recipe", async () => {
+    const response = await updateRecipe(jsonRequest("https://hotel.test/api/recipes/recipe-a", "PATCH", { ingredients: [] }), routeParams("recipe-a"));
+    expect(response.status).toBe(400);
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("rejects foreign inventory links when editing and allows a scoped same-hotel edit", async () => {
-    mocks.recipeFindFirst.mockResolvedValue({ id: "recipe-a" });
+    mocks.recipeFindFirst.mockResolvedValue({ id: "recipe-a", menuItemId: "menu-a" });
     mocks.inventoryItemFindMany.mockResolvedValueOnce([]);
     const foreignIngredientResponse = await updateRecipe(
       jsonRequest("https://hotel.test/api/recipes/recipe-a", "PATCH", {
@@ -368,7 +382,7 @@ describe("legacy API routes now use the active tenant context", () => {
 
     mocks.inventoryItemFindMany.mockResolvedValueOnce([{ id: "item-a" }]);
     mocks.recipeUpdateMany.mockResolvedValueOnce({ count: 1 });
-    mocks.recipeFindFirst.mockResolvedValueOnce({ id: "recipe-a", portions: 3, ingredients: [] });
+    mocks.recipeFindFirst.mockResolvedValueOnce({ id: "recipe-a", menuItemId: "menu-a", portions: 3, ingredients: [] });
     const sameHotelResponse = await updateRecipe(
       jsonRequest("https://hotel.test/api/recipes/recipe-a", "PATCH", {
         portions: 3, ingredients: [{ inventoryItemId: "item-a", quantity: 2 }],
@@ -377,7 +391,7 @@ describe("legacy API routes now use the active tenant context", () => {
     );
     expect(sameHotelResponse.status).toBe(200);
     expect(mocks.recipeUpdateMany.mock.calls[0][0].where).toEqual({
-      id: "recipe-a", menuItem: { is: { hotelId: "hotel-a" } },
+      id: "recipe-a", menuItemId: "menu-a", menuItem: { is: { hotelId: "hotel-a" } },
     });
     expect(mocks.recipeIngredientDeleteMany.mock.calls[0][0].where.recipe.is.menuItem.is.hotelId).toBe("hotel-a");
     expect(mocks.recipeIngredientCreateMany).toHaveBeenCalledOnce();
@@ -392,8 +406,8 @@ describe("legacy API routes now use the active tenant context", () => {
       { id: "guest-b", hotelId: "hotel-b", fullName: "B secret guest", phone: null, email: null },
     ];
     const reservationRows = [
-      { id: "stay-a", hotelId: "hotel-a", code: "A-100", status: "CONFIRMED", checkInDate: new Date(), guest: { fullName: "A guest" } },
-      { id: "stay-b", hotelId: "hotel-b", code: "B-100", status: "CONFIRMED", checkInDate: new Date(), guest: { fullName: "B secret guest" } },
+      { id: "stay-a", hotelId: "hotel-a", code: "A-100", status: "CONFIRMED", checkInDate: new Date(), guestId: "guest-a", guest: { fullName: "A guest" } },
+      { id: "stay-b", hotelId: "hotel-b", code: "B-100", status: "CONFIRMED", checkInDate: new Date(), guestId: "guest-b", guest: { fullName: "B secret guest" } },
     ];
     const roomRows = [
       { id: "room-a", hotelId: "hotel-a", number: "A-1", status: "AVAILABLE" },

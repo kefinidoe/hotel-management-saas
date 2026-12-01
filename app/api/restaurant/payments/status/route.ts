@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { assertRestaurantPaymentEvidence } from "@/lib/restaurant-payment-evidence";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -11,9 +13,10 @@ export async function GET(req: Request) {
   // Prevent a stale POS tab from reconciling a different tenant's snapshot.
   // The authenticated tenant context remains the authorization source.
   const expectedTenantId = req.headers.get("x-expected-hotel-id");
-  if (expectedTenantId && expectedTenantId !== tenant.hotelId) {
+  const expectedActorId = req.headers.get("x-expected-actor-id");
+  if ((expectedTenantId && expectedTenantId !== tenant.hotelId) || (expectedActorId && expectedActorId !== tenant.userId)) {
     return NextResponse.json(
-      { error: "The active hotel changed. Refresh the POS before recovering this attempt.", code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" },
+      { error: "The active hotel or user changed. Refresh the POS before recovering this attempt.", code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" },
       { status: 409 },
     );
   }
@@ -49,56 +52,63 @@ export async function GET(req: Request) {
   }
 
   try {
-    const payment = await prisma.payment.findUnique({
-      where: {
-        hotelId_idempotencyKey: {
-          hotelId: tenant.hotelId,
-          idempotencyKey,
+    return await prisma.$transaction(async tx => {
+      const payment = await tx.payment.findUnique({
+        where: {
+          hotelId_idempotencyKey: {
+            hotelId: tenant.hotelId,
+            idempotencyKey,
+          },
         },
-      },
-      include: {
-        folio: { include: { guest: { select: { fullName: true } } } },
-        paymentMethod: { select: { name: true } },
-      },
-    });
-
-    if (!payment) {
-      return NextResponse.json({
-        found: false,
-        status: "NOT_FOUND",
-        message: "No recorded payment exists for this idempotency key in this hotel.",
       });
-    }
 
-    const matchesFingerprint = payment.hotelId === tenant.hotelId &&
-      typeof payment.requestFingerprint === "string" &&
-      payment.requestFingerprint === fingerprint;
+      if (!payment) {
+        return NextResponse.json({
+          found: false,
+          status: "NOT_FOUND",
+          message: "No recorded payment exists for this idempotency key in this hotel.",
+        }, { headers: { "Cache-Control": "no-store" } });
+      }
 
-    return NextResponse.json({
-      found: true,
-      hotelId: payment.hotelId,
-      operation: matchesFingerprint ? "PAY_NOW" : null,
-      idempotencyKey: payment.idempotencyKey,
-      requestFingerprint: payment.requestFingerprint ?? null,
-      status: payment.status,
-      matchesFingerprint,
-      paymentId: payment.id,
-      folioId: payment.folioId,
-      guestName: payment.folio?.guest?.fullName ?? "Walk-in Guest",
-      method: payment.paymentMethod?.name ?? "Unknown",
-      total: Number(payment.amount),
-      createdAt: payment.createdAt
-        ? (typeof payment.createdAt.toISOString === "function"
-            ? payment.createdAt.toISOString()
-            : new Date(payment.createdAt).toISOString())
-        : new Date().toISOString(),
-      isIdempotentReplay: true,
-    });
+      const matchesFingerprint = payment.hotelId === tenant.hotelId && payment.cashierId === tenant.userId &&
+        typeof payment.requestFingerprint === "string" &&
+        payment.requestFingerprint === fingerprint;
+      if (!matchesFingerprint) {
+        // Do not disclose another attempt's fingerprint, guest or payment details.
+        // Preserve the caller's recovery attempt for independent verification.
+        return NextResponse.json({ found: true, operation: null, matchesFingerprint: false }, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      await assertRestaurantPaymentEvidence(tx, tenant.hotelId, payment.id);
+      const details = await tx.payment.findUniqueOrThrow({ where: { id: payment.id }, include: { folio: { include: { guest: { select: { fullName: true } } } }, paymentMethod: { select: { name: true } } } });
+      return NextResponse.json({
+        found: true,
+        hotelId: payment.hotelId,
+        operation: matchesFingerprint ? "PAY_NOW" : null,
+        idempotencyKey: payment.idempotencyKey,
+        requestFingerprint: payment.requestFingerprint ?? null,
+        status: payment.status,
+        matchesFingerprint,
+        paymentId: payment.id,
+        folioId: payment.folioId,
+        guestName: details.folio?.guest?.fullName ?? "Walk-in Guest",
+        method: details.paymentMethod?.name ?? "Unknown",
+        paymentMethodId: payment.paymentMethodId,
+        reference: payment.reference ?? "",
+        total: Number(payment.amount),
+        createdAt: payment.createdAt
+          ? (typeof payment.createdAt.toISOString === "function"
+              ? payment.createdAt.toISOString()
+              : new Date(payment.createdAt).toISOString())
+          : new Date().toISOString(),
+        isIdempotentReplay: true,
+      }, { headers: { "Cache-Control": "no-store" } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   } catch (error) {
     console.error("Failed to query payment status by idempotency key:", error);
     return NextResponse.json(
-      { error: "Could not query payment status.", code: "SERVER_ERROR" },
-      { status: 500 }
+      { error: "Could not verify payment status. Preserve the original attempt and investigate.", code: "SERVER_ERROR", outcome: "UNKNOWN" },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

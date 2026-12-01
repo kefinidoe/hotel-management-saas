@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiErrorMessage, requestJson } from "@/lib/client-api";
+import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
 
 type Meal = { id: string; code: string; name: string; pricePerNight: number; perGuest: boolean; isActive: boolean };
 type Occupancy = { id: string; occupancyType: string; label: string; includedAdults: number; surchargeAmount: number; extraAdultRate: number; isActive: boolean };
@@ -20,14 +20,25 @@ export default function DynamicPricingRules() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { setBundle(await requestJson<Bundle>(endpoint)); }, []);
+  const load = useCallback(async () => { const fresh = await requestJson<Bundle>(endpoint); setBundle(fresh); setError(null); }, []);
   useEffect(() => { let active = true; requestJson<Bundle>(endpoint).then((data) => { if (active) setBundle(data); }).catch((err) => { if (active) setError(apiErrorMessage(err, "Could not load dynamic pricing rules.")); }); return () => { active = false; }; }, []);
   async function mutate(method: "POST" | "PATCH" | "DELETE", data: object) {
     setBusy(true); setError(null); setNotice(null);
     try {
       await requestJson(endpoint, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-      await load(); setNotice("Pricing rules saved."); return true;
-    } catch (err) { setError(apiErrorMessage(err, "Could not save pricing rules.")); return false; }
+      try { await load(); } catch {
+        setBundle(null); setMeal(emptyMeal()); setOccupancy(emptyOccupancy());
+        setError("The change was saved, but pricing rules could not be refreshed. Retry the read before making another change.");
+        return false;
+      }
+      setNotice("Pricing rules saved."); return true;
+    } catch (err) {
+      if (!(err instanceof ApiRequestError) || err.kind === "network" || err.kind === "invalid-response" || err.kind === "unauthorized" || err.kind === "forbidden" || (err.status !== undefined && err.status >= 500)) {
+        setBundle(null); setMeal(emptyMeal()); setOccupancy(emptyOccupancy());
+        setError("The save outcome or current pricing rules are unavailable. Retry the read and review before making another change.");
+      } else setError(apiErrorMessage(err, "Could not save pricing rules."));
+      return false;
+    }
     finally { setBusy(false); }
   }
   async function saveMeal(event: React.FormEvent) {
@@ -51,6 +62,7 @@ export default function DynamicPricingRules() {
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {notice && <p role="status" className="text-sm text-success">{notice}</p>}
     {!bundle && !error && <p>Loading pricing rules…</p>}
+    {!bundle && error && <button type="button" className="btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await load(); } catch (err) { setError(apiErrorMessage(err, "Could not load pricing rules.")); } finally { setBusy(false); } }}>Retry pricing rules</button>}
     {bundle && <>
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={bundle.useCustomRateRules} disabled={busy || (!bundle.activationAvailable && !bundle.useCustomRateRules)} onChange={(e) => { const enabled = e.target.checked; if (enabled && !window.confirm("Enable dynamic pricing rules for new bookings? Existing booking prices will not change.")) return; void mutate("PATCH", { kind: "mode", enabled }); }} /> Enable Dynamic Pricing Rules</label>
       {!bundle.activationAvailable && <p className="text-sm text-amber-700" role="note">Rules can be configured, but activation is unavailable until reservation pricing integration is complete. These rules are not yet used for bookings.</p>}

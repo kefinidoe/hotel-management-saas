@@ -16,6 +16,8 @@ import { prisma } from "@/lib/prisma";
  */
 
 export interface AuditEvent {
+  /** Optional caller-generated identity for workflows that must return the exact event version. */
+  id?: string;
   hotelId: string | null;
   userId: string | null;
   action: string;
@@ -61,6 +63,7 @@ export async function recordAudit(
   try {
     await writer.create({
       data: {
+        ...(event.id ? { id: event.id } : {}),
         hotelId: event.hotelId,
         userId: event.userId,
         action: event.action,

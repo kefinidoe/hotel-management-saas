@@ -4,6 +4,8 @@
 // only handle turning that base-unit number into something readable.
 
 
+import Decimal from "decimal.js";
+
 export type BaseUnit = "g" | "ml" | "pcs";
 
 /** Human-friendly display of a base-unit quantity, e.g. 2000 "g" -> "2.0 kg". */
@@ -46,8 +48,8 @@ export type IngredientLine = {
   inventoryItemId: string;
   name: string;
   unit: string;
-  quantityPerBatch: number; // quantity required for `portions` portions
-  currentStock: number;
+  quantityPerBatch: number | string | { toString(): string }; // quantity required for `portions` portions
+  currentStock: number | string | { toString(): string };
 };
 
 /**
@@ -65,9 +67,18 @@ export function computeAvailablePortions(
   let limitingItem: string | null = null;
 
   for (const ing of ingredients) {
-    if (ing.quantityPerBatch <= 0) continue;
-    const perPortion = ing.quantityPerBatch / portionsPerBatch;
-    const possible = Math.floor(ing.currentStock / perPortion);
+    // Keep decimal arithmetic from the mainline availability fix, but retain
+    // this branch's fail-closed handling for malformed persisted ingredients.
+    let quantity: Decimal, stock: Decimal;
+    try {
+      quantity = new Decimal(String(ing.quantityPerBatch));
+      stock = new Decimal(String(ing.currentStock));
+    } catch { return { portions: 0, limitingItem: ing.name }; }
+    if (!stock.isFinite() || !quantity.isFinite() || !Number.isFinite(portionsPerBatch) || portionsPerBatch <= 0) return { portions: 0, limitingItem: ing.name };
+    if (quantity.lte(0)) continue;
+    const exact = stock.mul(portionsPerBatch).div(quantity).floor();
+    if (!exact.isFinite() || exact.gt(Number.MAX_SAFE_INTEGER)) return { portions: 0, limitingItem: ing.name };
+    const possible = exact.toNumber();
     if (possible < minPortions) {
       minPortions = possible;
       limitingItem = ing.name;

@@ -1,74 +1,34 @@
-import { prisma } from "@/lib/prisma";
-import { computeAvailablePortions } from "@/lib/inventory";
+import { loadMenuSnapshot, InvalidMenuPriceError } from "@/lib/menu-snapshot";
 import RestaurantClient from "@/components/restaurant/RestaurantClient";
 import { requirePageRole } from "@/lib/page-auth";
 import { ROLE_GROUPS } from "@/lib/permissions";
-import { sortMenuCategories } from "@/lib/menu-categories";
-import { getRestaurantDashboardData } from "@/lib/restaurant-dashboard";
+import { getRestaurantDashboardData, InvalidRestaurantActivityError } from "@/lib/restaurant-dashboard";
 
 export const dynamic = "force-dynamic";
 
 export default async function RestaurantPage() {
   const session = await requirePageRole(ROLE_GROUPS.RESTAURANT_POS, "RESTAURANT_POS");
 
-  const [categories, dashboardData] = await Promise.all([
-    prisma.menuCategory.findMany({
-      relationLoadStrategy: "join",
-      where: { hotelId: session.hotelId },
-      select: {
-        id: true,
-        name: true,
-        items: {
-          where: { isActive: true },
-          select: {
-            id: true,
-            name: true,
-            price: true,
-            recipe: {
-              select: {
-                portions: true,
-                ingredients: {
-                  select: {
-                    inventoryItemId: true,
-                    quantity: true,
-                    inventoryItem: {
-                      select: { name: true, unit: true, currentStock: true },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    }),
-    getRestaurantDashboardData(session.hotelId),
-  ]);
-
-  const menu = sortMenuCategories(categories).map((c) => ({
-    id: c.id,
-    name: c.name,
-    items: c.items.map((i) => {
-      if (!i.recipe) {
-        // No recipe defined yet for this item -- treat as always available.
-        return { id: i.id, name: i.name, price: Number(i.price), availablePortions: null };
-      }
-      const ingredients = i.recipe.ingredients.map((ri) => ({
-        inventoryItemId: ri.inventoryItemId,
-        name: ri.inventoryItem.name,
-        unit: ri.inventoryItem.unit,
-        quantityPerBatch: Number(ri.quantity),
-        currentStock: Number(ri.inventoryItem.currentStock),
-      }));
-      const { portions } = computeAvailablePortions(ingredients, i.recipe.portions);
-      return { id: i.id, name: i.name, price: Number(i.price), availablePortions: portions };
-    }),
-  }));
+  let data: Awaited<ReturnType<typeof getRestaurantDashboardData>>;
+  try { data = await getRestaurantDashboardData(session.hotelId); }
+  catch (error) {
+    if (error instanceof InvalidRestaurantActivityError) return <div role="alert"><h1>Restaurant activity unavailable</h1><p>Activity data is inconsistent. Contact an administrator before relying on totals.</p></div>;
+    throw error;
+  }
+  let menu: Awaited<ReturnType<typeof loadMenuSnapshot>>;
+  try { menu = await loadMenuSnapshot(session.hotelId); }
+  catch (error) {
+    if (error instanceof InvalidMenuPriceError) return <div role="alert"><h1>Restaurant menu unavailable</h1><p>Menu prices are inconsistent. Contact an administrator before taking orders.</p></div>;
+    throw error;
+  }
+  const dashboardData = data;
 
   return (
     <RestaurantClient
+      currency={session.hotel.currency}
       menu={menu}
       activeTenantId={session.hotelId}
+      activeUserId={session.userId}
       currentUserRole={session.role}
       initialFolios={dashboardData.folios}
       initialMethods={dashboardData.paymentMethods}

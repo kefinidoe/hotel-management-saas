@@ -10,7 +10,16 @@ function canonical(value: any): any {
   return value;
 }
 
+export function mutationFingerprint(actorId: string, payload: unknown): string {
+  return createHash("sha256").update(JSON.stringify(canonical({ actorId, payload }))).digest("hex");
+}
+
 type Result = { status: number; body: unknown };
+
+// Throw inside the transaction so the conditional update is rolled back before
+// returning a recoverable conflict. Never persist a successful replay record.
+export class InvalidStockBalanceError extends Error {}
+
 
 /** Store successful responses in the same transaction as the inventory effects.
  * Advisory locking serializes same-key requests before reading the durable row;
@@ -18,6 +27,7 @@ type Result = { status: number; body: unknown };
 export async function inventoryRequest(
   req: Request, hotelId: string, actorId: string, operation: string, payload: unknown,
   perform: (tx: Prisma.TransactionClient) => Promise<Result>,
+  options?: { fingerprintVersion: string; expectedStatus: number; validateReplay: (tx: Prisma.TransactionClient, response: unknown) => Promise<void> },
 ): Promise<NextResponse> {
   const expectedHotel = req.headers.get("x-expected-hotel-id");
   const expectedActor = req.headers.get("x-expected-actor-id");
@@ -26,14 +36,21 @@ export async function inventoryRequest(
   }
   const key = (req.headers.get("idempotency-key") || req.headers.get("x-idempotency-key") || "").trim();
   if (key.length < 4 || key.length > 128) return NextResponse.json({ error: "An idempotency key of 4–128 characters is required." }, { status: 400 });
-  const fingerprint = createHash("sha256").update(JSON.stringify(canonical({ actorId, payload }))).digest("hex");
-  const outcome = await prisma.$transaction(async (tx) => {
+  const legacyFingerprint = mutationFingerprint(actorId, payload);
+  const fingerprint = options ? `${options.fingerprintVersion}:${legacyFingerprint}` : legacyFingerprint;
+  let outcome: Result;
+  try {
+    outcome = await prisma.$transaction(async (tx) => {
     const lockKey = JSON.stringify([hotelId, operation, key]);
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
     const where = { hotelId_operation_requestKey: { hotelId, operation, requestKey: key } };
     const previous = await tx.inventoryRequest.findUnique({ where });
     if (previous) {
-      if (previous.fingerprint !== fingerprint) return { status: 409, body: { error: "Idempotency key was already used for a different request." } };
+      if (previous.fingerprint !== fingerprint && (!options || previous.fingerprint !== legacyFingerprint)) return { status: 409, body: { error: "Idempotency key was already used for a different request." } };
+      if (options && previous.fingerprint === fingerprint) {
+        if (previous.statusCode !== options.expectedStatus) throw new Error("Saved mutation result is inconsistent.");
+        await options.validateReplay(tx, previous.response);
+      }
       return { status: previous.statusCode, body: previous.response };
     }
     const result = await perform(tx);
@@ -44,6 +61,10 @@ export async function inventoryRequest(
       return { status: result.status, body: response };
     }
     return result;
-  });
+    });
+  } catch (error) {
+    if (error instanceof InvalidStockBalanceError) return NextResponse.json({ error: "The stock balance is invalid. Stop stock operations and contact an administrator for investigation." }, { status: 409 });
+    throw error;
+  }
   return NextResponse.json(outcome.body, { status: outcome.status });
 }

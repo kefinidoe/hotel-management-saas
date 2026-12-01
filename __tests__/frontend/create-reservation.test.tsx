@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CreateReservationModal from "@/components/reservations/CreateReservationModal";
+vi.mock("@/components/recovery/DurableMutationProvider", () => ({ useDurableMutation: () => ({ submit: (_operation: string, path: string, method: string, body: unknown) => fetch(path, { method, headers: { "Content-Type": "application/json", "x-expected-hotel-id": "hotel-a", "x-expected-actor-id": "user-a" }, body: JSON.stringify(body) }) }) }));
 import { addDays, isoDay } from "@/lib/dates";
 
 /**
@@ -135,7 +136,7 @@ afterEach(() => {
 
 function renderModal(overrides: Partial<Parameters<typeof CreateReservationModal>[0]> = {}) {
   return render(
-    <CreateReservationModal
+    <CreateReservationModal hotelId="hotel-a" actorId="user-a"
       rooms={rooms}
       roomTypes={roomTypes}
       defaultRoomId="room-101"
@@ -590,7 +591,7 @@ it("offers a room again after housekeeping changes its post-checkout status to a
   const dirtyRooms = rooms.map((room) => room.id === "room-101" ? { ...room, status: "DIRTY" as const } : room);
   const { rerender } = renderModal({ rooms: dirtyRooms });
   expect((screen.getByRole("button", { name: /Room 101/ }) as HTMLButtonElement).disabled).toBe(true);
-  rerender(<CreateReservationModal rooms={rooms} roomTypes={roomTypes} defaultRoomId="room-101" defaultDate={new Date()} currency="KES" canApplyDiscount={false} onClose={() => {}} onCreated={() => {}} onError={() => {}} />);
+  rerender(<CreateReservationModal hotelId="hotel-a" actorId="user-a" rooms={rooms} roomTypes={roomTypes} defaultRoomId="room-101" defaultDate={new Date()} currency="KES" canApplyDiscount={false} onClose={() => {}} onCreated={() => {}} onError={() => {}} />);
   expect((screen.getByRole("button", { name: /Room 101/ }) as HTMLButtonElement).disabled).toBe(false);
   await waitForQuote();
   typeGuestName();

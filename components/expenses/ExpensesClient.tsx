@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { reportDateKey } from "@/lib/reporting";
 import { Plus, X, Check, XCircle } from "lucide-react";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import { formatDisplayDate } from "@/lib/dates";
@@ -30,36 +31,51 @@ const STATUS_LABEL: Record<Expense["status"], string> = {
 };
 
 export default function ExpensesClient({
+  currency = "currency unavailable",
   initialExpenses,
-  approvedThisMonth,
-  pendingCount,
+  currentMonth,
   currentUserRole,
 }: {
+  currency?: string;
   initialExpenses: Expense[];
-  approvedThisMonth: number;
-  pendingCount: number;
+  currentMonth: string;
   currentUserRole: string | null;
 }) {
   const [expenses, setExpenses] = useState(initialExpenses);
   const [addOpen, setAddOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const reviewInFlight = useRef(false);
+  const { submit: submitDurable, blocked } = useDurableMutation();
+  const approvedThisMonth = expenses.filter((e) => e.status === "APPROVED" && reportDateKey(new Date(e.createdAt)).slice(0, 7) === currentMonth).reduce((sum, e) => sum + e.amount, 0);
+  const pendingCount = expenses.filter((e) => e.status === "PENDING_APPROVAL").length;
 
   const canApprove = ["HOTEL_OWNER", "HOTEL_ADMIN", "MANAGER"].includes(currentUserRole ?? "");
 
   async function review(id: string, status: "APPROVED" | "REJECTED") {
+    if (reviewInFlight.current || needsRefresh || blocked) return;
+    reviewInFlight.current = true;
     setBusyId(id);
-    const res = await fetch(`/api/expenses/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    setBusyId(null);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error ?? "Could not update this expense.");
-      return;
+    setReviewError(null);
+    try {
+      const res = await submitDurable("EXPENSE_REVIEW", `/api/expenses/${encodeURIComponent(id)}`, "PATCH", { status });
+      const data: unknown = await res.json();
+      if (!res.ok) {
+        const message = data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "Could not update this expense.";
+        throw new Error(message);
+      }
+      if (!data || typeof data !== "object" || !("id" in data) || data.id !== id || !("status" in data) || data.status !== status) throw new Error("The review response was not confirmed.");
+      setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
+    } catch (error) {
+      // A lost or invalid response can follow a committed review. No opposite
+      // action or blind retry until the server state is loaded again.
+      setNeedsRefresh(true);
+      setReviewError(`${error instanceof Error ? error.message : "The review outcome is unknown."} If a request was saved, use the recovery panel to retry it. Refresh this page to check the current state before another review.`);
+    } finally {
+      reviewInFlight.current = false;
+      setBusyId(null);
     }
-    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
   }
 
   return (
@@ -71,21 +87,23 @@ export default function ExpensesClient({
             Track hotel spending. Every expense needs approval before it counts as final.
           </p>
         </div>
-        <button onClick={() => setAddOpen(true)} className="btn-primary shrink-0">
+        <button onClick={() => setAddOpen(true)} disabled={blocked} className="btn-primary shrink-0">
           <Plus size={16} /> Add Expense
         </button>
       </div>
 
+      <p className="text-xs text-text-secondary mb-3">Summary covers only the expenses shown (up to 200 initially), not all hotel expenses. Historical expense currency is not reliably recorded; amounts may combine currencies.</p>
       <div className="grid grid-cols-2 gap-4 mb-6 max-w-md">
         <div className="card">
-          <p className="text-xs text-text-muted">Approved This Month</p>
-          <p className="text-xl font-semibold mt-1">KSh {approvedThisMonth.toLocaleString()}</p>
+          <p className="text-xs text-text-muted">Listed approved this month</p>
+          <p className="text-xl font-semibold mt-1">{approvedThisMonth.toLocaleString()}</p>
         </div>
         <div className="card">
-          <p className="text-xs text-text-muted">Pending Approval</p>
+          <p className="text-xs text-text-muted">Listed pending approval</p>
           <p className="text-xl font-semibold mt-1">{pendingCount}</p>
         </div>
       </div>
+      {reviewError && <div role="alert" className="mb-4 text-sm text-danger">{reviewError} <button type="button" className="underline" onClick={() => window.location.reload()}>Refresh page</button></div>}
 
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -109,7 +127,7 @@ export default function ExpensesClient({
                 </td>
                 <td className="px-4 py-3 font-medium">{e.category}</td>
                 <td className="px-4 py-3 text-text-secondary">{e.description}</td>
-                <td className="px-4 py-3">KSh {e.amount.toLocaleString()}</td>
+                <td className="px-4 py-3">{e.amount.toLocaleString()}</td>
                 <td className="px-4 py-3 text-text-secondary">{e.paymentMethod}</td>
                 <td className="px-4 py-3">
                   <span className={STATUS_BADGE[e.status]}>{STATUS_LABEL[e.status]}</span>
@@ -121,16 +139,18 @@ export default function ExpensesClient({
                       <div className="flex gap-2">
                         <button
                           onClick={() => review(e.id, "APPROVED")}
-                          disabled={busyId === e.id}
+                          disabled={busyId !== null || needsRefresh || blocked}
                           className="text-success hover:opacity-80 disabled:opacity-40"
+                          aria-label={`Approve ${e.description}`}
                           title="Approve"
                         >
                           <Check size={16} />
                         </button>
                         <button
                           onClick={() => review(e.id, "REJECTED")}
-                          disabled={busyId === e.id}
+                          disabled={busyId !== null || needsRefresh || blocked}
                           className="text-danger hover:opacity-80 disabled:opacity-40"
+                          aria-label={`Reject ${e.description}`}
                           title="Reject"
                         >
                           <XCircle size={16} />
@@ -154,6 +174,7 @@ export default function ExpensesClient({
 
       {addOpen && (
         <AddExpenseModal
+          currency={currency}
           onClose={() => setAddOpen(false)}
           onSaved={(expense) => {
             setAddOpen(false);
@@ -166,9 +187,11 @@ export default function ExpensesClient({
 }
 
 function AddExpenseModal({
+  currency,
   onClose,
   onSaved,
 }: {
+  currency: string;
   onClose: () => void;
   onSaved: (expense: Expense) => void;
 }) {
@@ -180,10 +203,11 @@ function AddExpenseModal({
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const { submit: submitDurable } = useDurableMutation();
+  const { submit: submitDurable, blocked } = useDurableMutation();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || blocked) return;
     setLoading(true);
     setError(null);
     try {
@@ -257,7 +281,7 @@ function AddExpenseModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-text-secondary">Amount (KSh)</label>
+              <label className="text-xs text-text-secondary">Amount ({currency}, hotel setting at page load)</label>
               <input
                 type="number"
                 step="0.01"
@@ -303,7 +327,7 @@ function AddExpenseModal({
             <button type="button" onClick={onClose} className="btn-secondary flex-1">
               Cancel
             </button>
-            <button type="submit" disabled={loading} className="btn-primary flex-1">
+            <button type="submit" disabled={loading || blocked} className="btn-primary flex-1">
               {loading ? "Saving..." : "Submit for Approval"}
             </button>
           </div>

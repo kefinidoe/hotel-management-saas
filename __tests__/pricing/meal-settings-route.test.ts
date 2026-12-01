@@ -19,7 +19,8 @@ beforeEach(() => {
   mocks.role.mockReturnValue(null);
   mocks.module.mockResolvedValue(null);
   mocks.findMany.mockResolvedValue([]);
-  mocks.transaction.mockImplementation(async (fn) => fn({ $queryRaw: mocks.lock, hotelMealPricing: { upsert: mocks.upsert } }));
+  mocks.lock.mockImplementation(async (parts) => parts.join("").includes("AS invalid") ? [{ invalid: false }] : parts.join("").includes('UPDATE "Hotel"') ? [{ id: "hotel-a" }] : [{ locked: "" }]);
+  mocks.transaction.mockImplementation(async (fn) => fn({ $queryRaw: mocks.lock, hotelMealPricing: { findMany: mocks.findMany, upsert: mocks.upsert } }));
   mocks.upsert.mockImplementation(async ({ create }) => ({ id: "row", ...create }));
   mocks.audit.mockResolvedValue(true);
 });

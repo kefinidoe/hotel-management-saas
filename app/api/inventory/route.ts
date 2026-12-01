@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { inventoryRequest } from "@/lib/inventory-idempotency";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { checkInventoryContext } from "@/lib/financial-mutation-validation";
+import { assertInventoryItemsFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
 import { getStockStatus } from "@/lib/inventory";
 
 export async function GET(req: Request) {
@@ -15,16 +17,24 @@ export async function GET(req: Request) {
   const blocked = await requireModule(tenant.hotelId, "INVENTORY", "read");
   if (blocked) return blocked;
 
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
   const { searchParams } = new URL(req.url);
   const includeInactive = searchParams.get("includeInactive") === "true";
 
-  const items = await prisma.inventoryItem.findMany({
-    where: {
-      hotelId: tenant.hotelId,
-      ...(includeInactive ? {} : { isActive: true }),
-    },
-    orderBy: { name: "asc" },
-  });
+  let items;
+  try {
+    items = await prisma.$transaction(async tx => {
+      await assertInventoryItemsFinite(tx, tenant.hotelId, includeInactive);
+      return tx.inventoryItem.findMany({
+        where: { hotelId: tenant.hotelId, ...(includeInactive ? {} : { isActive: true }) },
+        orderBy: { name: "asc" },
+      });
+    }, { isolationLevel: "RepeatableRead" });
+  } catch (error) {
+    if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Inventory contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
 
   return NextResponse.json(
     items.map((i) => {
@@ -46,7 +56,8 @@ export async function GET(req: Request) {
         stockValue: Math.round(currentStock * costPerUnit),
         status: getStockStatus(currentStock, reorderLevel),
       };
-    })
+    }),
+    { headers: { "Cache-Control": "no-store" } }
   );
 }
 

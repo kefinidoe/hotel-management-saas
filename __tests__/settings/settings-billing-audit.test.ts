@@ -121,7 +121,19 @@ function buildPrisma() {
       },
     },
   };
-  client.$transaction = async (fn: any) => fn(client);
+  client.$transaction = async (fn: any) => {
+    const previousHotels = structuredClone(hotels);
+    const previousSubscriptions = structuredClone(subscriptions);
+    const previousAudits = structuredClone(auditRows);
+    try {
+      return await fn(client);
+    } catch (error) {
+      hotels = previousHotels;
+      subscriptions = previousSubscriptions;
+      auditRows = previousAudits;
+      throw error;
+    }
+  };
   return client;
 }
 
@@ -188,19 +200,20 @@ describe("billing currency helpers", () => {
 });
 
 describe("PATCH /api/hotel/settings — billing consistency", () => {
-  it("re-prices the subscription when the operation currency crosses KES/USD", async () => {
+  it("refuses to rewrite subscription terms from an unapproved schedule and rolls back other edits", async () => {
+    const res = await patch({ currency: "USD", name: "Alpha Grand" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/unapproved price schedule/i);
+    expect(hotels.get("hotel-alpha")).toMatchObject({ currency: "KES", name: "Alpha Resort" });
+    expect(subscriptions.get("hotel-alpha")).toMatchObject({ currency: "KES", amount: 3000 });
+    expect(auditRows).toHaveLength(0);
+  });
+
+  it("does not relabel an identical numeric amount under unapproved terms", async () => {
+    subscriptions.get("hotel-alpha")!.amount = band.monthlyPriceUSD;
     const res = await patch({ currency: "USD" });
-    expect(res.status).toBe(200);
-
-    const sub = subscriptions.get("hotel-alpha")!;
-    expect(sub.currency).toBe("USD");
-    expect(sub.amount).toBe(band.monthlyPriceUSD);
-
-    const data = await res.json();
-    expect(data.subscriptionRepriced).toEqual({
-      currency: "USD",
-      amount: band.monthlyPriceUSD,
-    });
+    expect(res.status).toBe(409);
+    expect(subscriptions.get("hotel-alpha")).toMatchObject({ currency: "KES", amount: band.monthlyPriceUSD });
   });
 
   it("leaves the subscription alone when the billed currency does not change", async () => {
@@ -230,7 +243,7 @@ describe("PATCH /api/hotel/settings — billing consistency", () => {
   });
 
   it("writes a hotel-scoped audit row describing the change", async () => {
-    await patch({ currency: "USD", name: "Alpha Grand" });
+    await patch({ currency: "EUR", name: "Alpha Grand" });
 
     expect(auditRows).toHaveLength(1);
     const row = auditRows[0];
@@ -239,12 +252,9 @@ describe("PATCH /api/hotel/settings — billing consistency", () => {
     expect(row.action).toBe("HOTEL_SETTINGS_UPDATED");
     expect(row.entity).toBe("HOTEL");
     expect(row.metadata.previousCurrency).toBe("KES");
-    expect(row.metadata.newCurrency).toBe("USD");
+    expect(row.metadata.newCurrency).toBe("EUR");
     expect(row.metadata.fields).toEqual(expect.arrayContaining(["currency", "name"]));
-    expect(row.metadata.subscriptionRepriced).toEqual({
-      currency: "USD",
-      amount: band.monthlyPriceUSD,
-    });
+    expect(row.metadata.subscriptionRepriced).toBeNull();
   });
 
   it("does not change any billing state when the caller is not a hotel admin", async () => {
@@ -262,18 +272,18 @@ describe("PATCH /api/hotel/settings — billing consistency", () => {
     const res = await patch({ currency: "USD" });
     spy.mockRestore();
     expect(res.status).toBe(500);
-    // The hotel update happened inside the transaction that then threw, so the
-    // caller sees a failure; the mock's Map is not transactional, so we assert on
-    // the response only and note the real client rolls back.
+    expect(hotels.get("hotel-alpha")!.currency).toBe("KES");
     expect((await res.json()).error).toMatch(/could not save/i);
   });
 
-  it("still succeeds when the audit write fails, and logs it", async () => {
+  it("rolls back the hotel and subscription changes when the audit write fails", async () => {
     auditWritesFail = true;
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await patch({ currency: "USD" });
-    expect(res.status).toBe(200);
-    expect(subscriptions.get("hotel-alpha")!.currency).toBe("USD");
+    const res = await patch({ currency: "EUR", name: "Alpha Grand" });
+    expect(res.status).toBe(500);
+    expect(hotels.get("hotel-alpha")).toMatchObject({ currency: "KES", name: "Alpha Resort" });
+    expect(subscriptions.get("hotel-alpha")).toMatchObject({ currency: "KES", amount: 3000 });
+    expect(auditRows).toHaveLength(0);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { roundMoney } from "@/lib/billing";
+import Decimal from "decimal.js";
 
 export type CartLine = {
   menuItemId: string;
@@ -81,6 +82,15 @@ export async function resolveCartLines(
   const requested = readCartRequest(raw);
   if (requested.length === 0) return [];
 
+  // Native Prisma can decode PostgreSQL numeric NaN as Decimal zero. Inspect
+  // the persisted text in the same transaction before resolving any prices.
+  // The serializable POS transaction and existing menu locks coordinate first-
+  // party writers; this is not a constraint on direct or older writers.
+  const invalid = await tx.$queryRaw<Array<{ invalid: boolean }>>`
+    SELECT EXISTS (SELECT 1 FROM "MenuItem" WHERE "hotelId"=${cleanHotelId} AND id IN (${Prisma.join(requested.map(line => line.menuItemId))}) AND price::text IN ('NaN','Infinity','-Infinity')) AS invalid
+  `;
+  if (invalid.length !== 1 || invalid[0].invalid !== false) throw new Error("The configured menu price is invalid. Investigate before selling this item.");
+
   const items = await tx.menuItem.findMany({
     where: {
       id: { in: requested.map((line) => line.menuItemId) },
@@ -97,22 +107,28 @@ export async function resolveCartLines(
       throw new Error("One or more menu items are unavailable. Refresh the menu and try again.");
     }
 
-    const unitPrice = Number(item.price);
-    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+    let unitPrice: Decimal;
+    try { unitPrice = new Decimal(item.price === null ? 0 : String(item.price)); }
+    catch { throw new Error(`The configured price for "${item.name}" is invalid.`); }
+    if (!unitPrice.isFinite() || unitPrice.isNegative()) {
       throw new Error(`The configured price for "${item.name}" is invalid.`);
     }
 
     return {
       menuItemId: item.id,
       name: item.name,
-      unitPrice: round2(unitPrice),
+      unitPrice: unitPrice.toDecimalPlaces(2).toNumber(),
       quantity: line.quantity,
     };
   });
 }
 
+export function cartTotalExact(lines: CartLine[]): Decimal {
+  return lines.reduce((sum, line) => sum.plus(new Decimal(String(line.unitPrice)).mul(line.quantity)), new Decimal(0)).toDecimalPlaces(2);
+}
+
 export function cartSubtotal(lines: CartLine[]): number {
-  return round2(lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
+  return cartTotalExact(lines).toNumber();
 }
 
 export function cartTotal(lines: CartLine[]): number {
@@ -146,6 +162,16 @@ export function computeChargeToRoomFingerprint(params: {
     tableNumber: (params.tableNumber ?? "").trim(),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
+/** Versioned server-side identity stored on new room-charge orders. The public
+ * cart fingerprint stays stable for existing clients. Historical orders contain
+ * the unbound fingerprint and cannot safely be retroactively attributed. */
+export function bindRoomChargeActor(actorId: string, requestFingerprint: string): string {
+  return `actor-v1:${createHash("sha256").update(JSON.stringify(["restaurant-room-charge-actor-v1", actorId, requestFingerprint])).digest("hex")}`;
+}
+export function matchesRoomChargeIdentity(stored: string | null, actorId: string, requestFingerprint: string): boolean {
+  return stored === bindRoomChargeActor(actorId, requestFingerprint) || stored === requestFingerprint;
 }
 
 export function computePosFingerprint(params: {

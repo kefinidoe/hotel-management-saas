@@ -1,8 +1,10 @@
+import { assertRoomResponseInputs, lockRoomResponseType, RoomResponseIntegrityError, RoomTypeMissingError, isRoomWriteConflict } from "@/lib/room-response-integrity";
 import { validateRoomStayMutation, roomUpdateSchema, emptyMutationSchema } from "@/lib/room-stay-mutation-validation";
-import { Prisma, RoomStatus } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { recordAudit } from "@/lib/audit";
 
 const ACTIVE_RESERVATION_STATUSES = ["PENDING", "CONFIRMED", "CHECKED_IN"] as const;
 
@@ -25,7 +27,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const hotelId = tenant.hotelId;
 
-  const room = await prisma.room.findUnique({
+  try {
+  const room = await prisma.$transaction(async tx => {
+    await assertRoomResponseInputs(tx, hotelId, id);
+    return tx.room.findUnique({
     where: { id_hotelId: { id, hotelId } },
     include: {
       roomType: {
@@ -41,16 +46,21 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         },
       },
     },
-  });
+    });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   if (!room) {
-    return NextResponse.json({ error: "Room not found." }, { status: 404 });
+    return NextResponse.json({ error: "Room not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
   return NextResponse.json({
     ...room,
     roomType: { ...room.roomType, baseRate: Number(room.roomType.baseRate) },
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Room detail unavailable:", error);
+    return NextResponse.json({ error: "Room information is unavailable. Review the room type and pricing before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -78,61 +88,56 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
 
 
-  const roomNumber = typeof body?.number === "string" ? body.number.trim() : existing.number;
-  const roomTypeId = typeof body?.roomTypeId === "string" ? body.roomTypeId.trim() : existing.roomTypeId;
 
-  // Tenant Isolation Verification: Validate roomTypeId belongs to THIS hotel
-  if (roomTypeId !== existing.roomTypeId) {
-    const validRoomType = await prisma.roomType.findUnique({
-      where: { id_hotelId: { id: roomTypeId, hotelId } },
-    });
-    if (!validRoomType) {
-      return NextResponse.json(
-        { error: "Referenced room type does not exist in this hotel." },
-        { status: 400 }
-      );
+  // The only direct transition is a management hold. It is checked and audited
+  // under the same lock as reservations, not against the stale read above.
+  if (body.status !== undefined && body.status !== existing.status) {
+    if (body.status !== "OUT_OF_ORDER" || Object.keys(body).some(key => key !== "status")) {
+      return NextResponse.json({ error: "Room status must be changed through the stay, housekeeping or maintenance workflow." }, { status: 409 });
+    }
+    try {
+      const held = await prisma.$transaction(async (tx) => {
+        const lockKey = `hotel-${hotelId}-reservation-create`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
+        const current = await tx.room.findUnique({ where: { id_hotelId: { id, hotelId } }, select: { status: true, isActive: true } });
+        if (!current || !current.isActive) throw new RoomRemovalError("Room is no longer active.", 409);
+        if (current.status === "OUT_OF_ORDER") return current;
+        if (!["AVAILABLE", "READY", "DIRTY", "CLEANING"].includes(current.status)) throw new RoomRemovalError("This room cannot be taken out of order in its current state.", 409);
+        const reservation = await tx.reservationRoom.findFirst({ where: { roomId: id, reservation: { hotelId, status: { in: [...ACTIVE_RESERVATION_STATUSES] } } }, select: { id: true } });
+        if (reservation) throw new RoomRemovalError("The room has an active reservation. Coordinate with the front desk first.", 409);
+        const changed = await tx.room.updateMany({ where: { id, hotelId, isActive: true, status: current.status }, data: { status: "OUT_OF_ORDER" } });
+        if (changed.count !== 1) throw new RoomRemovalError("Room status changed. Refresh and try again.", 409);
+        await recordAudit({ hotelId, userId: tenant.userId, action: "ROOM_OUT_OF_ORDER", entity: "Room", entityId: id, metadata: { from: current.status, to: "OUT_OF_ORDER" } }, tx, { strict: true });
+        return { status: "OUT_OF_ORDER" };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      return NextResponse.json({ id, status: held.status });
+    } catch (error) {
+      if (error instanceof RoomRemovalError) return NextResponse.json({ error: error.message }, { status: error.status });
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return NextResponse.json({ error: "Room changed concurrently. Refresh and try again." }, { status: 409 });
+      console.error("Room hold failed:", error);
+      return NextResponse.json({ error: "Could not place room out of order." }, { status: 500 });
     }
   }
-
-  // Validate status transition if status is provided
-  let newStatus = existing.status;
-  if (body.status && Object.values(RoomStatus).includes(body.status)) {
-    // If room currently has active reservation or stay, protect against accidental invalid status override
-    if (body.status !== existing.status && (existing.status === RoomStatus.OCCUPIED || existing.status === RoomStatus.RESERVED)) {
-      if (body.status === RoomStatus.AVAILABLE || body.status === RoomStatus.OUT_OF_ORDER) {
-        const activeStay = await prisma.reservationRoom.findFirst({
-          where: {
-            roomId: id,
-            reservation: {
-              hotelId,
-              status: { in: [...ACTIVE_RESERVATION_STATUSES] },
-            },
-          },
-          include: { reservation: true },
-        });
-        if (activeStay) {
-          return NextResponse.json(
-            {
-              error: `Cannot change room status to ${body.status} while reservation ${activeStay.reservation.code} is active.`,
-            },
-            { status: 409 }
-          );
-        }
-      }
-    }
-    newStatus = body.status as RoomStatus;
+  if (body.isActive === false) {
+    return NextResponse.json({ error: "Use room removal to deactivate a room safely." }, { status: 409 });
   }
 
   try {
-    const updateRoom = (db: any) => db.room.update({
+    const updateRoom = async (db: Prisma.TransactionClient) => {
+      const locked = await db.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Room" WHERE id=${id} AND "hotelId"=${hotelId} FOR UPDATE`;
+      if (locked.length !== 1) throw new RoomRemovalError("Room not found.", 404);
+      const current = await db.room.findUnique({ where: { id_hotelId: { id, hotelId } } });
+      if (!current || current.isActive !== existing.isActive || (body.status !== undefined && current.status !== existing.status)) throw new RoomRemovalError("Room changed concurrently. Refresh and try again.", 409);
+      const roomTypeId = body.roomTypeId ?? current.roomTypeId;
+      await lockRoomResponseType(db, hotelId, roomTypeId);
+      return db.room.update({
       where: { id_hotelId: { id, hotelId } },
       data: {
-        number: roomNumber,
-        floor: body.floor !== undefined ? (body.floor ? String(body.floor).trim() : null) : existing.floor,
+        number: body.number,
+        floor: body.floor !== undefined ? (body.floor ? body.floor.trim() : null) : undefined,
         roomTypeId,
-        status: newStatus,
-        isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,
-        notes: body.notes !== undefined ? (body.notes ? String(body.notes).trim() : null) : existing.notes,
+        isActive: body.isActive === true && !current.isActive ? true : undefined,
+        notes: body.notes !== undefined ? (body.notes ? body.notes.trim() : null) : undefined,
       },
       include: {
         roomType: {
@@ -148,8 +153,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           },
         },
       },
-    });
-    let room: any;
+      });
+    };
+    let room: Awaited<ReturnType<typeof updateRoom>>;
     if (body.isActive === true && existing.isActive === false) {
       const { withUsageLimitLock } = await import("@/lib/entitlements");
       const result = await withUsageLimitLock(hotelId, "maxRooms", 1, updateRoom);
@@ -161,13 +167,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
       room = result.value;
     } else {
-      room = await updateRoom(prisma);
+      room = await prisma.$transaction(updateRoom, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     }
     return NextResponse.json({
       ...room,
       roomType: { ...room.roomType, baseRate: Number(room.roomType.baseRate) },
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error: any) {
+    if (error instanceof RoomRemovalError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof RoomTypeMissingError) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof RoomResponseIntegrityError) return NextResponse.json({ error: "Room pricing is unavailable. Review the room type before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    if (isRoomWriteConflict(error)) return NextResponse.json({ error: "Room pricing changed concurrently. Refresh and try again." }, { status: 409 });
     if (error?.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || error?.code === "USAGE_LIMIT_UNAVAILABLE") {
       return NextResponse.json({ error: error.code, message: error.message }, { status: 503 });
     }
@@ -213,6 +223,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
             hotelId: true,
             number: true,
             isActive: true,
+            status: true,
             reservationRooms: {
               where: {
                 reservation: {
@@ -230,6 +241,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
         if (!existing) throw new RoomRemovalError("Room not found.", 404);
         if (!existing.isActive) return existing;
+        if (existing.status === "OCCUPIED") throw new RoomRemovalError("An occupied room cannot be removed. Resolve its stay status first.", 409);
 
         const blockingReservation = existing.reservationRooms[0]?.reservation;
         if (blockingReservation) {
@@ -239,11 +251,13 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
           );
         }
 
-        return tx.room.update({
+        const removed = await tx.room.update({
           where: { id_hotelId: { id, hotelId } },
           data: { isActive: false, status: "OUT_OF_ORDER" },
           select: { id: true, number: true, isActive: true },
         });
+        await recordAudit({ hotelId, userId: tenant.userId, action: "ROOM_DEACTIVATED", entity: "Room", entityId: id, metadata: { from: existing.status, to: "OUT_OF_ORDER" } }, tx, { strict: true });
+        return removed;
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,

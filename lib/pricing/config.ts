@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { assertConfiguredPricingNumbers } from "./numeric-integrity";
 import {
   DEFAULT_PRICING_SETTINGS,
   type HotelPricingConfig,
@@ -118,10 +120,15 @@ export async function loadPricingConfig(
   currency: string,
   client?: unknown
 ): Promise<HotelPricingConfig> {
+  if (!client) {
+    // The raw integrity check and all config reads share one snapshot.
+    return prisma.$transaction(tx => loadPricingConfig(hotelId, currency, tx), { isolationLevel: "RepeatableRead" });
+  }
   const source = clientFor(client);
   // Check the shape once, with a message that names the whole contract, before
   // any individual read can fail with a bare TypeError.
   assertPricingDelegates(source, "pricing configuration read");
+  await assertConfiguredPricingNumbers(source as unknown as Prisma.TransactionClient, hotelId);
 
   const [settingsRow, roomTypes, occupancies, roomTypeOccupancies, mealPlans, mealPlanRoomTypes, adjustments, extraBeds, childRules, taxes, hotels] =
     await Promise.all([

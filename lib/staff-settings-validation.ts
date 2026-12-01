@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readBoundedText } from "@/lib/bounded-request-body";
 import { passwordProblem } from "@/lib/password";
 
 const roles = ["HOTEL_OWNER", "HOTEL_ADMIN", "MANAGER", "RECEPTIONIST", "ACCOUNTANT", "HOUSEKEEPER", "WAITER", "CASHIER", "TECHNICIAN"] as const;
@@ -22,7 +23,9 @@ export const staffUpdateSchema = nonempty(z.strictObject({ role: staffRole.optio
   if (value.reinvite === true && Object.keys(value).length !== 1) ctx.addIssue({ code: "custom", path: ["reinvite"], message: "Re-invitation cannot be combined with other updates." });
   if (value.isActive !== undefined && value.status !== undefined && (value.isActive !== (value.status === "ACTIVE"))) ctx.addIssue({ code: "custom", path: ["status"], message: "Status and active flag conflict." });
 }));
-export const housekeepingSchema = nonempty(z.strictObject({ status: z.enum(["NEEDS_CLEANING", "IN_PROGRESS", "READY_FOR_INSPECTION", "READY"]).optional(), priority: z.enum(["low", "normal", "high"]).optional(), assigneeId: z.string().max(200).nullable().optional() }));
+export const housekeepingSchema = nonempty(z.strictObject({ status: z.enum(["NEEDS_CLEANING", "IN_PROGRESS", "READY_FOR_INSPECTION", "READY"]).optional(), priority: z.enum(["low", "normal", "high"]).optional(), assigneeId: z.string().max(200).nullable().optional(), maintenanceIssue: z.string().trim().min(5).max(2000).optional() }).superRefine((value, ctx) => {
+  if (value.maintenanceIssue !== undefined && (value.status !== "NEEDS_CLEANING" || value.priority !== undefined || value.assigneeId !== undefined)) ctx.addIssue({ code: "custom", path: ["maintenanceIssue"], message: "Report an inspection defect with NEEDS_CLEANING and no other changes." });
+}));
 // Client-supplied hotelId is accepted for compatibility but is never used for authorization or writes.
 export const settingsSchema = nonempty(z.strictObject({ hotelId: z.unknown().optional(), name: hotelName.optional(), email: contactEmail, phone: optionalText(100), address: optionalText(2000), currency: currency.optional(), timezone: timezone.optional() }));
 const slug = z.string().trim().max(60).refine(v => !v || (v.length >= 2 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.toLowerCase())), "Invalid workspace slug.");
@@ -34,7 +37,7 @@ export const passwordSchema = z.strictObject({ currentPassword: z.string().min(1
 export const emptySchema = z.strictObject({});
 export const INVALID_JSON = Symbol("invalid-json");
 export async function readMutationBody(req: Request, allowEmpty = false): Promise<unknown> {
-  try { const text = await req.text(); return allowEmpty && !text.trim() ? {} : JSON.parse(text); }
+  try { const text = await readBoundedText(req, 64 * 1024); return allowEmpty && !text.trim() ? {} : JSON.parse(text); }
   catch { return INVALID_JSON; }
 }
 function invalid(issues: readonly { code: string; path: PropertyKey[]; message: string }[], onboarding: boolean) {

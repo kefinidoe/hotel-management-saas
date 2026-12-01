@@ -35,7 +35,7 @@ export async function PATCH(req: Request) {
   try {
     const hotel = await prisma.$transaction(async (tx) => {
       const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const previous = await tx.hotel.findUnique({ where: { id: tenant.hotelId }, select: { useModularPricing: true } });
       if (!previous) throw new Error("Hotel not found");
       const updated = await tx.hotel.update({ where: { id: tenant.hotelId }, data: validation.data, select: { useModularPricing: true } });

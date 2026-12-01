@@ -45,6 +45,7 @@ vi.mock("@/lib/prisma", () => ({
     inventoryItem: { findMany: mocks.inventoryItemFindMany },
     stockMovement: { findMany: mocks.stockMovementFindMany },
     purchase: { findMany: mocks.purchaseFindMany },
+    $transaction: async (fn: any) => fn({ expense: { findMany: mocks.expenseFindMany }, reservation: { findMany: mocks.reservationFindMany }, room: { findMany: mocks.roomFindMany }, roomType: { findMany: mocks.roomTypeFindMany }, inventoryItem: { findMany: mocks.inventoryItemFindMany }, stockMovement: { findMany: mocks.stockMovementFindMany }, purchase: { findMany: mocks.purchaseFindMany }, $queryRaw: async () => [{ invalid: false }] }),
   },
 }));
 vi.mock("@/components/expenses/ExpensesClient", () => ({ default: () => null }));
@@ -138,6 +139,7 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     });
 
     const wrapper = (await ExpensesPage()) as any;
+    expect(wrapper.props.children.props.currency).toBe("KES");
     expect(wrapper.props.hotelId).toBe("hotel-a");
     expect(wrapper.props.actorId).toBe("user-a");
     const element = wrapper.props.children;
@@ -173,12 +175,13 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
       }));
     });
 
-    const element = (await GuestsPage()) as any;
+    const wrapper = (await GuestsPage()) as any;
+    const element = wrapper.props.children;
 
     const query = mocks.guestFindMany.mock.calls[0][0];
     expect(query.where.hotelId).toBe("hotel-a");
     expect(query.include.reservations.where).toEqual({ hotelId: "hotel-a" });
-    expect(query.include.reservations.include.rooms.where).toEqual({ room: { is: { hotelId: "hotel-a" } } });
+    expect(query.include.reservations.include.rooms.where).toEqual({ hotelId: "hotel-a", room: { is: { hotelId: "hotel-a" } } });
     expect(element.props.initialGuests.map((guest: any) => guest.id)).toEqual(["guest-a"]);
     expect(element.props.initialGuests[0].currentRoom).toBe("A-1");
   });
@@ -206,7 +209,7 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     mocks.roomFindMany.mockImplementation(async (args) => byHotel(roomRows, args));
     mocks.roomTypeFindMany.mockImplementation(async (args) => byHotel(roomTypes, args));
 
-    const element = (await FrontDeskPage()) as any;
+    const element = (await FrontDeskPage()).props.children as any;
     const reservationQuery = mocks.reservationFindMany.mock.calls[0][0];
     expect(element.props.activeTenantId).toBe("hotel-a");
     expect(reservationQuery.where.hotelId).toBe("hotel-a");
@@ -236,7 +239,7 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     mocks.reservationFindMany.mockResolvedValue([row]);
     mocks.roomFindMany.mockResolvedValue([]);
     mocks.roomTypeFindMany.mockResolvedValue([]);
-    const page = (await FrontDeskPage()) as any;
+    const page = (await FrontDeskPage()).props.children as any;
     expect(page.props.arrivals[0]).toMatchObject({ requiredAmount: 5500, paidAmount: 0, balance: 5500,
       hasFolio: false, pricingLines: row.priceSnapshots[0].breakdown.lines });
   });
@@ -248,7 +251,7 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
       priceSnapshots: [{ grandTotal: 5000, discountTotal: 500, breakdown: { lines: [{ kind: "ROOM", label: "Room", amount: 5500 }] } }] }]);
     mocks.roomFindMany.mockResolvedValue([]);
     mocks.roomTypeFindMany.mockResolvedValue([]);
-    const page = (await FrontDeskPage()) as any;
+    const page = (await FrontDeskPage()).props.children as any;
     expect(page.props.arrivals[0].pricingLines).toEqual([{ label: "Room", amount: 5500 }, { label: "Discount", amount: -500 }]);
   });
 
@@ -274,12 +277,13 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
       .filter((purchase: any) => purchase.inventoryItem.hotelId === args.where.inventoryItem.is.hotelId));
 
     const wrapper = (await InventoryPage()) as any;
+    expect(wrapper.props.children.props.currency).toBe("KES");
     expect(wrapper.props.hotelId).toBe("hotel-a");
     expect(wrapper.props.actorId).toBe("user-a");
     const element = wrapper.props.children;
 
     expect(mocks.requirePageRole).toHaveBeenCalledWith(mocks.groups.MANAGEMENT, "INVENTORY");
-    expect(mocks.inventoryItemFindMany.mock.calls[0][0].where).toEqual({ hotelId: "hotel-a" });
+    expect(mocks.inventoryItemFindMany.mock.calls[0][0].where).toEqual({ hotelId: "hotel-a", isActive: true });
     expect(mocks.stockMovementFindMany.mock.calls[0][0].where.hotelId).toBe("hotel-a");
     expect(mocks.stockMovementFindMany.mock.calls[0][0].where.inventoryItem.is.hotelId).toBe("hotel-a");
     expect(mocks.purchaseFindMany.mock.calls[0][0].where.hotelId).toBe("hotel-a");
@@ -301,6 +305,7 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     mocks.roomTypeFindMany.mockImplementation(async (args) => byHotel(types, args));
 
     const element = (await RoomsPage()) as any;
+    expect(element.props.currency).toBe("KES");
 
     expect(mocks.roomFindMany.mock.calls[0][0].where.hotelId).toBe("hotel-a");
     expect(mocks.roomTypeFindMany.mock.calls[0][0].where.hotelId).toBe("hotel-a");
@@ -311,8 +316,8 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
 
   it("scopes reservation-calendar room choices to the active hotel", async () => {
     const rooms = [
-      { id: "room-a", hotelId: "hotel-a", number: "A-1", status: "AVAILABLE", roomType: { name: "A type", baseRate: 10 } },
-      { id: "room-b", hotelId: "hotel-b", number: "B-1", status: "AVAILABLE", roomType: { name: "B secret type", baseRate: 99 } },
+      { id: "room-a", hotelId: "hotel-a", number: "A-1", status: "AVAILABLE", roomTypeId: "type-a", roomType: { name: "A type", baseRate: 10 } },
+      { id: "room-b", hotelId: "hotel-b", number: "B-1", status: "AVAILABLE", roomTypeId: "type-b", roomType: { name: "B secret type", baseRate: 99 } },
     ];
     const types = [
       { id: "type-a", hotelId: "hotel-a", name: "A type", baseRate: 10, mealPlan: "BED_ONLY" },
@@ -321,7 +326,7 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
     mocks.roomFindMany.mockImplementation(async (args) => byHotel(rooms, args));
     mocks.roomTypeFindMany.mockImplementation(async (args) => byHotel(types, args));
 
-    const element = (await ReservationsPage()) as any;
+    const element = (await ReservationsPage()).props.children as any;
 
     expect(mocks.requirePageRole).toHaveBeenCalledWith(mocks.groups.GUEST_STAYS, "RESERVATIONS");
     expect(mocks.roomFindMany.mock.calls[0][0].where.hotelId).toBe("hotel-a");

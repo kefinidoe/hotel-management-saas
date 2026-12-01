@@ -399,6 +399,7 @@ describe("Phase 4: Multi-Tenant Context & Access Control", () => {
     });
 
     it("rejects switching to a hotel where the user has no active membership", async () => {
+      mockPrismaUser.findUnique.mockResolvedValueOnce(activeUser);
       const { POST } = await import("../../app/api/auth/switch-hotel/route");
       mockGetServerSession.mockResolvedValueOnce({ user: { id: "user-123" } });
       mockPrismaHotelMembership.findUnique.mockResolvedValueOnce(null);
@@ -435,7 +436,17 @@ describe("Phase 4: Multi-Tenant Context & Access Control", () => {
       expect(mockPrismaHotelMembership.findUnique).not.toHaveBeenCalled();
     });
 
+    it("does not set a workspace cookie for an inactive account or changed actor", async () => {
+      const { POST } = await import("../../app/api/auth/switch-hotel/route");
+      mockGetServerSession.mockResolvedValue({ user: { id: "user-123" } });
+      const make = (headers: Record<string, string>) => new Request("http://localhost:3000/api/auth/switch-hotel", { method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json", ...headers }, body: JSON.stringify({ hotelId: "hotel-alpha" }) });
+      const changed = await POST(make({ "x-expected-actor-id": "other" })); expect(changed.status).toBe(409); expect(changed.cookies.get("active_hotel_id")).toBeUndefined();
+      mockPrismaUser.findUnique.mockResolvedValueOnce({ isActive: false });
+      const inactive = await POST(make({ "x-expected-actor-id": "user-123" })); expect(inactive.status).toBe(403); expect(inactive.cookies.get("active_hotel_id")).toBeUndefined();
+      expect(mockPrismaHotelMembership.findUnique).not.toHaveBeenCalled();
+    });
     it("sets active_hotel_id cookie when switching to valid operational hotel", async () => {
+      mockPrismaUser.findUnique.mockResolvedValueOnce(activeUser);
       const { POST } = await import("../../app/api/auth/switch-hotel/route");
       mockGetServerSession.mockResolvedValueOnce({ user: { id: "user-123" } });
       mockPrismaHotelMembership.findUnique.mockResolvedValueOnce(activeMembership);

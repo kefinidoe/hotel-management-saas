@@ -1,12 +1,22 @@
 "use client";
 
 import type { RoomStatus } from "@prisma/client";
-import { ROOM_STATUSES, roomStatusClasses } from "@/lib/room-status";
+import { roomStatusClasses } from "@/lib/room-status";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X, Settings2 } from "lucide-react";
 import clsx from "clsx";
-import { apiErrorMessage, requestJson } from "@/lib/client-api";
+import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
+
+function outcomeUncertain(error: unknown) {
+  return !(error instanceof ApiRequestError) || error.kind === "network" || error.kind === "invalid-response" || (error.status !== undefined && error.status >= 500);
+}
+
+function requireMutationResult(value: unknown, kind: "id" | "ok", expectedId?: string) {
+  const data = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const valid = kind === "ok" ? data.ok === true : typeof data.id === "string" && data.id.length > 0 && (!expectedId || data.id === expectedId);
+  if (!valid) throw new ApiRequestError("Invalid mutation response.", { kind: "invalid-response" });
+}
 import { MEAL_PLANS, MEAL_PLAN_LABELS, type MealPlanCode } from "@/lib/tariffs";
 
 type Room = {
@@ -36,7 +46,6 @@ type RoomType = {
   mealPlan: string | null;
 };
 
-const STATUS_OPTIONS = ROOM_STATUSES;
 
 function statusClasses(status: string) {
   return roomStatusClasses(status as RoomStatus);
@@ -44,11 +53,13 @@ function statusClasses(status: string) {
 
 export default function RoomsClient({
   initialRooms,
+  currency = "currency unavailable",
   initialRoomTypes,
   canManage,
   useModularPricing = false,
 }: {
   initialRooms: Room[];
+  currency?: string;
   initialRoomTypes: RoomType[];
   canManage: boolean;
   useModularPricing?: boolean;
@@ -65,11 +76,12 @@ export default function RoomsClient({
 
   return (
     <div>
+      <p className="mb-3 text-xs text-text-secondary">Rates are shown using the hotel currency at page load ({currency}); rate records do not independently establish historical currency. No conversion is performed.</p>
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1>Rooms</h1>
           <p className="text-text-secondary text-sm mt-1">
-            {initialRooms.length} rooms across floors 1–4. Bookable as Single, Double, or Twin.
+            {initialRooms.length} {initialRooms.length === 1 ? "room" : "rooms"}
           </p>
         </div>
         {canManage && (
@@ -119,35 +131,7 @@ export default function RoomsClient({
                 </span>
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <div className="flex items-center gap-2 rounded-xl border border-border bg-bg/60 px-2.5 py-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 text-xs">
-                    ♨
-                  </span>
-                  <span className="text-[11px] font-medium text-text-secondary">Hot shower</span>
-                </div>
-
-                <div className="flex items-center gap-2 rounded-xl border border-border bg-bg/60 px-2.5 py-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 text-xs">
-                    ▣
-                  </span>
-                  <span className="text-[11px] font-medium text-text-secondary">Study table</span>
-                </div>
-
-                <div className="flex items-center gap-2 rounded-xl border border-border bg-bg/60 px-2.5 py-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 text-xs">
-                    Wi
-                  </span>
-                  <span className="text-[11px] font-medium text-text-secondary">Free Wi-Fi</span>
-                </div>
-
-                <div className="flex items-center gap-2 rounded-xl border border-border bg-bg/60 px-2.5 py-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 text-xs">
-                    TV
-                  </span>
-                  <span className="text-[11px] font-medium text-text-secondary">TV</span>
-                </div>
-              </div>
+              <p className="mt-4 text-sm text-text-secondary">{room.roomTypeName}</p>
 
               <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
                 <span className="text-xs text-text-muted">
@@ -183,6 +167,7 @@ export default function RoomsClient({
 
       {canManage && addRoomOpen && (
         <AddRoomModal
+          currency={currency}
           roomTypes={initialRoomTypes}
           onClose={() => setAddRoomOpen(false)}
           onSaved={refresh}
@@ -192,6 +177,7 @@ export default function RoomsClient({
 
       {canManage && manageTypesOpen && (
         <RoomTypesModal
+          currency={currency}
           useModularPricing={useModularPricing}
           roomTypes={initialRoomTypes}
           onClose={() => setManageTypesOpen(false)}
@@ -207,17 +193,19 @@ function ModalShell({
   title,
   onClose,
   children,
+  busy = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  busy?: boolean;
 }) {
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
       <div className="card w-full max-w-md max-h-[85vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2>{title}</h2>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary">
+          <button type="button" onClick={onClose} disabled={busy} aria-label={`Close ${title}`} className="text-text-secondary hover:text-text-primary disabled:opacity-50">
             <X size={18} />
           </button>
         </div>
@@ -232,42 +220,57 @@ function inputClass() {
 }
 
 function AddRoomModal({
+  currency,
   roomTypes,
   onClose,
   onSaved,
-  onError,
+  onError: onParentError,
 }: {
   roomTypes: RoomType[];
+  currency: string;
   onClose: () => void;
   onSaved: () => void;
   onError: (e: string | null) => void;
 }) {
+  const [localError, setLocalError] = useState<string | null>(null);
+  function onError(message: string | null) {
+    setLocalError(message);
+    if (message === null) onParentError(null);
+  }
   const [number, setNumber] = useState("");
   const [floor, setFloor] = useState("");
   const [roomTypeId, setRoomTypeId] = useState(roomTypes[0]?.id ?? "");
   const [loading, setLoading] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || uncertain) return;
     setLoading(true);
     onError(null);
     try {
-      await requestJson<{ id: string }>("/api/rooms", {
+      const result = await requestJson<unknown>("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ number, floor, roomTypeId }),
       });
+      requireMutationResult(result, "id");
       onSaved();
       onClose();
     } catch (saveError) {
-      onError(apiErrorMessage(saveError, "Could not add room."));
+      if (outcomeUncertain(saveError)) {
+        setUncertain(true);
+        onSaved();
+        onError("The outcome is uncertain. Close this dialog and check the room list before trying again.");
+      } else onError(apiErrorMessage(saveError, "Could not add room."));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <ModalShell title="Add Room" onClose={onClose}>
+    <ModalShell title="Add Room" onClose={onClose} busy={loading}>
+      {localError && <p role="alert" className="mb-3 text-sm text-danger">{localError}</p>}
       <form onSubmit={submit} className="space-y-3">
         <div>
           <label className="block text-sm font-medium mb-1.5">Room Number</label>
@@ -282,12 +285,12 @@ function AddRoomModal({
           <select value={roomTypeId} onChange={(e) => setRoomTypeId(e.target.value)} className={inputClass()}>
             {roomTypes.map((rt) => (
               <option key={rt.id} value={rt.id}>
-                {rt.name} — KSh {rt.baseRate.toLocaleString()}
+                {rt.name} — {currency} {rt.baseRate.toLocaleString()}
               </option>
             ))}
           </select>
         </div>
-        <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
+        <button type="submit" disabled={loading || uncertain || roomTypes.length === 0} className="btn-primary w-full mt-2">
           {loading ? "Adding..." : "Add Room"}
         </button>
       </form>
@@ -301,7 +304,7 @@ function RoomDetailModal({
   canManage,
   onClose,
   onSaved,
-  onError,
+  onError: onParentError,
 }: {
   room: Room;
   roomTypes: RoomType[];
@@ -310,24 +313,55 @@ function RoomDetailModal({
   onSaved: () => void;
   onError: (e: string | null) => void;
 }) {
-  const [status, setStatus] = useState(room.status);
+  const [localError, setLocalError] = useState<string | null>(null);
+  function onError(message: string | null) {
+    setLocalError(message);
+    if (message === null) onParentError(null);
+  }
   const [notes, setNotes] = useState(room.notes ?? "");
   const [roomTypeId, setRoomTypeId] = useState(room.roomTypeId);
   const [loading, setLoading] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  function reportFailure(error: unknown, fallback: string) {
+    if (outcomeUncertain(error)) {
+      setUncertain(true);
+      onSaved();
+      onError("The outcome is uncertain. Close this dialog and check the room status before trying again.");
+    } else onError(apiErrorMessage(error, fallback));
+  }
 
   async function save() {
+    if (loading || uncertain) return;
     setLoading(true);
     onError(null);
     try {
-      await requestJson<{ id: string }>(`/api/rooms/${room.id}`, {
+      const result = await requestJson<unknown>(`/api/rooms/${room.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ number: room.number, floor: room.floor, roomTypeId, status, notes }),
+        body: JSON.stringify({ number: room.number, floor: room.floor, roomTypeId, notes }),
       });
+      requireMutationResult(result, "id", room.id);
       onSaved();
       onClose();
     } catch (saveError) {
-      onError(apiErrorMessage(saveError, "Could not update room."));
+      reportFailure(saveError, "Could not update room.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function takeOutOfOrder() {
+    if (!confirm(`Take room ${room.number} out of order? Active reservations must be resolved first.`)) return;
+    if (loading || uncertain) return;
+    setLoading(true);
+    onError(null);
+    try {
+      const result = await requestJson<unknown>(`/api/rooms/${room.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "OUT_OF_ORDER" }) });
+      requireMutationResult(result, "id", room.id);
+      onSaved();
+      onClose();
+    } catch (holdError) {
+      reportFailure(holdError, "Could not take room out of order.");
     } finally {
       setLoading(false);
     }
@@ -341,43 +375,33 @@ function RoomDetailModal({
     ) {
       return;
     }
+    if (loading || uncertain) return;
     setLoading(true);
     onError(null);
     try {
-      await requestJson<{ ok: true }>(`/api/rooms/${room.id}`, { method: "DELETE" });
+      const result = await requestJson<unknown>(`/api/rooms/${room.id}`, { method: "DELETE" });
+      requireMutationResult(result, "ok");
       onSaved();
       onClose();
     } catch (removeError) {
-      onError(apiErrorMessage(removeError, "Could not remove room from the hotel."));
+      reportFailure(removeError, "Could not remove room from the hotel.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <ModalShell title={`Room ${room.number}`} onClose={onClose}>
+    <ModalShell title={`Room ${room.number}`} onClose={onClose} busy={loading}>
+      {localError && <p role="alert" className="mb-3 text-sm text-danger">{localError}</p>}
       <div className="space-y-3">
-        <div className="rounded-control border border-border bg-bg/60 p-3 text-xs">
-          <p className="font-semibold text-text-primary">Flexible Room</p>
-          <p className="mt-1 text-text-secondary leading-relaxed">
-            This room is not tied to a single category. The receptionist chooses{' '}
-            <strong className="text-text-primary">Single, Double, or Twin</strong> and the meal plan when creating each reservation.
-          </p>
-        </div>
+        <p className="text-sm text-text-secondary">Room type: {room.roomTypeName}</p>
         <div>
-          <label className="block text-sm font-medium mb-1.5">Status</label>
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            disabled={!canManage}
-            className={inputClass()}
-          >
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s.replace("_", " ")}
-              </option>
-            ))}
-          </select>
+          <p className="block text-sm font-medium mb-1.5">Status</p>
+          <p className="text-sm">{room.status.replaceAll("_", " ")}</p>
+          <p className="text-xs text-text-secondary mt-1">Room status is managed through stays, housekeeping and maintenance.</p>
+          {canManage && ["AVAILABLE", "READY", "DIRTY", "CLEANING"].includes(room.status) && (
+            <button type="button" disabled={loading || uncertain} onClick={takeOutOfOrder} className="btn-secondary mt-2">Take out of order</button>
+          )}
         </div>
         <div>
           <label className="block text-sm font-medium mb-1.5">Notes</label>
@@ -391,10 +415,10 @@ function RoomDetailModal({
         </div>
         {canManage ? (
           <div className="flex gap-2 pt-2">
-            <button onClick={save} disabled={loading} className="btn-primary flex-1">
+            <button onClick={save} disabled={loading || uncertain} className="btn-primary flex-1">
               {loading ? "Saving..." : "Save Changes"}
             </button>
-            <button onClick={remove} disabled={loading} className="btn-secondary text-danger">
+            <button onClick={remove} disabled={loading || uncertain} className="btn-secondary text-danger">
               Remove from hotel
             </button>
           </div>
@@ -409,18 +433,25 @@ function RoomDetailModal({
 }
 
 function RoomTypesModal({
+  currency,
   useModularPricing,
   roomTypes,
   onClose,
   onSaved,
-  onError,
+  onError: onParentError,
 }: {
   roomTypes: RoomType[];
+  currency: string;
   useModularPricing: boolean;
   onClose: () => void;
   onSaved: () => void;
   onError: (e: string | null) => void;
 }) {
+  const [localError, setLocalError] = useState<string | null>(null);
+  function onError(message: string | null) {
+    setLocalError(message);
+    if (message === null) onParentError(null);
+  }
   const [name, setName] = useState("");
   const [baseRate, setBaseRate] = useState("");
   const [capacity, setCapacity] = useState("2");
@@ -429,6 +460,7 @@ function RoomTypesModal({
   const [mealPlan, setMealPlan] = useState<MealPlanCode>("BED_ONLY");
   const [editingType, setEditingType] = useState<RoomType | null>(null);
   const [loading, setLoading] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   function startEditing(roomType: RoomType) {
@@ -455,6 +487,7 @@ function RoomTypesModal({
 
   async function saveType(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || uncertain || deletingId) return;
     const numericRate = Number(baseRate);
     const numericCapacity = Number(capacity);
     if (!name.trim() || !Number.isFinite(numericRate) || numericRate < 0) {
@@ -479,58 +512,70 @@ function RoomTypesModal({
       : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity, mealPlan };
     try {
       if (editingType) {
-        await requestJson<RoomType>(`/api/room-types/${editingType.id}`, {
+        const result = await requestJson<unknown>(`/api/room-types/${editingType.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        requireMutationResult(result, "id", editingType.id);
       } else {
-        await requestJson<RoomType>("/api/room-types", {
+        const result = await requestJson<unknown>("/api/room-types", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        requireMutationResult(result, "id");
       }
       cancelEditing();
       onSaved();
     } catch (saveError) {
-      onError(apiErrorMessage(saveError, editingType ? "Could not update room type." : "Could not add room type."));
+      if (outcomeUncertain(saveError)) {
+        setUncertain(true);
+        onSaved();
+        onError("The outcome is uncertain. Close this dialog and check the room types before trying again.");
+      } else onError(apiErrorMessage(saveError, editingType ? "Could not update room type." : "Could not add room type."));
     } finally {
       setLoading(false);
     }
   }
 
   async function removeType(id: string) {
-    if (deletingId || !confirm("Delete this room type?")) return;
+    if (uncertain || loading || deletingId || !confirm("Delete this room type?")) return;
     setDeletingId(id);
     onError(null);
     try {
-      await requestJson<{ ok: true }>(`/api/room-types/${id}`, { method: "DELETE" });
+      const result = await requestJson<unknown>(`/api/room-types/${id}`, { method: "DELETE" });
+      requireMutationResult(result, "ok");
       if (editingType?.id === id) cancelEditing();
       onSaved();
     } catch (removeError) {
-      onError(apiErrorMessage(removeError, "Could not delete room type."));
+      if (outcomeUncertain(removeError)) {
+        setUncertain(true);
+        onSaved();
+        onError("The outcome is uncertain. Close this dialog and check the room types before trying again.");
+      } else onError(apiErrorMessage(removeError, "Could not delete room type."));
     } finally {
       setDeletingId(null);
     }
   }
 
   return (
-    <ModalShell title="Room Types" onClose={onClose}>
+    <ModalShell title="Room Types" onClose={onClose} busy={loading || deletingId !== null}>
+      {localError && <p role="alert" className="mb-3 text-sm text-danger">{localError}</p>}
       <div className="space-y-2 mb-4">
         {roomTypes.map((rt) => (
           <div key={rt.id} className="flex items-center justify-between gap-3 border border-border rounded-control px-3 py-2">
             <div>
               <p className="text-sm font-medium">{rt.name}</p>
               <p className="text-xs text-text-secondary">
-                KSh {rt.baseRate.toLocaleString()} · {useModularPricing ? `up to ${rt.maxAdults ?? rt.capacity} adults, ${rt.maxChildren ?? 0} children` : `sleeps ${rt.capacity} · ${rt.mealPlan ? MEAL_PLAN_LABELS[rt.mealPlan as MealPlanCode] : "no meal plan"}`}
+                {currency} {rt.baseRate.toLocaleString()} · {useModularPricing ? `up to ${rt.maxAdults ?? rt.capacity} adults, ${rt.maxChildren ?? 0} children` : `sleeps ${rt.capacity} · ${rt.mealPlan ? MEAL_PLAN_LABELS[rt.mealPlan as MealPlanCode] : "no meal plan"}`}
               </p>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => startEditing(rt)}
-                disabled={loading || deletingId !== null}
+                disabled={loading || uncertain || deletingId !== null}
                 className="text-xs text-primary-700 hover:underline disabled:opacity-50"
               >
                 Edit
@@ -538,7 +583,7 @@ function RoomTypesModal({
               <button
                 type="button"
                 onClick={() => void removeType(rt.id)}
-                disabled={loading || deletingId === rt.id}
+                disabled={loading || uncertain || deletingId !== null}
                 aria-label={`Delete ${rt.name}`}
                 className="text-text-secondary hover:text-danger disabled:opacity-50"
               >
@@ -557,7 +602,7 @@ function RoomTypesModal({
         <input placeholder="Name (e.g. Deluxe)" value={name} onChange={(e) => setName(e.target.value)} required className={inputClass()} />
         <div className="grid grid-cols-2 gap-2">
           <input
-            placeholder="Rate (KSh)"
+            placeholder={`Rate (${currency})`}
             type="number"
             min="0"
             step="0.01"
@@ -606,7 +651,7 @@ function RoomTypesModal({
               Cancel
             </button>
           )}
-          <button type="submit" disabled={loading} className="btn-primary flex-1">
+          <button type="submit" disabled={loading || uncertain || deletingId !== null} className="btn-primary flex-1">
             {loading ? (editingType ? "Saving..." : "Adding...") : (editingType ? "Save Changes" : "Add Room Type")}
           </button>
         </div>

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { passwordProblem } from "@/lib/password";
+import { readBoundedText, RequestBodyTooLarge } from "@/lib/bounded-request-body";
 import { isDatabaseConfigured } from "@/lib/db-safety-guard";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,8 +18,9 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 export async function POST(req: Request) {
   let body: any;
   try {
-    body = await req.json();
-  } catch {
+    body = JSON.parse(await readBoundedText(req, 16 * 1024));
+  } catch (error) {
+    if (error instanceof RequestBodyTooLarge) return NextResponse.json({ error: "Request body too large." }, { status: 413 });
     return NextResponse.json(
       { error: "Invalid JSON request body." },
       { status: 400 }
@@ -51,12 +54,10 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!password || password.length < 8) {
-    return NextResponse.json(
-      { error: "Password must be at least 8 characters long." },
-      { status: 400 }
-    );
-  }
+  if (phone && phone.length > 100) return NextResponse.json({ error: "Phone number must be at most 100 characters." }, { status: 400 });
+
+  const problem = passwordProblem(password);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   if (!isDatabaseConfigured()) {
     return NextResponse.json(

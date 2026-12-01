@@ -1,0 +1,32 @@
+# Stage 1 — Route, data-access and authorization progress
+
+**IN PROGRESS — route method index generated; full data-access, permission and tenant-isolation review is not complete.** This is not a security certification. The implementation work below is a narrow defense-in-depth correction; it does not close Stage 1 or the migration-adoption blockers.
+
+## Starting state and scope
+
+At start: branch `arena/ecad8ce8-hotel-management-saas`, HEAD `f5b1593c77ec5eb5cb53daa3fe01d610ea6602d2`. Full `git status --short --untracked-files=all` was recorded before changes. All existing work, including the prior menu-price correction, was preserved.
+
+Enumerated 71 API route files and 108 exported method bindings, including the NextAuth GET/POST export aliases and settings/meals POST alias. `docs/api-route-inventory.stage1.json` is a machine-readable **provisional syntax index** with source hashes, method locations, direct authentication/role/entitlement signals, direct Prisma model calls, validation signals, and test files that directly reference each route. Its missing/empty fields are **unknown**, not evidence of absent safeguards or tests. It does not fully trace helpers, middleware, NextAuth callbacks, raw SQL, Prisma nested relations, indirect tests or actual runtime behavior. Consequences remain unreviewed, so it is not the requested complete permission matrix or data-access inventory. Syntax extraction is not an independent security review. For example, the four check-in/out handlers delegate role checks to `executeCheckIn`/`executeCheckOut`, while several pricing and settings handlers use local `authorize` helpers; treating an empty direct-auth signal as a vulnerability would be wrong.
+
+## Focused traced defect: menu category ownership
+
+**FIXED AND VERIFIED at the application boundary with a disposable SQL fixture; deployed database safety remains unverified.** `POST /api/menu` obtains tenant context, checks `MANAGEMENT` and the `RESTAURANT_POS` entitlement, validates input, then previously passed client `categoryId` directly into `prisma.menuItem.create` while setting the new item's `hotelId` from the authenticated context. It did not look up the category in that hotel. The Prisma schema and migration #13 define a composite `(categoryId, hotelId)` foreign key, which should reject mismatches if correctly installed and enforced; no actual deployment was inspected, and an absent or incorrect constraint changes the outcome. In a permissive mocked persistence fixture the original handler returned 201 for a category belonging to another hotel instead of rejecting it.
+
+The route now queries `MenuCategory` by `id_hotelId` using the authenticated hotel and returns 404 when it is missing or belongs elsewhere, before creating the item. The request's own `hotelId` does not authorize access. This is defense in depth, **not** a substitute for the database FK: the check and insert are separate operations and concurrency and schema drift require a correctly enforced database constraint. We do not claim to have reproduced a production cross-tenant write.
+
+New isolated tests cover cross-hotel rejection, authorized creation, forged hotel input, role denial, unauthenticated and entitlement-denied requests. A separate test executes the real route with a small hand-written in-memory PGlite schema and SQL-backed test adapter, deliberately without an FK, to check actual persistence/non-persistence; authentication and the Prisma API are doubles. No repository migration was executed. This does not prove native Prisma/PostgreSQL behavior or concurrent integrity. The pre-existing subscription test double was extended with a scoped category lookup without weakening its assertion, and the prior menu-price test fixture was adapted to supply a category.
+
+## Prioritized open register
+
+1. **BLOCKED — migration and deployed database guarantees.** Correctness of actual composite FKs, #19's overwrite behavior, complete migration effect registry, data-history provenance, concurrency exclusion and independent review are unresolved. Do not enable adoption or run migrations. The application lookup above cannot prove or repair deployed DB constraints.
+2. **NOT YET INVESTIGATED — route-level authorization and isolation.** The index records candidates, not verified policies. All 108 method bindings and their indirect services, relation includes, raw SQL and page data access require method-by-method review. High priority: payments/reversals/folios/POS, reservations/concurrency, guest personal data, inventory and role boundaries.
+3. **NOT YET INVESTIGATED — financial and operational workflow correctness.** No end-to-end payment/refund, reservation, inventory, subscription or recovery flows were verified in this stage. Correctness of idempotency, concurrent changes and downstream integrations remains unknown.
+4. **NOT YET INVESTIGATED — release quality.** Full build, full test suite, browser behavior, performance and mobile accessibility remain unverified. Two pre-existing lint warnings remain.
+
+## Verification and files
+
+Before correction the isolated mocked category-boundary test had **1 failure and 2 passes**; the failing case received 201 rather than 404. After correction: five targeted suites (menu-category mock and SQL-backed fixture, menu-price, affected tenant routes, subscription entitlements) passed **106 tests**. TypeScript passed; lint passed with the same two warnings; `git diff --check` passed. These results are targeted, not evidence that all routes are secure. Fixture DDL creates only disposable in-memory test tables; no historical migrations, baseline or adoption commands ran. No remote database, Supabase, staging or production was contacted.
+
+Changed this stage: `app/api/menu/route.ts`, `__tests__/restaurant/menu-price-validation.test.ts`, and `__tests__/subscriptions/subscription-entitlements.test.ts`. Added `__tests__/restaurant/menu-category-isolation.test.ts`, `__tests__/restaurant/menu-category-isolation-pglite.test.ts`, `docs/api-route-inventory.stage1.json`, and this report. No historical SQL or adoption tooling was changed.
+
+Next: manually trace prioritized payment and reservation routes and their helpers against the provisional index, independently verify method-level authorization and tenant predicates, and implement and test the next reproducible defect without broad rewrites. The complete requested route, data-access, authorization and test-coverage matrices remain outstanding.

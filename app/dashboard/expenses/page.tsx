@@ -1,8 +1,10 @@
 import { DurableMutationProvider } from "@/components/recovery/DurableMutationProvider";
 import { prisma } from "@/lib/prisma";
+import { readExpenseList, InvalidExpenseListError } from "@/lib/expense-list";
 import ExpensesClient from "@/components/expenses/ExpensesClient";
 import { requirePageRole } from "@/lib/page-auth";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
+import { reportDateKey } from "@/lib/reporting";
 
 export const dynamic = "force-dynamic";
 
@@ -11,23 +13,12 @@ export default async function ExpensesPage() {
   // tenant context before any Prisma query is made.
   const tenant = await requirePageRole(ROLE_GROUPS.ALL_STAFF, "EXPENSES");
 
-  const expenses = await prisma.expense.findMany({
-    where: { hotelId: tenant.hotelId, ...(hasRole(tenant.role, ROLE_GROUPS.FINANCIAL_REPORTS) ? {} : { requestedById: tenant.userId }) },
-    include: {
-      requestedBy: {
-        select: {
-          name: true,
-          memberships: {
-            where: { hotelId: tenant.hotelId },
-            select: { id: true },
-            take: 1,
-          },
-        },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  });
+  let expenses: Awaited<ReturnType<typeof readExpenseList>>;
+  try { expenses = await readExpenseList(prisma, tenant.hotelId, hasRole(tenant.role, ROLE_GROUPS.FINANCIAL_REPORTS) ? null : tenant.userId); }
+  catch (error) {
+    if (error instanceof InvalidExpenseListError) return <div role="alert"><h1>Expenses unavailable</h1><p>Expense data is inconsistent. Contact an administrator before relying on this list.</p></div>;
+    throw error;
+  }
 
   const initialExpenses = expenses.map((e) => ({
     id: e.id,
@@ -44,21 +35,12 @@ export default async function ExpensesPage() {
     createdAt: e.createdAt.toISOString(),
   }));
 
-  const startOfMonth = new Date();
-  startOfMonth.setDate(1);
-  startOfMonth.setHours(0, 0, 0, 0);
-
-  const approvedThisMonth = initialExpenses
-    .filter((e) => e.status === "APPROVED" && new Date(e.createdAt) >= startOfMonth)
-    .reduce((s, e) => s + e.amount, 0);
-  const pendingCount = initialExpenses.filter((e) => e.status === "PENDING_APPROVAL").length;
-
   return (
     <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}>
     <ExpensesClient
+      currency={tenant.hotel.currency}
       initialExpenses={initialExpenses}
-      approvedThisMonth={approvedThisMonth}
-      pendingCount={pendingCount}
+      currentMonth={reportDateKey(new Date()).slice(0, 7)}
       currentUserRole={tenant.role}
     />
     </DurableMutationProvider>

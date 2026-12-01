@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import { Plus, Trash2, X, Shield, AlertCircle, Check } from "lucide-react";
 
 export type StaffRow = {
@@ -15,6 +16,9 @@ export type StaffRow = {
   isActive: boolean;
   /** True while the account holder has not yet accepted the invitation. */
   invitationPending?: boolean;
+  /** The latest unaccepted invitation is expired or has an invalid/future date. */
+  invitationExpired?: boolean;
+  invitationVersion?: string | null;
   lastLoginAt: string | null;
   createdAt: string;
 };
@@ -35,18 +39,38 @@ export default function StaffClient({
   initialStaff,
   currentUserId,
   currentUserRole,
+  activeHotelId,
 }: {
   initialStaff: StaffRow[];
   currentUserId: string | null;
   currentUserRole: string | null;
+  activeHotelId: string;
 }) {
+  const { submit: submitDurable, blocked: recoveryBlocked } = useDurableMutation();
   const [staff, setStaff] = useState<StaffRow[]>(initialStaff);
   const [addOpen, setAddOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<StaffRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [needsReview, setNeedsReview] = useState(false);
+  const [mutationBusy, setMutationBusy] = useState(false);
+  const mutationInFlight = useRef(false);
+  const reviewRequired = useRef(false);
+  function beginMutation() {
+    if (mutationInFlight.current || reviewRequired.current || recoveryBlocked) return false;
+    mutationInFlight.current = true;
+    setMutationBusy(true);
+    return true;
+  }
+  function endMutation() { mutationInFlight.current = false; setMutationBusy(false); }
+  function requireReview() {
+    reviewRequired.current = true;
+    setNeedsReview(true);
+    setActionError("The staff change could not be confirmed or the list is stale. Refresh and independently verify the membership before trying another change.");
+  }
 
+  const contextHeaders = { "x-expected-hotel-id": activeHotelId, "x-expected-actor-id": currentUserId || "" };
   const isOwner = currentUserRole === "HOTEL_OWNER";
   const canManageStaff = isOwner || currentUserRole === "HOTEL_ADMIN";
 
@@ -55,32 +79,39 @@ export default function StaffClient({
     ? ALL_ROLES
     : ALL_ROLES.filter((r) => r.value !== "HOTEL_OWNER");
 
-  async function updateRole(id: string, role: string) {
+  async function updateRole(member: StaffRow, role: string) {
+    const { id } = member;
+    if (!beginMutation()) return;
     setBusyId(id);
     setActionMessage(null);
     setActionError(null);
 
     try {
-      const res = await fetch(`/api/staff/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
+      const res = await submitDurable("STAFF_MEMBERSHIP_UPDATE", `/api/staff/${id}`, "PATCH", { expectedRole: member.role, expectedStatus: member.status, data: { role } });
       const data = await res.json();
       if (!res.ok) {
-        setActionError(data.error || "Could not update staff role.");
+        if (res.status === 404 || res.status === 409 || res.status >= 500) requireReview();
+        else setActionError(data.error || "Could not update staff role.");
         return;
       }
+      if (data.id !== id || data.role !== role) throw new Error("Invalid staff response");
       setStaff((prev) => prev.map((s) => (s.id === id ? { ...s, role } : s)));
       setActionMessage("Staff role updated successfully.");
     } catch {
-      setActionError("Network error while updating role.");
+      requireReview();
     } finally {
       setBusyId(null);
+      endMutation();
     }
   }
 
-  async function toggleStatus(id: string, currentStatus: string) {
+  async function toggleStatus(member: StaffRow) {
+    const { id, status: currentStatus } = member;
+    if (member.invitationExpired && (!member.invitationVersion || member.invitationVersion.trim() !== member.invitationVersion)) {
+      requireReview();
+      return;
+    }
+    if (!beginMutation()) return;
     setBusyId(id);
     setActionMessage(null);
     setActionError(null);
@@ -88,56 +119,69 @@ export default function StaffClient({
     const newStatus = currentStatus === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
 
     try {
-      const res = await fetch(`/api/staff/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newStatus === "ACTIVE" ? { reinvite: true } : { status: newStatus }),
-      });
+      const res = newStatus === "ACTIVE"
+        ? await submitDurable("STAFF_INVITATION", `/api/staff/${id}`, "PATCH", { intent: member.invitationExpired ? "renew-expired" : "no-invitation", version: member.invitationExpired ? member.invitationVersion : null })
+        : await submitDurable("STAFF_MEMBERSHIP_UPDATE", `/api/staff/${id}`, "PATCH", { expectedRole: member.role, expectedStatus: member.status, data: { status: newStatus } });
       const data = await res.json();
       if (!res.ok) {
-        setActionError(data.error || "Could not update staff status.");
+        if (res.status === 404 || res.status === 409 || res.status >= 500) requireReview();
+        else setActionError(data.error || "Could not update staff status.");
         return;
       }
+      if (data.id !== id || data.status !== "SUSPENDED" || (newStatus === "ACTIVE" && (data.invitationPending !== true || typeof data.invitationVersion !== "string" || !data.invitationVersion.trim()))) throw new Error("Invalid staff response");
       setStaff((prev) => prev.map((s) => s.id === id
-        ? { ...s, status: "SUSPENDED", isActive: false, invitationPending: newStatus === "ACTIVE" }
+        ? { ...s, status: "SUSPENDED", isActive: false, invitationPending: newStatus === "ACTIVE", invitationExpired: false, invitationVersion: newStatus === "ACTIVE" ? data.invitationVersion : null }
         : s));
-      setActionMessage(newStatus === "ACTIVE" ? "Invitation sent; the account holder must accept before access is restored." : "Staff member suspended.");
+      setActionMessage(newStatus === "ACTIVE" ? "Invitation recorded. The account holder can accept it from their workspace list; no email delivery is confirmed." : "Staff member suspended.");
     } catch {
-      setActionError("Network error while updating status.");
+      requireReview();
     } finally {
       setBusyId(null);
+      endMutation();
     }
   }
 
   async function executeDelete(member: StaffRow) {
+    const hasInvitation = member.invitationPending || member.invitationExpired;
+    if (hasInvitation && (!member.invitationVersion || member.invitationVersion.trim() !== member.invitationVersion)) {
+      setDeleteTarget(null);
+      requireReview();
+      return;
+    }
+    if (!beginMutation()) return;
     setBusyId(member.id);
     setActionMessage(null);
     setActionError(null);
 
     try {
-      const res = await fetch(`/api/staff/${member.id}`, { method: "DELETE" });
+      const res = hasInvitation
+        ? await submitDurable("STAFF_INVITATION", `/api/staff/${member.id}`, "DELETE", { intent: "revoke-invitation", version: member.invitationVersion })
+        : await submitDurable("STAFF_MEMBERSHIP_REMOVE", `/api/staff/${member.id}`, "DELETE", { expectedRole: member.role, expectedStatus: member.status, expectedUserId: member.userId });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setActionError(data.error || "Could not remove staff member.");
+        if (res.status === 404 || res.status === 409 || res.status >= 500) requireReview();
+        else setActionError(data.error || "Could not remove staff member.");
         return;
       }
 
+      if (data.ok !== true || !["deleted", "suspended"].includes(data.mode) || (hasInvitation && data.mode !== "suspended")) throw new Error("Invalid staff response");
       if (data.mode === "deleted") {
         setStaff((prev) => prev.filter((s) => s.id !== member.id));
         setActionMessage(`${member.name} was removed from this hotel workspace.`);
       } else {
         setStaff((prev) =>
-          prev.map((s) => (s.id === member.id ? { ...s, status: "SUSPENDED", isActive: false } : s))
+          prev.map((s) => (s.id === member.id ? { ...s, status: "SUSPENDED", isActive: false, invitationPending: false, invitationExpired: false, invitationVersion: null } : s))
         );
-        setActionMessage(
-          `${member.name} has existing activity on record in this hotel. Their membership was suspended to protect historical logs.`
-        );
+        setActionMessage(hasInvitation
+          ? `The invitation for ${member.name} was revoked.`
+          : `${member.name} has existing activity on record in this hotel. Their membership was suspended to protect historical logs.`);
       }
     } catch {
-      setActionError("Network error while removing staff member.");
+      requireReview();
     } finally {
       setBusyId(null);
+      endMutation();
       setDeleteTarget(null);
     }
   }
@@ -154,6 +198,7 @@ export default function StaffClient({
         {canManageStaff && (
           <button
             onClick={() => setAddOpen(true)}
+            disabled={mutationBusy || needsReview || recoveryBlocked}
             className="btn-primary flex items-center gap-2 text-sm font-semibold shrink-0"
           >
             <Plus size={16} /> Add Staff Member
@@ -168,10 +213,12 @@ export default function StaffClient({
       )}
 
       {actionError && (
-        <div className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm flex items-center gap-2">
+        <div role="alert" className="p-3.5 rounded-xl bg-danger/10 border border-danger/20 text-danger text-sm flex items-center gap-2">
           <AlertCircle size={18} /> {actionError}
         </div>
       )}
+
+      {needsReview && <a href="/dashboard/staff" className="text-sm underline">Refresh staff list for verification</a>}
 
       <div className="card overflow-x-auto p-0 border border-border shadow-sm">
         <table className="w-full text-sm">
@@ -212,8 +259,8 @@ export default function StaffClient({
                     {canEditThisMember ? (
                       <select
                         value={s.role}
-                        onChange={(e) => updateRole(s.id, e.target.value)}
-                        disabled={busyId === s.id}
+                        onChange={(e) => updateRole(s, e.target.value)}
+                        disabled={mutationBusy || needsReview || recoveryBlocked}
                         className="rounded-control border border-border px-2 py-1 text-xs bg-surface font-medium focus:outline-none focus:ring-1 focus:ring-primary-500"
                       >
                         {assignableRoles.map((r) => (
@@ -234,10 +281,15 @@ export default function StaffClient({
                       <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-50 text-amber-700">
                         Invitation pending
                       </span>
+                    ) : s.invitationExpired ? (
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-xs text-amber-700">Invitation expired or date invalid</span>
+                        {canEditThisMember && <button type="button" onClick={() => toggleStatus(s)} disabled={mutationBusy || needsReview || recoveryBlocked} className="text-xs text-primary-700 underline disabled:opacity-40">Renew invitation</button>}
+                      </div>
                     ) : canEditThisMember ? (
                       <button
-                        onClick={() => toggleStatus(s.id, s.status)}
-                        disabled={busyId === s.id}
+                        onClick={() => toggleStatus(s)}
+                        disabled={mutationBusy || needsReview || recoveryBlocked}
                         className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
                           s.status === "ACTIVE"
                             ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
@@ -267,7 +319,7 @@ export default function StaffClient({
                         {canEditThisMember && (
                           <button
                             onClick={() => setDeleteTarget(s)}
-                            disabled={busyId === s.id}
+                            disabled={mutationBusy || needsReview || recoveryBlocked}
                             title={`Remove ${s.name} from hotel`}
                             className="inline-flex items-center gap-1 text-danger text-xs font-medium hover:underline disabled:opacity-40"
                           >
@@ -288,13 +340,18 @@ export default function StaffClient({
       {addOpen && (
         <AddStaffModal
           assignableRoles={assignableRoles}
+          contextHeaders={contextHeaders}
+          beginMutation={beginMutation}
+          endMutation={endMutation}
+          requireReview={requireReview}
+          needsReview={needsReview || recoveryBlocked}
           onClose={() => setAddOpen(false)}
           onCreated={(newMember) => {
             setAddOpen(false);
             setStaff((prev) => [...prev, newMember].sort((a, b) => a.name.localeCompare(b.name)));
             setActionMessage(
               newMember.invitationPending
-                ? `Invitation sent to ${newMember.name}. They must accept it before they can access this hotel.`
+                ? `Invitation recorded for ${newMember.name}. They can accept it from their workspace list; no email delivery is confirmed.`
                 : `Added ${newMember.name} to hotel staff.`
             );
           }}
@@ -310,12 +367,13 @@ export default function StaffClient({
               Are you sure you want to remove <strong className="text-text-primary">{deleteTarget.name}</strong> from this hotel?
             </p>
             <p className="text-xs text-text-muted mb-6 bg-bg/60 p-3 rounded-lg border border-border">
-              If they have transaction history (reservations, payments, or task logs in this hotel), their access will be suspended while preserving historical audit logs. If they have no recorded history, their membership will be permanently removed.
+              Pending or expired invitations are revoked. Otherwise, members with recorded activity are suspended; members without recorded activity may be removed.
             </p>
             <div className="flex gap-3 justify-end">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
+                disabled={mutationBusy}
                 className="btn-secondary text-sm px-4 py-2"
               >
                 Cancel
@@ -323,7 +381,7 @@ export default function StaffClient({
               <button
                 type="button"
                 onClick={() => executeDelete(deleteTarget)}
-                disabled={busyId === deleteTarget.id}
+                disabled={mutationBusy || needsReview || recoveryBlocked}
                 className="btn-primary !bg-danger hover:!bg-danger/90 !border-danger text-sm px-4 py-2"
               >
                 {busyId === deleteTarget.id ? "Processing..." : "Confirm Removal"}
@@ -338,10 +396,20 @@ export default function StaffClient({
 
 function AddStaffModal({
   assignableRoles,
+  contextHeaders,
+  beginMutation,
+  endMutation,
+  requireReview,
+  needsReview,
   onClose,
   onCreated,
 }: {
   assignableRoles: { value: string; label: string }[];
+  contextHeaders: Record<string, string>;
+  beginMutation: () => boolean;
+  endMutation: () => void;
+  requireReview: () => void;
+  needsReview: boolean;
   onClose: () => void;
   onCreated: (staff: StaffRow) => void;
 }) {
@@ -349,6 +417,8 @@ function AddStaffModal({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [inviteExistingOnly, setInviteExistingOnly] = useState(false);
+  const { submit: submitDurable } = useDurableMutation();
   const [role, setRole] = useState(assignableRoles[0]?.value || "RECEPTIONIST");
   const [department, setDepartment] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -356,29 +426,25 @@ function AddStaffModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || needsReview || !beginMutation()) return;
     setLoading(true);
     setError(null);
 
-    const res = await fetch("/api/staff", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        email,
-        phone: phone || undefined,
-        password,
-        role,
-        department: department || undefined,
-      }),
-    });
+    try {
+    const payload = { name, email, phone: phone || undefined, role, department: department || undefined };
+    const res = inviteExistingOnly
+      ? await submitDurable("STAFF_INVITATION_CREATE", "/api/staff", "POST", payload)
+      : await fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json", ...contextHeaders }, body: JSON.stringify({ ...payload, password }) });
 
-    setLoading(false);
     const data = await res.json();
     if (!res.ok) {
-      setError(data.error || "Could not add staff member.");
+      if (res.status === 409 || res.status >= 500) { requireReview(); setError("The result may be uncertain or the list is stale. Close this window, refresh and verify before another change."); }
+      else setError(data.error || "Could not add staff member.");
       return;
     }
 
+    if (typeof data.id !== "string" || !data.id || typeof data.userId !== "string" || !data.userId ||
+        data.role !== role || (res.status === 202 ? data.status !== "SUSPENDED" || data.invitationPending !== true || typeof data.invitationVersion !== "string" || !data.invitationVersion.trim() : res.status !== 201 || data.status !== "ACTIVE" || data.invitationPending === true)) throw new Error("Invalid response");
     // An existing account is invited, not added: the API answers 202 with a
     // SUSPENDED membership. Showing it as active would tell the administrator the
     // person has access when they do not.
@@ -394,9 +460,17 @@ function AddStaffModal({
       status: invitationPending ? "SUSPENDED" : "ACTIVE",
       isActive: !invitationPending,
       invitationPending,
+      invitationVersion: invitationPending ? data.invitationVersion : null,
       lastLoginAt: null,
       createdAt: new Date().toISOString(),
     });
+    } catch {
+      requireReview();
+      setError("The result is uncertain. Refresh the staff list and verify before trying again.");
+    } finally {
+      setLoading(false);
+      endMutation();
+    }
   }
 
   return (
@@ -404,7 +478,7 @@ function AddStaffModal({
       <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl border border-border">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold text-text-primary">Add Staff Member</h2>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary">
+          <button type="button" aria-label="Close add staff" disabled={loading} onClick={onClose} className="text-text-secondary hover:text-text-primary">
             <X size={18} />
           </button>
         </div>
@@ -450,7 +524,9 @@ function AddStaffModal({
             />
           </div>
 
-          <div>
+          <label className="flex gap-2 text-xs text-text-secondary"><input type="checkbox" checked={inviteExistingOnly} onChange={event => { setInviteExistingOnly(event.target.checked); if (event.target.checked) setPassword(""); }} /> Invite an existing account only, with recovery</label>
+          {inviteExistingOnly && <p className="text-xs text-text-muted">The invitee’s details are saved on this trusted device until resolved. No password is stored; no account is created if the address is not found.</p>}
+          {!inviteExistingOnly && <div>
             <label className="block text-xs font-medium text-text-secondary mb-1">
               Initial Password (new accounts only — leave blank when inviting an existing account)
             </label>
@@ -463,7 +539,7 @@ function AddStaffModal({
               placeholder="At least 8 characters"
               className="w-full rounded-control border border-border px-3 py-2 text-sm font-mono"
             />
-          </div>
+          </div>}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -497,10 +573,10 @@ function AddStaffModal({
           </p>
 
           <div className="flex gap-2 pt-2">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1">
+            <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">
               Cancel
             </button>
-            <button type="submit" disabled={loading} className="btn-primary flex-1">
+            <button type="submit" disabled={loading || needsReview} className="btn-primary flex-1">
               {loading ? "Creating..." : "Add to Hotel"}
             </button>
           </div>

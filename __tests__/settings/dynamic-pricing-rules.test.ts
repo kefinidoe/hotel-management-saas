@@ -12,7 +12,8 @@ beforeEach(() => {
   m.hotel.mockResolvedValue({ useCustomRateRules: false }); m.meals.mockResolvedValue([]); m.occupancies.mockResolvedValue([]);
   m.countMeals.mockResolvedValue(1); m.countOcc.mockResolvedValue(1); m.updateHotel.mockResolvedValue({ useCustomRateRules: true });
   m.createMeal.mockResolvedValue({ id: "meal-1" }); m.createOcc.mockResolvedValue({ id: "occ-1" }); m.updateMeal.mockResolvedValue({ count: 1 }); m.updateOcc.mockResolvedValue({ count: 1 }); m.deleteMeal.mockResolvedValue({ count: 1 }); m.deleteOcc.mockResolvedValue({ count: 1 }); m.audit.mockResolvedValue(true);
-  m.transaction.mockImplementation((fn) => fn({ $queryRaw: m.lock, hotel: { update: m.updateHotel }, mealPlanRate: { count: m.countMeals, create: m.createMeal, updateMany: m.updateMeal, deleteMany: m.deleteMeal }, occupancyRateRule: { count: m.countOcc, create: m.createOcc, updateMany: m.updateOcc, deleteMany: m.deleteOcc } }));
+  m.lock.mockImplementation(async (parts) => parts.join("").includes("AS invalid") ? [{ invalid: false }] : parts.join("").includes('UPDATE "Hotel"') ? [{ id: "hotel-a" }] : [{ locked: "" }]);
+  m.transaction.mockImplementation((fn) => fn({ $queryRaw: m.lock, hotel: { findUnique: m.hotel, update: m.updateHotel }, mealPlanRate: { findMany: m.meals, count: m.countMeals, create: m.createMeal, updateMany: m.updateMeal, deleteMany: m.deleteMeal }, occupancyRateRule: { findMany: m.occupancies, count: m.countOcc, create: m.createOcc, updateMany: m.updateOcc, deleteMany: m.deleteOcc } }));
 });
 describe("dynamic pricing rules", () => {
   it("reads only the active hotel's configuration", async () => {

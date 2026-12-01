@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { assertMealSettingsNumbers, markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
+import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import { z } from "zod";
 import { getTenantFromRoute, requireModule, requireRole, ROLE_GROUPS } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
@@ -30,14 +33,19 @@ export async function GET(req: Request) {
   const query = z.strictObject({}).safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!query.success) return NextResponse.json({ error: "Invalid request.", issues: query.error.issues }, { status: 400 });
   try {
-    const rows = await prisma.hotelMealPricing.findMany({ where: { hotelId: tenant.hotelId } });
+    const rows = await prisma.$transaction(async (tx) => {
+      await assertMealSettingsNumbers(tx, tenant.hotelId);
+      return tx.hotelMealPricing.findMany({ where: { hotelId: tenant.hotelId } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     return NextResponse.json(UNIVERSAL_MEAL_PLANS.map((mealPlan) => {
       const row = rows.find((entry) => entry.mealPlan === mealPlan);
       return { mealPlan, adultSurcharge: Number(row?.adultSurcharge ?? 0), childSurcharge: Number(row?.childSurcharge ?? 0), isActive: row?.isActive ?? (mealPlan === "ROOM_ONLY") };
-    }));
+    }), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "GET /api/settings/meals");
+    if (unavailable) return unavailable;
     console.error("Failed to load hotel meal prices", error);
-    return NextResponse.json({ error: "Could not load meal prices." }, { status: 500 });
+    return NextResponse.json({ error: "Could not load meal prices." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
 
@@ -50,12 +58,15 @@ export async function PUT(req: Request) {
   try {
     const saved = await prisma.$transaction(async (tx) => {
       const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      // PostgreSQL advisory locks return void; cast so Prisma can decode the
+      // result while retaining the same transaction-scoped lock.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const row = await tx.hotelMealPricing.upsert({
         where: { hotelId_mealPlan: { hotelId: tenant.hotelId, mealPlan } },
         create: { hotelId: tenant.hotelId, mealPlan, adultSurcharge, childSurcharge, isActive },
         update: { adultSurcharge, childSurcharge, isActive },
       });
+      await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "MEAL_PRICING_UPDATED", entity: "HotelMealPricing", entityId: row.id, metadata: { mealPlan, adultSurcharge, childSurcharge, isActive } }, tx, { strict: true });
       return row;
     });

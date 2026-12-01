@@ -19,44 +19,40 @@ export async function GET() {
     return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
   }
 
-  const memberships = await prisma.hotelMembership.findMany({
-    where: {
-      userId: session.user.id,
-      status: "ACTIVE",
-      hotel: {
-        status: { in: ["ACTIVE", "TRIALING"] },
-      },
-    },
-    include: {
-      hotel: {
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          status: true,
+  try {
+    // A workspace must not disappear or appear twice when an invitation is
+    // resolved between the active-membership and pending-invitation reads.
+    const { memberships, pendingInvitations } = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: session.user.id }, select: { isActive: true } });
+      if (!user?.isActive) throw new Error("ACCOUNT_INACTIVE");
+      const memberships = await tx.hotelMembership.findMany({
+        where: {
+          userId: session.user.id,
+          status: "ACTIVE",
+          hotel: { status: { in: ["ACTIVE", "TRIALING"] } },
         },
-      },
-    },
-    orderBy: {
-      hotel: {
-        name: "asc",
-      },
-    },
-  });
+        include: { hotel: { select: { id: true, name: true, slug: true, status: true } } },
+        orderBy: { hotel: { name: "asc" } },
+      });
+      const pendingInvitations = await listPendingInvitations(session.user.id, tx);
+      return { memberships, pendingInvitations };
+    }, { isolationLevel: "RepeatableRead" });
 
-  // Invitations are listed separately: they are memberships the signed-in user
-  // has been offered but has not accepted, so they must never be switchable.
-  const pendingInvitations = await listPendingInvitations(session.user.id);
-
-  return NextResponse.json({
-    memberships: memberships.map((m) => ({
-      id: m.id,
-      hotelId: m.hotelId,
-      hotelName: m.hotel.name,
-      hotelSlug: m.hotel.slug,
-      role: m.role,
-      status: m.status,
-    })),
-    pendingInvitations,
-  });
+    return NextResponse.json({
+      actorId: session.user.id,
+      memberships: memberships.map((m) => ({
+        id: m.id,
+        hotelId: m.hotelId,
+        hotelName: m.hotel.name,
+        hotelSlug: m.hotel.slug,
+        role: m.role,
+        status: m.status,
+      })),
+      pendingInvitations,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    if (error instanceof Error && error.message === "ACCOUNT_INACTIVE") return NextResponse.json({ error: "ACCOUNT_INACTIVE" }, { status: 403 });
+    console.error("Could not read membership snapshot:", error);
+    return NextResponse.json({ error: "Could not retrieve memberships and invitations." }, { status: 500 });
+  }
 }

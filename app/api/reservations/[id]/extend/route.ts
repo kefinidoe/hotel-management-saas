@@ -1,10 +1,13 @@
+import { assertStayFinancialInputs, InvalidStayFinancialInputError } from "@/lib/stay-financial-integrity";
+import { assertFolioFinancialLinks, assertFolioFinancialNumbers, InvalidFinancialNumericError, InvalidFinancialLinkError } from "@/lib/financial-numeric-integrity";
+import { advanceFinancialRevisionForFolio } from "@/lib/financial-revision";
 import { ROOM_BLOCKING_RESERVATION_STATUSES } from "@/lib/reservation-status";
 import { validateRoomStayMutation } from "@/lib/room-stay-mutation-validation";
 import { reservationExtensionSchema } from "@/lib/reservation-extension-validation";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
-import { folioTotals, roundMoney, stayNights } from "@/lib/billing";
+import { folioTotalsExact, roundMoney, stayNights } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { formatDisplayDate } from "@/lib/dates";
 import { AuditPersistenceError, recordAudit } from "@/lib/audit";
@@ -79,6 +82,10 @@ export async function POST(
         await tx.$queryRaw<Array<{ locked: string }>>`
           SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked
         `;
+
+        await assertStayFinancialInputs(tx, hotelId, id);
+        await assertFolioFinancialNumbers(tx, hotelId, { reservationId: id });
+        await assertFolioFinancialLinks(tx, hotelId, { reservationId: id });
 
         // Re-read after the lock: dates, rooms and the open folio may all have
         // changed while this request waited.
@@ -232,6 +239,8 @@ export async function POST(
           folioItemIds.push(item.id);
         }
 
+        await advanceFinancialRevisionForFolio(tx, hotelId, folio.id);
+
         const extension = await tx.reservationExtension.create({
           data: {
             hotelId,
@@ -282,11 +291,11 @@ export async function POST(
           { strict: true }
         );
 
-        const currentTotals = folioTotals(
-          folio.items.map((item) => Number(item.total)),
-          folio.payments.map((payment) => Number(payment.amount))
+        const currentTotals = folioTotalsExact(
+          folio.items.map((item) => String(item.total)),
+          folio.payments.map((payment) => String(payment.amount))
         );
-        const required = roundMoney(currentTotals.required + additionalCharge);
+        const required = currentTotals.required.plus(String(additionalCharge));
 
         return {
           extensionId: extension.id,
@@ -296,9 +305,9 @@ export async function POST(
           nightlyRate: rooms[0].nightlyRate,
           currency,
           previousCheckOut: reservation.checkOutDate.toISOString(),
-          required,
-          paid: currentTotals.paid,
-          balance: roundMoney(required - currentTotals.paid),
+          required: required.toNumber(),
+          paid: currentTotals.paid.toNumber(),
+          balance: required.minus(currentTotals.paid).toNumber(),
           checkOutDate: newCheckOut.toISOString(),
           priceVersion: bookingVersion?.version ?? null,
         };
@@ -313,6 +322,9 @@ export async function POST(
 
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
+    if (error instanceof InvalidStayFinancialInputError || error instanceof InvalidFinancialNumericError || error instanceof InvalidFinancialLinkError) {
+      return NextResponse.json({ error: "Stay financial data is inconsistent. Review it before extending." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+    }
     if (error instanceof ExtensionError) {
       return NextResponse.json(
         { error: error.message, ...(error.code ? { code: error.code } : {}) },

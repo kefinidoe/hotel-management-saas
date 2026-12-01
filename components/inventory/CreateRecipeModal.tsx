@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
+import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
 import type { InventoryItemRow } from "./InventoryClient";
 
 type MenuItemOption = { id: string; name: string; categoryName: string };
@@ -9,10 +10,14 @@ type IngredientRow = { inventoryItemId: string; quantity: string };
 
 export default function CreateRecipeModal({
   inventoryItems,
+  hotelId,
+  actorId,
   onClose,
   onCreated,
 }: {
   inventoryItems: InventoryItemRow[];
+  hotelId: string;
+  actorId: string;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -22,13 +27,22 @@ export default function CreateRecipeModal({
   const [rows, setRows] = useState<IngredientRow[]>([{ inventoryItemId: "", quantity: "" }]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [menuError, setMenuError] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   useEffect(() => {
-    fetch("/api/menu")
-      .then((r) => r.json())
-      .then((categories: { name: string; items: { id: string; name: string }[] }[]) => {
-        setMenuItems(categories.flatMap((c) => c.items.map((i) => ({ id: i.id, name: i.name, categoryName: c.name }))));
-      });
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const value = await requestJson<unknown>("/api/menu", { signal: controller.signal, cache: "no-store" });
+        if (!Array.isArray(value) || !value.every(c => c && typeof c.name === "string" && Array.isArray(c.items) && c.items.every((i: unknown) => i && typeof i === "object" && typeof (i as MenuItemOption).id === "string" && typeof (i as MenuItemOption).name === "string"))) throw new Error("Invalid menu response");
+        setMenuItems(value.flatMap(c => c.items.map((i: { id: string; name: string }) => ({ id: i.id, name: i.name, categoryName: c.name }))));
+      } catch {
+        if (!controller.signal.aborted) setMenuError("Could not load menu items. Close and reopen to retry.");
+      }
+    })();
+    return () => controller.abort();
   }, []);
 
   function updateRow(idx: number, patch: Partial<IngredientRow>) {
@@ -45,6 +59,7 @@ export default function CreateRecipeModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (inFlight.current || loading || uncertain || menuError) return;
     setError(null);
     const ingredients = rows
       .filter((r) => r.inventoryItemId && r.quantity)
@@ -53,19 +68,23 @@ export default function CreateRecipeModal({
       setError("Pick a menu item and at least one ingredient.");
       return;
     }
+    inFlight.current = true;
     setLoading(true);
-    const res = await fetch("/api/recipes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ menuItemId, portions: Number(portions) || 1, ingredients }),
-    });
-    setLoading(false);
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Could not create the recipe.");
-      return;
-    }
-    onCreated();
+    try {
+      const data = await requestJson<{ id?: unknown }>("/api/recipes", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId },
+        body: JSON.stringify({ menuItemId, portions: Number(portions) || 1, ingredients }),
+      });
+      if (typeof data.id !== "string") throw new Error("Invalid recipe response");
+      onCreated();
+    } catch (failure) {
+      if (failure instanceof ApiRequestError && failure.status && failure.status >= 400 && failure.status < 500) {
+        setError(apiErrorMessage(failure, "Could not create the recipe."));
+      } else {
+        setUncertain(true);
+        setError("Recipe creation was not confirmed. Close, refresh the recipe list and verify before retrying.");
+      }
+    } finally { inFlight.current = false; setLoading(false); }
   }
 
   return (
@@ -78,6 +97,7 @@ export default function CreateRecipeModal({
           </button>
         </div>
 
+        {menuError && <p role="alert" className="text-sm text-danger mb-3">{menuError}</p>}
         {error && <p className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2 mb-3">{error}</p>}
 
         <form onSubmit={submit} className="space-y-4">
@@ -158,7 +178,7 @@ export default function CreateRecipeModal({
             <button type="button" onClick={onClose} className="btn-secondary flex-1">
               Cancel
             </button>
-            <button type="submit" disabled={loading} className="btn-primary flex-1">
+            <button type="submit" disabled={loading || uncertain || !!menuError} className="btn-primary flex-1">
               {loading ? "Saving..." : "Create Recipe"}
             </button>
           </div>

@@ -1,5 +1,7 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextRequest } from "next/server";
+import { readCredentialEmail } from "@/lib/auth-request-body";
+import { RequestBodyTooLarge } from "@/lib/bounded-request-body";
 import { isDatabaseConfigured } from "@/lib/db-safety-guard";
 
 type AuthRouteContext = { params: Promise<{ nextauth: string[] }> };
@@ -18,17 +20,14 @@ async function handler(req: NextRequest, context: AuthRouteContext) {
   if (req.method === "POST" && nextauth.length === 2 && nextauth[0] === "callback" && nextauth[1] === "credentials") {
     let email = "";
     try {
-      const contentType = req.headers.get("content-type") || "";
-      if (contentType.toLowerCase().startsWith("application/json")) {
-        const body = await req.clone().json();
-        email = typeof body?.email === "string" ? body.email : "";
-      } else {
-        const form = await req.clone().formData();
-        const emails = form.getAll("email");
-        if (emails.length > 1) return NextResponse.json({ error: "INVALID_REQUEST_BODY" }, { status: 400 });
-        email = typeof emails[0] === "string" ? emails[0] : "";
+      email = await readCredentialEmail(req);
+    } catch (error) {
+      if (error instanceof RequestBodyTooLarge) {
+        // The clone is already cancelled by the bounded reader; cancel the
+        // original too, without waiting on the tee's other branch.
+        void req.body?.cancel().catch(() => {});
+        return NextResponse.json({ error: "REQUEST_BODY_TOO_LARGE" }, { status: 413 });
       }
-    } catch {
       return NextResponse.json({ error: "INVALID_REQUEST_BODY" }, { status: 400 });
     }
     const { limitAuthRequest } = await import("@/lib/auth-rate-limit");

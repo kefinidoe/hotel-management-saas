@@ -41,7 +41,7 @@ function label(action: string): string {
 function summarise(entry: AuditEntry): string {
   const meta = entry.metadata ?? {};
   const parts: string[] = [];
-  if (typeof meta.amount === "number") parts.push(`KSh ${Number(meta.amount).toLocaleString()}`);
+  if (typeof meta.amount === "number") parts.push(`Amount ${Number(meta.amount).toLocaleString()} (currency unverified)`);
   if (typeof meta.reference === "string" && meta.reference) parts.push(`ref ${meta.reference}`);
   if (typeof meta.email === "string") parts.push(meta.email);
   if (typeof meta.role === "string") parts.push(String(meta.role).replace(/_/g, " ").toLowerCase());

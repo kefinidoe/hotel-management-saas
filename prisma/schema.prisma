@@ -159,7 +159,8 @@ model HotelMembership {
   department String?
   status     MembershipStatus @default(ACTIVE)
   createdAt  DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  updatedAt  DateTime         @updatedAt
+  notificationReceipts NotificationReceipt[]
 
   @@unique([userId, hotelId])
   @@index([hotelId, role])
@@ -510,6 +511,11 @@ model Payment {
   paymentMethod   PaymentMethod @relation(fields: [paymentMethodId, hotelId], references: [id, hotelId])
   amount          Decimal       @db.Decimal(10, 2)
   reference       String? // e.g. M-Pesa code
+  normalizedReference String? // maintained by the database trigger
+  reversalOfId    String? @unique
+  reversalOf      Payment? @relation("PaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal        Payment? @relation("PaymentReversal")
+  reversalReason  String?
   idempotencyKey  String?
   requestFingerprint String?
   status          PaymentStatus @default(COMPLETED)
@@ -865,18 +871,34 @@ model Notification {
   message   String
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
+  receipts  NotificationReceipt[]
 
+  @@unique([id, hotelId])
   @@index([hotelId, isRead])
   @@index([hotelId, userId, isRead])
   @@index([hotelId, createdAt])
 }
 
+// Used for broadcast read state; targeted notifications retain Notification.isRead.
+// Activation requires the reviewed additive proposal, never applied automatically.
+model NotificationReceipt {
+  notificationId String
+  hotelId        String
+  userId         String
+  readAt         DateTime @default(now())
+  notification   Notification @relation(fields: [notificationId, hotelId], references: [id, hotelId], onDelete: Cascade)
+  membership     HotelMembership @relation(fields: [userId, hotelId], references: [userId, hotelId], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([hotelId, userId])
+}
+
 model AuditLog {
   id        String   @id @default(uuid())
   hotelId   String? // null = platform-level event; set = hotel-scoped event
-  hotel     Hotel?   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  hotel     Hotel?   @relation(fields: [hotelId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   userId    String? // null = system action
-  user      User?    @relation(fields: [userId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   action    String
   entity    String
   entityId  String?

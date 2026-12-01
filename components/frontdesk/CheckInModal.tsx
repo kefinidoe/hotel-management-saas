@@ -35,18 +35,20 @@ type CheckInReservation = {
 };
 
 function money(value: number) {
-  return `KSh ${value.toLocaleString(undefined, {
+  return `${value.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
 export default function CheckInModal({
+  currency = "currency unavailable",
   reservation,
   rooms,
   onClose,
   onCheckedIn,
 }: {
+  currency?: string;
   reservation: CheckInReservation;
   rooms: SelectableRoom[];
   onClose: () => void;
@@ -153,6 +155,7 @@ export default function CheckInModal({
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
       <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
+        <p className="mb-3 text-xs text-text-secondary">Historical charges and payments may have unverified or mixed currency. Verify the balance before accepting payment; no conversion is performed.</p>
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h2>Check In Guest</h2>
@@ -261,7 +264,7 @@ export default function CheckInModal({
           </div>
 
           <div>
-            <label htmlFor="check-in-amount-paid" className="block text-sm font-medium mb-1.5">Amount paid now (KSh)</label>
+            <label htmlFor="check-in-amount-paid" className="block text-sm font-medium mb-1.5">Amount paid now ({currency}, hotel setting at page load)</label>
             <input
               id="check-in-amount-paid"
               type="number"

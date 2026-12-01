@@ -27,6 +27,8 @@ export async function POST(
     const result = await executeCheckOut(tenant, {
       reservationId: id,
       allowOutstandingBalance: body?.allowOutstandingBalance === true,
+      overrideReason: body?.overrideReason,
+      expectedFolioBalances: body?.expectedFolioBalances,
     });
 
     if (result instanceof NextResponse) return result;

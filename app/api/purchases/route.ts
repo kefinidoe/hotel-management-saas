@@ -1,8 +1,10 @@
+import { assertHistoryFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
+import { hasFiniteStock } from "@/lib/stock-integrity";
 import { validateIdempotencyKey, validateFinancialMutation, purchaseSchema, checkInventoryContext } from "@/lib/financial-mutation-validation";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { inventoryRequest } from "@/lib/inventory-idempotency";
+import { inventoryRequest, InvalidStockBalanceError } from "@/lib/inventory-idempotency";
 import { syncLowStockAlerts } from "@/lib/notifications";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 
@@ -16,12 +18,23 @@ export async function GET() {
   const blocked = await requireModule(tenant.hotelId, "INVENTORY", "read");
   if (blocked) return blocked;
 
-  const purchases = await prisma.purchase.findMany({
-    where: { hotelId: tenant.hotelId },
-    include: { inventoryItem: true, createdBy: true },
-    orderBy: { purchaseDate: "desc" },
+  let purchases;
+  try {
+    purchases = await prisma.$transaction(async tx => {
+      const ids = await tx.purchase.findMany({ where: { hotelId: tenant.hotelId, inventoryItem: { is: { hotelId: tenant.hotelId } } }, select: { id: true }, orderBy: [{ purchaseDate: "desc" }, { id: "desc" }], take: 100 });
+      await assertHistoryFinite(tx, tenant.hotelId, { purchases: ids.map(row => row.id) });
+      const rows = await tx.purchase.findMany({
+    where: { hotelId: tenant.hotelId, inventoryItem: { is: { hotelId: tenant.hotelId } } },
+    include: { inventoryItem: { select: { name: true, unit: true } }, createdBy: { select: { name: true, memberships: { where: { hotelId: tenant.hotelId }, select: { id: true }, take: 1 } } } },
+    orderBy: [{ purchaseDate: "desc" }, { id: "desc" }],
     take: 100,
-  });
+      });
+      return rows;
+    }, { isolationLevel: "RepeatableRead" });
+  } catch (error) {
+    if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Purchase history contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
 
   return NextResponse.json(
     purchases.map((p) => ({
@@ -34,8 +47,9 @@ export async function GET() {
       unitCost: Number(p.unitCost),
       totalCost: Number(p.totalCost),
       purchaseDate: p.purchaseDate,
-      createdByName: p.createdBy.name,
-    }))
+      createdByName: p.createdBy.memberships.length ? p.createdBy.name : "Former staff",
+    })),
+    { headers: { "Cache-Control": "no-store" } }
   );
 }
 
@@ -73,19 +87,22 @@ export async function POST(req: Request) {
   const price = new Prisma.Decimal(cost);
   const response = await inventoryRequest(req, tenant.hotelId, tenant.userId, "PURCHASE", body, async (tx) => {
     const changed = await tx.inventoryItem.updateMany({
-      where: { id: inventoryItemId.trim(), hotelId: tenant.hotelId, currentStock: { gte: 0 } },
+      where: { id: inventoryItemId.trim(), hotelId: tenant.hotelId, isActive: true, currentStock: { gte: 0 } },
       data: { currentStock: { increment: qty }, stockVersion: { increment: 1 }, costPerUnit: price },
     });
     if (changed.count !== 1) {
       const existing = await tx.inventoryItem.findUnique({ where: { id_hotelId: { id: inventoryItemId.trim(), hotelId: tenant.hotelId } } });
       return existing
-        ? { status: 409, body: { error: "Existing stock is negative. Reconcile it with a stocktake first." } }
+        ? { status: 409, body: { error: existing.isActive ? "Existing stock is negative. Reconcile it with a stocktake first." : "Inventory item is inactive. Refresh the inventory list." } }
         : { status: 404, body: { error: "Inventory item not found." } };
     }
     const item = await tx.inventoryItem.findUniqueOrThrow({
       where: { id_hotelId: { id: inventoryItemId.trim(), hotelId: tenant.hotelId } },
     });
     const after = item.currentStock;
+    // PostgreSQL numeric NaN compares greater than finite quantities and can
+    // pass the conditional update. Reject it inside the same transaction.
+    if (!(await hasFiniteStock(tx, tenant.hotelId, item.id))) throw new InvalidStockBalanceError();
     const purchase = await tx.purchase.create({
       data: {
         hotelId: tenant.hotelId, inventoryItemId: item.id, supplier: supplier.trim(),

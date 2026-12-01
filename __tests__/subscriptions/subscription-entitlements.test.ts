@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import { pricingModelStubs } from "../fixtures/pricing-prisma-double";
 
-vi.mock("@prisma/client", () => ({
+vi.mock("@prisma/client", async () => {
+  const { default: Decimal } = await import("decimal.js");
+  return ({
   HotelRole: {
     HOTEL_OWNER: "HOTEL_OWNER",
     HOTEL_ADMIN: "HOTEL_ADMIN",
@@ -22,7 +24,9 @@ vi.mock("@prisma/client", () => ({
   },
   RoomStatus: { AVAILABLE: "AVAILABLE", RESERVED: "RESERVED", OCCUPIED: "OCCUPIED", DIRTY: "DIRTY", CLEANING: "CLEANING", READY: "READY", MAINTENANCE: "MAINTENANCE", OUT_OF_ORDER: "OUT_OF_ORDER" },
   Prisma: {
-    TransactionIsolationLevel: { Serializable: "Serializable" },
+    Decimal,
+    join: (values: unknown[]) => values,
+    TransactionIsolationLevel: { Serializable: "Serializable", RepeatableRead: "RepeatableRead" },
     PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
       code: string;
       constructor(message: string, code: string) {
@@ -31,7 +35,7 @@ vi.mock("@prisma/client", () => ({
       }
     },
   },
-}));
+}); });
 import {
   SUBSCRIPTION_PLANS,
   getPlan,
@@ -65,6 +69,7 @@ interface DBState {
 }
 
 let db: DBState;
+let failTransactionalAudit = false;
 
 function resetDB(): DBState {
   const users = new Map<string, any>();
@@ -230,6 +235,7 @@ function resetDB(): DBState {
     currency: "KES",
   });
 
+  for (const sub of subscriptions.values()) sub.updatedAt = new Date("2026-01-01T00:00:00Z");
   return {
     users,
     hotels,
@@ -511,6 +517,7 @@ vi.doMock("@/lib/prisma", () => ({
     },
     menuCategory: {
       findMany: async ({ where }: any) => [],
+      findUnique: async ({ where }: any) => where.id_hotelId.id === "cat-1" && where.id_hotelId.hotelId === "hotel-a" ? { id: "cat-1" } : null,
       create: async ({ data }: any) => ({ id: "cat-1", ...data }),
     },
     menuItem: {
@@ -569,19 +576,32 @@ vi.doMock("@/lib/prisma", () => ({
       if (Array.isArray(fnOrArray)) {
         return Promise.all(fnOrArray);
       }
-      return fnOrArray({
-        $queryRaw: async () => [{ locked: "true" }],
+      const beforeHotels = new Map(db.hotels);
+      const beforeSubscriptions = new Map(db.subscriptions);
+      const beforeAudit = [...db.auditLogs];
+      try { return await fnOrArray({
+        $queryRaw: async (query: TemplateStringsArray) => query.join("?").includes("AS invalid") ? [{ invalid: false }] : [{ locked: "true" }],
+        expense: { findMany: async () => [] },
+        inventoryItem: { findMany: async () => [] },
+        maintenanceTicket: { findMany: async () => [] },
         room: {
+          findMany: async () => [],
           count: async ({ where }: any) => Array.from(db.rooms.values()).filter((room) =>
             room.hotelId === where?.hotelId && (where?.isActive === undefined || room.isActive === where.isActive)
           ).length,
         },
         hotelMembership: {
+          findMany: async () => [],
           count: async ({ where }: any) => Array.from(db.memberships.values()).filter((membership) =>
             membership.hotelId === where?.hotelId && (!where?.status || membership.status === where.status)
           ).length,
         },
+        hotel: {
+          findUnique: async ({ where }: any) => db.hotels.get(where.id) || null,
+          update: async ({ where, data }: any) => { const h = { ...db.hotels.get(where.id), ...data }; db.hotels.set(where.id, h); return h; },
+        },
         subscription: {
+          findUnique: async ({ where }: any) => db.subscriptions.get(where.hotelId) || null,
           update: async ({ where, data }: any) => {
             const existing = db.subscriptions.get(where.hotelId);
             const updated = { ...existing, ...data };
@@ -591,6 +611,7 @@ vi.doMock("@/lib/prisma", () => ({
         },
         auditLog: {
           create: async ({ data }: any) => {
+            if (failTransactionalAudit) throw new Error("audit denied");
             const id = `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
             const log = { id, createdAt: new Date(), ...data };
             db.auditLogs.push(log);
@@ -625,6 +646,8 @@ vi.doMock("@/lib/prisma", () => ({
           ],
         },
         folioItem: {
+          findMany: async () => [],
+          aggregate: async () => ({ _sum: { total: 0 } }),
           create: async ({ data }: any) => ({ id: "folio-item-1", ...data }),
         },
         order: {
@@ -637,7 +660,7 @@ vi.doMock("@/lib/prisma", () => ({
         recipe: {
           findMany: async () => [],
         },
-      });
+      }); } catch (error) { db.hotels = beforeHotels; db.subscriptions = beforeSubscriptions; db.auditLogs = beforeAudit; throw error; }
     },
   },
 }));
@@ -655,6 +678,7 @@ beforeAll(async () => {
 describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
   beforeEach(() => {
     db = resetDB();
+    failTransactionalAudit = false;
     mockCurrentSession = null;
     mockActiveCookie = null;
   });
@@ -790,6 +814,12 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(res.effectiveStatus).toBe("CANCELLED");
       expect(res.isOperational).toBe(false);
     });
+
+    it.each(["RESTRICTED", "READ_ONLY", "UNKNOWN"])("fails closed for a newer or unrecognized status %s", (status) => {
+      // The connected database has newer subscription enum values, but this
+      // branch cannot interpret their semantics until the mainline integration.
+      expect(() => evaluateSubscriptionStatus({ status: status as SubscriptionStatus })).toThrow("Subscription status is unrecognized.");
+    });
   });
 
   describe("3. Module Entitlement Enforcement", () => {
@@ -837,6 +867,22 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(res.reason).toContain("Non-payment");
     });
 
+    it("does not let an overdue subscription bypass an expired hotel trial", async () => {
+      db.hotels.set("hotel-b", { ...db.hotels.get("hotel-b"), status: HotelStatus.TRIALING });
+      db.subscriptions.set("hotel-b", { ...db.subscriptions.get("hotel-b"), status: SubscriptionStatus.PAST_DUE,
+        currentPeriodEndsAt: new Date(Date.now() + 86_400_000), trialEndsAt: new Date(Date.now() - 86_400_000) });
+      const result = await checkModuleEntitlement("hotel-b", "FOLIOS", "write");
+      expect(result.allowed).toBe(false);
+      expect(result.effectiveStatus).toBe("TRIAL_EXPIRED");
+    });
+
+    it("does not let an active subscription bypass a suspended hotel", async () => {
+      db.hotels.set("hotel-b", { ...db.hotels.get("hotel-b"), status: HotelStatus.SUSPENDED });
+      const result = await checkModuleEntitlement("hotel-b", "FOLIOS", "write");
+      expect(result.allowed).toBe(false);
+      expect(result.effectiveStatus).toBe("SUSPENDED");
+    });
+
     it("keeps subscription status and billing details readable after a trial expires", async () => {
       mockCurrentSession = { user: { id: "user-a-owner" } };
       mockActiveCookie = "hotel-a";
@@ -852,7 +898,7 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
 
       expect(response.status).toBe(200);
       expect(json.hotel.status).toBe(HotelStatus.SUSPENDED);
-      expect(json.subscription.effectiveStatus).toBe("TRIAL_EXPIRED");
+      expect(json.subscription.effectiveStatus).toBe("SUSPENDED");
       expect(json.subscription.isOperational).toBe(false);
       expect(json.policy.pastDueGracePeriodDays).toBe(7);
     });
@@ -987,6 +1033,26 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
   });
 
   describe("5. Platform Administration & Plan Adjustments", () => {
+    it.each([
+      { status: "READ_ONLY", currency: "KES", action: "CHANGE_STATUS", newStatus: "ACTIVE" },
+      { status: "RESTRICTED", currency: "KES", action: "EXTEND_TRIAL", extendDays: 10 },
+      { status: "ACTIVE", currency: "EUR", action: "CHANGE_PLAN", planId: "GROWTH" },
+      { status: "ACTIVE", currency: "EUR", action: "ADJUST_BILLING", billingInterval: "YEARLY" },
+    ])("refuses to overwrite newer status or misprice unknown currency: $action", async (fields) => {
+      const { PATCH } = await import("@/app/api/platform/hotels/[id]/subscription/route");
+      mockCurrentSession = { user: { id: "super-admin-user" } };
+      const before = { ...db.subscriptions.get("hotel-a"), status: fields.status, currency: fields.currency };
+      db.subscriptions.set("hotel-a", before);
+      const request = new Request("http://localhost/api/platform/hotels/hotel-a/subscription", {
+        method: "PATCH", body: JSON.stringify({ ...fields, reason: "Administrative review" }),
+      });
+      const response = await PATCH(request, { params: Promise.resolve({ id: "hotel-a" }) });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: "SUBSCRIPTION_REVIEW_REQUIRED" });
+      expect(db.subscriptions.get("hotel-a")).toEqual(before);
+      expect(db.auditLogs).toHaveLength(0);
+    });
+
     it("allows platform super admin to upgrade a hotel plan and logs audit accountability", async () => {
       const { PATCH } = await import("@/app/api/platform/hotels/[id]/subscription/route");
 
@@ -1020,6 +1086,24 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(lastLog.metadata.previousPlan).toBe("STARTER");
       expect(lastLog.metadata.newPlan).toBe("GROWTH");
       expect(lastLog.metadata.reason).toContain("restaurant POS");
+    });
+
+    it("changes subscription and hotel statuses with the audit in one transaction", async () => {
+      const { PATCH } = await import("@/app/api/platform/hotels/[id]/subscription/route");
+      mockCurrentSession = { user: { id: "super-admin-user" } };
+      const request = () => new Request("http://localhost/api/platform/hotels/hotel-a/subscription", {
+        method: "PATCH", body: JSON.stringify({ action: "CHANGE_STATUS", newStatus: "SUSPENDED", reason: "Verified suspension", confirmed: true }),
+      });
+      failTransactionalAudit = true;
+      expect((await PATCH(request(), { params: Promise.resolve({ id: "hotel-a" }) })).status).toBe(500);
+      expect(db.hotels.get("hotel-a").status).toBe("ACTIVE");
+      expect(db.subscriptions.get("hotel-a").status).toBe("TRIALING");
+      expect(db.auditLogs).toHaveLength(0);
+      failTransactionalAudit = false;
+      expect((await PATCH(request(), { params: Promise.resolve({ id: "hotel-a" }) })).status).toBe(200);
+      expect(db.hotels.get("hotel-a").status).toBe("SUSPENDED");
+      expect(db.subscriptions.get("hotel-a").status).toBe("SUSPENDED");
+      expect(db.auditLogs.at(-1).action).toBe("PLATFORM_SUBSCRIPTION_STATUS_CHANGED");
     });
 
     it("allows extending a trial with valid reason and updates trial expiration", async () => {
@@ -1237,7 +1321,7 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       mockCurrentSession = { user: { id: "user-b-owner" } };
       mockActiveCookie = "hotel-b";
 
-      const res = await GET();
+      const res = await GET(new Request("https://hotel.test/api/maintenance"));
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.error).not.toBe("MODULE_NOT_ENTITLED");
@@ -1301,7 +1385,7 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       mockCurrentSession = { user: { id: "user-d-owner" } };
       mockActiveCookie = "hotel-d";
 
-      const res = await GET();
+      const res = await GET(new Request("http://localhost/api/housekeeping"));
       expect(res.status).toBe(403);
       const json = await res.json();
       expect(json.error).toBe("SUBSCRIPTION_SUSPENDED");
@@ -1401,6 +1485,7 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
         createdAt: new Date(),
       });
       db.subscriptions.set("hotel-e", {
+        updatedAt: new Date("2026-01-01T00:00:00Z"),
         id: "sub-e",
         hotelId: "hotel-e",
         planId: "ENTERPRISE",
@@ -1421,6 +1506,8 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(res.status).toBe(200);
 
       const json = await res.json();
+      expect(json.subscriptions.find((item: any) => item.hotelId === "hotel-e").subscription).toMatchObject({ currency: "USD", amountExact: "3600" });
+      expect(json.subscriptions.find((item: any) => item.hotelId === "hotel-b").subscription).toMatchObject({ currency: "KES", amountExact: "9500" });
 
       // KES MRR should still be exactly 9,500 (Hotel B)
       expect(json.summary.mrrByCurrency.KES).toBe(9500);
@@ -1493,6 +1580,22 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(sub1.hotelId).toBe("hotel-new-bootstrap");
       expect(sub1.planId).toBe(DEFAULT_PLAN_ID);
       expect(db.subscriptions.size).toBe(5);
+    });
+
+    it.each([['EUR', 'KES'], ['USD', 'USD']])("bootstraps %s hotel operations with the explicit %s subscription schedule", async (hotelCurrency, billingCurrency) => {
+      const hotelId = `hotel-bootstrap-${hotelCurrency}`;
+      db.hotels.set(hotelId, { id: hotelId, name: "New Hotel", status: "ACTIVE", currency: hotelCurrency, createdAt: new Date() });
+      const result = await getOrBootstrapSubscription(hotelId);
+      expect(result.currency).toBe(billingCurrency);
+      expect(result.amount).toBe(billingCurrency === "USD" ? result.plan.monthlyPriceUSD : result.plan.monthlyPriceKES);
+      expect(db.subscriptions.get(hotelId).currency).toBe(billingCurrency);
+    });
+
+    it("does not label an unsupported historical subscription currency with a different price schedule", async () => {
+      const existing = db.subscriptions.get("hotel-a");
+      db.subscriptions.set("hotel-a", { ...existing, currency: "EUR" });
+      await expect(getHotelUsageAndSubscription("hotel-a")).rejects.toMatchObject({ code: "SUBSCRIPTION_STATUS_UNAVAILABLE" });
+      expect(db.subscriptions.get("hotel-a").currency).toBe("EUR");
     });
 
     it("leaves an existing subscription record untouched during authorization reads", async () => {

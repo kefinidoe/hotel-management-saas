@@ -11,7 +11,7 @@ vi.mock("@/lib/authz", () => ({
 }));
 vi.mock("@/lib/notifications", () => ({ syncLowStockAlerts: async () => {} }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  inventoryItem: { findUnique: async () => ({ id: "item", hotelId: "hotel-a", currentStock: new Prisma.Decimal(state.stock) }) },
+  inventoryItem: { findUnique: async () => ({ id: "item", hotelId: "hotel-a", isActive: true, currentStock: new Prisma.Decimal(state.stock) }) },
   $transaction: async (fn: any) => {
     const previous = state.queue;
     let release!: () => void;
@@ -19,8 +19,9 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
     await previous;
     const snapshot = { stock: state.stock, version: state.version, waste: [...state.waste], purchases: [...state.purchases], movements: [...state.movements], ledger: new Map(state.ledger) };
     const tx = {
-      recipe: { findMany: async () => [{ menuItemId: "dish", portions: 1, menuItem: { id: "dish", hotelId: "hotel-a" }, ingredients: [{ inventoryItemId: "item", quantity: 3, inventoryItem: { id: "item", hotelId: "hotel-a", name: "Rice" } }] }] },
-      $queryRaw: async () => [],
+      recipeIngredient: { findMany: async () => [{ recipeId: "recipe", hotelId: "hotel-a", inventoryItemId: "item", quantity: 3 }] },
+      recipe: { findMany: async () => [{ id: "recipe", hotelId: "hotel-a", menuItemId: "dish", portions: 1, menuItem: { id: "dish", hotelId: "hotel-a" }, ingredients: [{ hotelId: "hotel-a", inventoryItemId: "item", quantity: 3, inventoryItem: { id: "item", hotelId: "hotel-a", name: "Rice" } }] }] },
+      $queryRaw: async (query: TemplateStringsArray, id: string) => query.join("?").includes('FROM "MenuItem"') ? [{ id }] : query.join("?").includes('"currentStock"::text') ? [{ stock: String(state.stock) }] : [],
       inventoryRequest: {
         findUnique: async ({ where }: any) => state.ledger.get(JSON.stringify(where.hotelId_operation_requestKey)) ?? null,
         create: async ({ data }: any) => { state.ledger.set(JSON.stringify({ hotelId: data.hotelId, operation: data.operation, requestKey: data.requestKey }), data); return data; },
@@ -36,8 +37,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
           state.version++;
           return { count: 1 };
         },
-        findMany: async () => [{ id: "item", hotelId: "hotel-a", name: "Rice", unit: "g", currentStock: new Prisma.Decimal(state.stock) }],
-        findUnique: async () => ({ id: "item", currentStock: new Prisma.Decimal(state.stock) }),
+        findMany: async () => [{ id: "item", hotelId: "hotel-a", isActive: true, name: "Rice", unit: "g", currentStock: new Prisma.Decimal(state.stock) }],
+        findUnique: async () => ({ id: "item", isActive: true, currentStock: new Prisma.Decimal(state.stock) }),
         findUniqueOrThrow: async () => ({ id: "item", currentStock: new Prisma.Decimal(state.stock) }),
       },
       purchase: { create: async ({ data }: any) => { const row = { ...data, id: "p" + state.purchases.length }; state.purchases.push(row); return row; } },

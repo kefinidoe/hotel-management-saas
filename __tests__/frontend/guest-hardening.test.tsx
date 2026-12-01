@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import GuestsClient from "@/components/guests/GuestsClient";
 
+vi.mock("@/components/recovery/DurableMutationProvider", () => ({ useDurableMutation: () => ({ submit: (_operation: string, path: string, method: string, body: unknown) => fetch(path, { method, headers: { "Content-Type": "application/json", "X-Expected-Hotel-Id": "hotel-a", "X-Expected-Actor-Id": "actor-a" }, body: JSON.stringify(body) }) }) }));
+
 type Deferred<T> = {
   promise: Promise<T>;
   resolve: (value: T) => void;
@@ -69,6 +71,33 @@ afterEach(() => {
 });
 
 describe("GuestsClient stale request handling", () => {
+  it("labels historical folio currency as unverified rather than assuming shillings", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...guestDetail("guest-a", "Guest A"), folios: [{ id: "folio-a", isClosed: true, total: 100, paid: 40, balance: 60 }] }));
+    render(<GuestsClient initialGuests={[guestRow("guest-a", "Guest A")]} />);
+    fireEvent.click(screen.getByText("Guest A"));
+    expect(await screen.findByText(/Historical currency is not reliably recorded/)).toBeTruthy();
+    expect(screen.getByText("Balance due: 60")).toBeTruthy();
+    expect(screen.queryByText(/KSh/)).toBeNull();
+  });
+  it.each(["PENDING", "CONFIRMED", "CHECKED_IN"])("explains and disables archive for a %s reservation", async (status) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...guestDetail("guest-a", "Guest A"), reservations: [{ id: "reservation", code: "R1", status, checkInDate: "2027-01-01", checkOutDate: "2027-01-02", rooms: [] }] }));
+    render(<GuestsClient initialGuests={[guestRow("guest-a", "Guest A")]} />);
+    fireEvent.click(screen.getByText("Guest A"));
+    const button = await screen.findByRole("button", { name: "Archive guest" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Guests with pending, confirmed, or checked-in reservations cannot be archived.")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("withholds stale guest rows when a new search fails, then restores verified retry results", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(jsonResponse([guestRow("new", "New Guest")]));
+    render(<GuestsClient initialGuests={[guestRow("seed", "Seed Guest")]} />);
+    fireEvent.change(screen.getByPlaceholderText("Search guests..."), { target: { value: "new" } });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("Seed Guest")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("New Guest")).toBeTruthy();
+  });
   it("keeps the newest search results when the older query resolves last", async () => {
     const olderRequest = deferred<Response>();
     const newerRequest = deferred<Response>();
@@ -119,6 +148,36 @@ describe("GuestsClient stale request handling", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it.each(["network", "server", "stale", "invalid"])("blocks updates across modal close after an uncertain %s result", async (kind) => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fetchMock.mockResolvedValueOnce(jsonResponse(guestDetail("guest-a", "Guest A")));
+    if (kind === "network") fetchMock.mockRejectedValueOnce(new Error("offline"));
+    else if (kind === "server") fetchMock.mockResolvedValueOnce(jsonResponse({ error: "failure" }, 500));
+    else if (kind === "stale") fetchMock.mockResolvedValueOnce(jsonResponse({ error: "changed" }, 409));
+    else fetchMock.mockResolvedValueOnce(jsonResponse({ id: "wrong", isArchived: true }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(guestDetail("guest-b", "Guest B")));
+    render(<GuestsClient initialGuests={[guestRow("guest-a", "Guest A"), guestRow("guest-b", "Guest B")]} activeTenantId="hotel-a" activeUserId="actor-a" />);
+    fireEvent.click(screen.getByText("Guest A"));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive guest" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "Refresh guest page" })).toBeTruthy());
+    expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ "X-Expected-Hotel-Id": "hotel-a", "X-Expected-Actor-Id": "actor-a" });
+    fireEvent.click(screen.getByRole("button", { name: "Close guest details" }));
+    fireEvent.click(screen.getByText("Guest B"));
+    expect((await screen.findByRole("button", { name: "Archive guest" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+  it("prevents overlapping archive operations even if the detail modal is closed", async () => {
+    const pending = deferred<Response>(); vi.spyOn(window, "confirm").mockReturnValue(true);
+    fetchMock.mockResolvedValueOnce(jsonResponse(guestDetail("guest-a", "Guest A"))).mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(jsonResponse(guestDetail("guest-b", "Guest B"))).mockResolvedValueOnce(jsonResponse([]));
+    render(<GuestsClient initialGuests={[guestRow("guest-a", "Guest A"), guestRow("guest-b", "Guest B")]} />);
+    fireEvent.click(screen.getByText("Guest A")); fireEvent.click(await screen.findByRole("button", { name: "Archive guest" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close guest details" })); fireEvent.click(screen.getByText("Guest B"));
+    expect((await screen.findByRole("button", { name: "Archive guest" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { pending.resolve(jsonResponse({ id: "guest-a", isArchived: true })); await pending.promise; });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect((screen.getByRole("button", { name: "Archive guest" }) as HTMLButtonElement).disabled).toBe(false);
+  });
   it("keeps guest B selected when guest A's detail response arrives late and archives B only", async () => {
     const guestARequest = deferred<Response>();
     const guestBRequest = deferred<Response>();
@@ -152,7 +211,7 @@ describe("GuestsClient stale request handling", () => {
     expect(fetchMock.mock.calls[2][0]).toBe("/api/guests/guest-b");
     expect(fetchMock.mock.calls[2][1]).toMatchObject({
       method: "PATCH",
-      body: JSON.stringify({ isArchived: true }),
+      body: JSON.stringify({ isArchived: true, expectedIsArchived: false }),
     });
     expect(fetchMock.mock.calls[3][0]).toBe("/api/guests?q=");
   });
