@@ -560,7 +560,9 @@ export async function POST(req: Request) {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15_000,
+        // Booking reloads the entire price configuration under this lock.
+        // Keep a bounded window for remote database round trips.
+        timeout: 30_000,
       }
     );
 
