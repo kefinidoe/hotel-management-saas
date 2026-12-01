@@ -73,6 +73,7 @@ export async function POST(req: Request) {
       ...(body.maxChildren !== undefined && { maxChildren: body.maxChildren }),
       ...(body.extraAdultFee !== undefined && { extraAdultFee: body.extraAdultFee }),
       mealPlan,
+      ...(body.amenities !== undefined && { amenities: body.amenities }),
     },
     });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

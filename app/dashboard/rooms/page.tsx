@@ -44,6 +44,7 @@ export default async function RoomsPage() {
     description: rt.description,
     baseRate: Number(rt.baseRate),
     capacity: rt.capacity,
+    amenities: rt.amenities,
     maxAdults: rt.maxAdults,
     maxChildren: rt.maxChildren,
     extraAdultFee: Number(rt.extraAdultFee),

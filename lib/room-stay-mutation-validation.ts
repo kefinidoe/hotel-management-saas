@@ -14,6 +14,7 @@ const monetaryRate = rate.refine(value => value <= 99_999_999.99 && Math.abs(val
 const fields = {
   name: z.string().trim().min(1).max(200),
   description: optionalText,
+  amenities: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
   baseRate: monetaryRate,
   capacity: z.number().int().positive().max(1000).optional(),
   maxAdults: z.number().int().min(1).max(1000).optional(),
