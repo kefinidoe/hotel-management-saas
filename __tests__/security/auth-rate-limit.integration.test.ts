@@ -529,7 +529,7 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     const beforeSettings = await settingsFingerprint();
     const updateSettings = () => fetch(base + "/api/hotel/settings", {
       method: "PATCH", headers: { ...headers, origin: base, "content-type": "application/json" },
-      body: JSON.stringify({ name: `Fictional CI Hotel ${instanceTag}`, currency: "USD" }),
+      body: JSON.stringify({ name: `Fictional CI Hotel ${instanceTag}` }),
     });
     await db.query('REVOKE INSERT ON "AuditLog" FROM hotel_saas_runtime');
     try {
