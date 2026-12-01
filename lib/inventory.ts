@@ -58,8 +58,8 @@ export type IngredientLine = {
   inventoryItemId: string;
   name: string;
   unit: string;
-  quantityPerBatch: number; // quantity required for `portions` portions
-  currentStock: number;
+  quantityPerBatch: number | string | { toString(): string }; // quantity required for `portions` portions
+  currentStock: number | string | { toString(): string };
 };
 
 /**
@@ -93,17 +93,18 @@ export function computeAvailablePortions(
   let limitingItem: string | null = null;
 
   for (const ing of ingredients) {
-    let qtyPerBatch: Decimal;
-    let stock: Decimal;
+    // Keep decimal arithmetic from the mainline availability fix, but retain
+    // this branch's fail-closed handling for malformed persisted ingredients.
+    let quantity: Decimal, stock: Decimal;
     try {
-      qtyPerBatch = toDecimal(ing.quantityPerBatch);
-      stock = toDecimal(ing.currentStock);
-    } catch {
-      continue;
-    }
-    if (!qtyPerBatch.isFinite() || qtyPerBatch.lte(0) || !stock.isFinite()) continue;
-
-    const possible = stock.mul(batchPortions).div(qtyPerBatch).floor().toNumber();
+      quantity = new Decimal(String(ing.quantityPerBatch));
+      stock = new Decimal(String(ing.currentStock));
+    } catch { return { portions: 0, limitingItem: ing.name }; }
+    if (!stock.isFinite() || !quantity.isFinite()) return { portions: 0, limitingItem: ing.name };
+    if (quantity.lte(0)) continue;
+    const exact = stock.mul(batchPortions).div(quantity).floor();
+    if (!exact.isFinite() || exact.gt(Number.MAX_SAFE_INTEGER)) return { portions: 0, limitingItem: ing.name };
+    const possible = exact.toNumber();
     if (possible < minPortions) {
       minPortions = possible;
       limitingItem = ing.name;

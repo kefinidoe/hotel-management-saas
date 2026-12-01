@@ -5,6 +5,7 @@ import { ROLE_GROUPS } from "@/lib/permissions";
 import {
   buildSubscriptionInvoicePdf,
   serializeSubscriptionInvoice,
+  getSafeSubscriptionInvoice,
 } from "@/lib/subscription-invoices";
 
 export const dynamic = "force-dynamic";
@@ -25,12 +26,7 @@ export async function GET(
   }
 
   try {
-    const invoice = await prisma.subscriptionInvoice.findFirst({
-      where: {
-        id,
-        hotelId: tenant.hotelId,
-      },
-    });
+    const invoice = await getSafeSubscriptionInvoice(tenant.hotelId, id);
 
     if (!invoice) {
       return NextResponse.json(

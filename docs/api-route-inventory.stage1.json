@@ -1,0 +1,4676 @@
+{
+  "status": "INCOMPLETE — AUTOMATED INDEX ONLY, NOT SECURITY REVIEW",
+  "generated_from": "Working-tree route handlers; method-level TypeScript syntax extraction, not call-graph or semantic analysis",
+  "limitations": [
+    "References and missing references do not prove presence or absence of auth, authorization, model access, tenant scope, tests, or safety.",
+    "Calls behind helper functions, transaction callbacks using other aliases, nested Prisma reads, raw SQL, middleware, NextAuth callbacks, server components and indirect tests are not fully mapped.",
+    "Role arguments and validation semantics require manual method-by-method verification.",
+    "Consequences and all review statuses remain unresolved."
+  ],
+  "route_file_count": 71,
+  "method_count": 108,
+  "methods": [
+    {
+      "route": "/api/audit-logs",
+      "method": "GET",
+      "file": "app/api/audit-logs/route.ts",
+      "source_sha256": "4deb214dc2b22ccb44583ef3f842c24ef0a1739c92b0b90db112fc33f01d9bca",
+      "handler_lines": [
+        19,
+        65
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.auditLog.findMany",
+          "line": 31
+        },
+        {
+          "call": "prisma.auditLog.findMany",
+          "line": 44
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId",
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/api/notifications.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/auth/[...nextauth]",
+      "method": "GET",
+      "file": "app/api/auth/[...nextauth]/route.ts",
+      "source_sha256": "46f3929492c1e9f780b5bc55db85562eb43aa751af8f9e8165708e1e8cb39d3a",
+      "handler_lines": [
+        7,
+        42
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/auth/[...nextauth]",
+      "method": "POST",
+      "file": "app/api/auth/[...nextauth]/route.ts",
+      "source_sha256": "46f3929492c1e9f780b5bc55db85562eb43aa751af8f9e8165708e1e8cb39d3a",
+      "handler_lines": [
+        7,
+        42
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/auth/invitations/[id]",
+      "method": "POST",
+      "file": "app/api/auth/invitations/[id]/route.ts",
+      "source_sha256": "2a164cca5c688d876e34f8bf3f0ab6ff2ff77c84fc94134eb36d71d90ae2ace7",
+      "handler_lines": [
+        16,
+        129
+      ],
+      "authentication_calls": [
+        "getServerSession"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotelMembership.findUnique",
+          "line": 64
+        },
+        {
+          "call": "tx.user.findUnique",
+          "line": 82
+        },
+        {
+          "call": "tx.hotelMembership.findUnique",
+          "line": 85
+        },
+        {
+          "call": "tx.hotelMembership.updateMany",
+          "line": 92
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/auth/membership-invitations.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/auth/memberships",
+      "method": "GET",
+      "file": "app/api/auth/memberships/route.ts",
+      "source_sha256": "36266755d41fcd791b3fb86327fdfbe5f29eebe7de4f588114b1b024be052d3f",
+      "handler_lines": [
+        5,
+        62
+      ],
+      "authentication_calls": [
+        "getServerSession"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotelMembership.findMany",
+          "line": 22
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/auth/register",
+      "method": "POST",
+      "file": "app/api/auth/register/route.ts",
+      "source_sha256": "ee200629cdcc2995fa13b95a05e6753445324f08e2144932de04f30b5e159391",
+      "handler_lines": [
+        16,
+        125
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.user.findFirst",
+          "line": 73
+        },
+        {
+          "call": "prisma.user.create",
+          "line": 88
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/auth/switch-hotel",
+      "method": "POST",
+      "file": "app/api/auth/switch-hotel/route.ts",
+      "source_sha256": "88630272c356d44520bf0b5b20c1eaf29e69ff8b3f537b3781b818ccbe383443",
+      "handler_lines": [
+        6,
+        104
+      ],
+      "authentication_calls": [
+        "getServerSession"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotelMembership.findUnique",
+          "line": 58
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId",
+        "userId_hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/check-in",
+      "method": "POST",
+      "file": "app/api/check-in/route.ts",
+      "source_sha256": "2bbafcd19ff76ba4021476e4c144ce183c7b345a93fb54e8985f3d8ab0f58503",
+      "handler_lines": [
+        8,
+        60
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json",
+        "paymentReferenceSchema",
+        ".safeParse"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/check-out",
+      "method": "POST",
+      "file": "app/api/check-out/route.ts",
+      "source_sha256": "53dee2026a62ef4026e49585e31eadf8c7973aa67894ef1c6b8a9a397e7a5e2d",
+      "handler_lines": [
+        6,
+        46
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/expenses/[id]",
+      "method": "PATCH",
+      "file": "app/api/expenses/[id]/route.ts",
+      "source_sha256": "e188dd9f3da60ac88192b76598064973981a352432983b5539d863938e168cba",
+      "handler_lines": [
+        8,
+        43
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "EXPENSES"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.expense.updateMany",
+          "line": 29
+        },
+        {
+          "call": "tx.expense.findFirst",
+          "line": 34
+        },
+        {
+          "call": "tx.expense.findFirst",
+          "line": 37
+        }
+      ],
+      "input_validation_signals": [
+        "validateFinancialMutation",
+        "expenseReviewSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/expenses",
+      "method": "GET",
+      "file": "app/api/expenses/route.ts",
+      "source_sha256": "f9d595def9b44aae7e4c2e2c1cba4ef0a3163995f62607fc64204775842b5b91",
+      "handler_lines": [
+        9,
+        39
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ALL_STAFF",
+        "FINANCIAL_REPORTS"
+      ],
+      "module_references": [
+        "EXPENSES"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.expense.findMany",
+          "line": 18
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/expenses/expense-privacy.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/expenses",
+      "method": "POST",
+      "file": "app/api/expenses/route.ts",
+      "source_sha256": "f9d595def9b44aae7e4c2e2c1cba4ef0a3163995f62607fc64204775842b5b91",
+      "handler_lines": [
+        45,
+        99
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ALL_STAFF"
+      ],
+      "module_references": [
+        "EXPENSES"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.expense.create",
+          "line": 83
+        }
+      ],
+      "input_validation_signals": [
+        "validateFinancialMutation",
+        "expenseSchema",
+        "validateIdempotencyKey",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/expenses/expense-privacy.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/folios/[id]",
+      "method": "GET",
+      "file": "app/api/folios/[id]/route.ts",
+      "source_sha256": "5ef76409d3fbe50890b5fac433117205136b67a2b067220bc8866eedd50c7ecc",
+      "handler_lines": [
+        6,
+        61
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ACCOMMODATION_PAYMENTS"
+      ],
+      "module_references": [
+        "FOLIOS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.folio.findUnique",
+          "line": 19
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/folios/folio-payment-isolation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/guests/[id]",
+      "method": "GET",
+      "file": "app/api/guests/[id]/route.ts",
+      "source_sha256": "cb05a047cd16b34ec908f6dc07fecc0a2df1274c8d3b0294955b55a8137bbf69",
+      "handler_lines": [
+        6,
+        72
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.guest.findUnique",
+          "line": 19
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/api/endpoints.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/guests/[id]",
+      "method": "PATCH",
+      "file": "app/api/guests/[id]/route.ts",
+      "source_sha256": "cb05a047cd16b34ec908f6dc07fecc0a2df1274c8d3b0294955b55a8137bbf69",
+      "handler_lines": [
+        77,
+        121
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.reservation.findFirst",
+          "line": 97
+        },
+        {
+          "call": "prisma.guest.findUnique",
+          "line": 108
+        },
+        {
+          "call": "prisma.guest.update",
+          "line": 115
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/api/endpoints.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/guests",
+      "method": "GET",
+      "file": "app/api/guests/route.ts",
+      "source_sha256": "85d4e74724194b6276b4b54990b5539b1486d7e4d864ef302d50490c9731de09",
+      "handler_lines": [
+        5,
+        60
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.guest.findMany",
+          "line": 21
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/api/endpoints.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/hotel/onboarding",
+      "method": "POST",
+      "file": "app/api/hotel/onboarding/route.ts",
+      "source_sha256": "90a47e8decaf8758c795305f48c0f1e09530f9978a1eaf0dd61cc241e0fc4666",
+      "handler_lines": [
+        42,
+        221
+      ],
+      "authentication_calls": [
+        "getServerSession"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.user.findUnique",
+          "line": 62
+        },
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 128
+        },
+        {
+          "call": "tx.hotel.create",
+          "line": 137
+        },
+        {
+          "call": "tx.hotelMembership.create",
+          "line": 151
+        },
+        {
+          "call": "tx.paymentMethod.create",
+          "line": 169
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateMutation",
+        "onboardingSchema"
+      ],
+      "tenant_scope_signals": [
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/hotel/settings",
+      "method": "GET",
+      "file": "app/api/hotel/settings/route.ts",
+      "source_sha256": "9a46ad07cb9721961a4f11c5e314e20ec95eac6b5a4035c0419a00c03f36e179",
+      "handler_lines": [
+        13,
+        52
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 21
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/settings-billing-audit.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/hotel/settings",
+      "method": "PATCH",
+      "file": "app/api/hotel/settings/route.ts",
+      "source_sha256": "9a46ad07cb9721961a4f11c5e314e20ec95eac6b5a4035c0419a00c03f36e179",
+      "handler_lines": [
+        54,
+        209
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 131
+        },
+        {
+          "call": "tx.hotel.update",
+          "line": 137
+        },
+        {
+          "call": "tx.subscription.findUnique",
+          "line": 156
+        },
+        {
+          "call": "tx.subscription.update",
+          "line": 166
+        }
+      ],
+      "input_validation_signals": [
+        "validateMutation",
+        "settingsSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/settings-billing-audit.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/hotel/subscription",
+      "method": "GET",
+      "file": "app/api/hotel/subscription/route.ts",
+      "source_sha256": "cbdc4bac5aaba28dae9cc6e7f187cc2820ee92d82b9c75b50e02662ca0808b01",
+      "handler_lines": [
+        9,
+        130
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/housekeeping/[id]",
+      "method": "PUT",
+      "file": "app/api/housekeeping/[id]/route.ts",
+      "source_sha256": "8e828f221e20840545f186b9a073378debac8f12874dce7ba5f9292fb1b7c511",
+      "handler_lines": [
+        14,
+        72
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "HOUSEKEEPING"
+      ],
+      "module_references": [
+        "HOUSEKEEPING"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.housekeepingTask.findFirst",
+          "line": 29
+        },
+        {
+          "call": "tx.housekeepingTask.updateMany",
+          "line": 47
+        },
+        {
+          "call": "tx.housekeepingTask.findFirst",
+          "line": 56
+        },
+        {
+          "call": "prisma.room.update",
+          "line": 65
+        }
+      ],
+      "input_validation_signals": [
+        "validateMutation",
+        "housekeepingSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/housekeeping",
+      "method": "GET",
+      "file": "app/api/housekeeping/route.ts",
+      "source_sha256": "5d9d769b391bf0ae2f1c50972d2397fdb65e00cc6b05be35687d2f2e003c67a0",
+      "handler_lines": [
+        5,
+        41
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "HOUSEKEEPING"
+      ],
+      "module_references": [
+        "HOUSEKEEPING"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.housekeepingTask.findMany",
+          "line": 16
+        },
+        {
+          "call": "prisma.hotelMembership.findMany",
+          "line": 21
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/inventory/[id]",
+      "method": "GET",
+      "file": "app/api/inventory/[id]/route.ts",
+      "source_sha256": "614ca7a253077cb4e85bfa5ed0950ea6bf0bc3e4a70df2bd9511eb4cf4548a39",
+      "handler_lines": [
+        8,
+        70
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.inventoryItem.findUnique",
+          "line": 22
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "id_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/inventory/wastage-concurrency.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/inventory/[id]",
+      "method": "PATCH",
+      "file": "app/api/inventory/[id]/route.ts",
+      "source_sha256": "614ca7a253077cb4e85bfa5ed0950ea6bf0bc3e4a70df2bd9511eb4cf4548a39",
+      "handler_lines": [
+        72,
+        144
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.inventoryItem.findUnique",
+          "line": 88
+        },
+        {
+          "call": "tx.inventoryItem.updateMany",
+          "line": 112
+        },
+        {
+          "call": "tx.stockMovement.create",
+          "line": 117
+        },
+        {
+          "call": "prisma.inventoryItem.update",
+          "line": 129
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "id_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/inventory/wastage-concurrency.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/inventory/[id]",
+      "method": "DELETE",
+      "file": "app/api/inventory/[id]/route.ts",
+      "source_sha256": "614ca7a253077cb4e85bfa5ed0950ea6bf0bc3e4a70df2bd9511eb4cf4548a39",
+      "handler_lines": [
+        146,
+        203
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.inventoryItem.findUnique",
+          "line": 160
+        },
+        {
+          "call": "prisma.purchase.count",
+          "line": 170
+        },
+        {
+          "call": "prisma.wastage.count",
+          "line": 173
+        },
+        {
+          "call": "prisma.stockMovement.count",
+          "line": 176
+        },
+        {
+          "call": "prisma.recipeIngredient.count",
+          "line": 179
+        },
+        {
+          "call": "prisma.inventoryItem.delete",
+          "line": 191
+        },
+        {
+          "call": "prisma.inventoryItem.update",
+          "line": 197
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "id_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/inventory/wastage-concurrency.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/inventory",
+      "method": "GET",
+      "file": "app/api/inventory/route.ts",
+      "source_sha256": "212c75f6907f53a8bde053e8ee41ec3cff3d812fef2ad21e9e0de55706af90de",
+      "handler_lines": [
+        8,
+        51
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.inventoryItem.findMany",
+          "line": 21
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/inventory",
+      "method": "POST",
+      "file": "app/api/inventory/route.ts",
+      "source_sha256": "212c75f6907f53a8bde053e8ee41ec3cff3d812fef2ad21e9e0de55706af90de",
+      "handler_lines": [
+        53,
+        128
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.inventoryItem.create",
+          "line": 93
+        },
+        {
+          "call": "tx.stockMovement.create",
+          "line": 108
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/maintenance/[id]",
+      "method": "PUT",
+      "file": "app/api/maintenance/[id]/route.ts",
+      "source_sha256": "6752f673b98e8ce2a2435248d25208d676c6c0540510235dc7146d3859450603",
+      "handler_lines": [
+        6,
+        71
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MAINTENANCE"
+      ],
+      "module_references": [
+        "MAINTENANCE"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.maintenanceTicket.findFirst",
+          "line": 17
+        },
+        {
+          "call": "tx.maintenanceTicket.updateMany",
+          "line": 44
+        },
+        {
+          "call": "tx.maintenanceTicket.findFirst",
+          "line": 55
+        },
+        {
+          "call": "tx.room.update",
+          "line": 59
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/maintenance",
+      "method": "GET",
+      "file": "app/api/maintenance/route.ts",
+      "source_sha256": "3c3d01d933851266f721402e861678602817be1144fb164de32518cc204fae98",
+      "handler_lines": [
+        6,
+        44
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MAINTENANCE"
+      ],
+      "module_references": [
+        "MAINTENANCE"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.maintenanceTicket.findMany",
+          "line": 17
+        },
+        {
+          "call": "prisma.hotelMembership.findMany",
+          "line": 22
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/maintenance",
+      "method": "POST",
+      "file": "app/api/maintenance/route.ts",
+      "source_sha256": "3c3d01d933851266f721402e861678602817be1144fb164de32518cc204fae98",
+      "handler_lines": [
+        46,
+        110
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MAINTENANCE"
+      ],
+      "module_references": [
+        "MAINTENANCE"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.room.findFirst",
+          "line": 64
+        },
+        {
+          "call": "tx.maintenanceTicket.create",
+          "line": 70
+        },
+        {
+          "call": "tx.room.update",
+          "line": 81
+        },
+        {
+          "call": "prisma.room.findFirst",
+          "line": 98
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/menu/categories/[id]",
+      "method": "DELETE",
+      "file": "app/api/menu/categories/[id]/route.ts",
+      "source_sha256": "63079e41a8a554e48dcde0bb844488c9237510e0a52c41aaaef6ad1827f3b649",
+      "handler_lines": [
+        13,
+        68
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.menuCategory.findUnique",
+          "line": 25
+        },
+        {
+          "call": "tx.menuItem.count",
+          "line": 34
+        },
+        {
+          "call": "tx.menuCategory.findFirst",
+          "line": 44
+        },
+        {
+          "call": "tx.menuItem.updateMany",
+          "line": 51
+        },
+        {
+          "call": "tx.menuCategory.delete",
+          "line": 55
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "id_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/menu/categories",
+      "method": "POST",
+      "file": "app/api/menu/categories/route.ts",
+      "source_sha256": "192e6ae06f5596b4529e0f6aa593b85ca14752bcf58c1ac63e5a75a82093468b",
+      "handler_lines": [
+        7,
+        90
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.menuCategory.findMany",
+          "line": 60
+        },
+        {
+          "call": "prisma.menuCategory.create",
+          "line": 77
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/menu/items/[id]",
+      "method": "PUT",
+      "file": "app/api/menu/items/[id]/route.ts",
+      "source_sha256": "57ddfc2fdda700a04553318cd22de11825216df31fe1502853e7acb45af5bab0",
+      "handler_lines": [
+        6,
+        41
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.menuItem.updateMany",
+          "line": 35
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/menu-price-validation.test.ts",
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/menu/items/[id]",
+      "method": "DELETE",
+      "file": "app/api/menu/items/[id]/route.ts",
+      "source_sha256": "57ddfc2fdda700a04553318cd22de11825216df31fe1502853e7acb45af5bab0",
+      "handler_lines": [
+        43,
+        59
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.menuItem.updateMany",
+          "line": 53
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/menu-price-validation.test.ts",
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/menu",
+      "method": "GET",
+      "file": "app/api/menu/route.ts",
+      "source_sha256": "0f08f7eccf543da1c0a55b2e347d40893fe57afb861cf3c6e0d5638668bfdf7b",
+      "handler_lines": [
+        8,
+        50
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "RESTAURANT_POS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.menuCategory.findMany",
+          "line": 18
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/menu-category-isolation-pglite.test.ts",
+        "__tests__/restaurant/menu-category-isolation.test.ts",
+        "__tests__/restaurant/menu-price-validation.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/menu",
+      "method": "POST",
+      "file": "app/api/menu/route.ts",
+      "source_sha256": "0f08f7eccf543da1c0a55b2e347d40893fe57afb861cf3c6e0d5638668bfdf7b",
+      "handler_lines": [
+        52,
+        94
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.menuCategory.findUnique",
+          "line": 84
+        },
+        {
+          "call": "prisma.menuItem.create",
+          "line": 90
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "id_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/menu-category-isolation-pglite.test.ts",
+        "__tests__/restaurant/menu-category-isolation.test.ts",
+        "__tests__/restaurant/menu-price-validation.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/notifications",
+      "method": "GET",
+      "file": "app/api/notifications/route.ts",
+      "source_sha256": "aea77a5553768d4cff14de9e7e1dad5b012b036c69e73036beae7e287af8c76d",
+      "handler_lines": [
+        13,
+        51
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.notification.findMany",
+          "line": 24
+        },
+        {
+          "call": "prisma.notification.count",
+          "line": 37
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId",
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/api/notifications.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/notifications",
+      "method": "PATCH",
+      "file": "app/api/notifications/route.ts",
+      "source_sha256": "aea77a5553768d4cff14de9e7e1dad5b012b036c69e73036beae7e287af8c76d",
+      "handler_lines": [
+        53,
+        99
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ALL_STAFF"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.notification.updateMany",
+          "line": 89
+        },
+        {
+          "call": "prisma.notification.updateMany",
+          "line": 93
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/api/notifications.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/payment-methods",
+      "method": "GET",
+      "file": "app/api/payment-methods/route.ts",
+      "source_sha256": "27d7d3eff460536568d483faefa789d7b42753c01da33225af7292bc7608d63f",
+      "handler_lines": [
+        5,
+        16
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "PAYMENT_OPERATIONS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/folios/folio-payment-isolation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/payments/[id]/reverse",
+      "method": "POST",
+      "file": "app/api/payments/[id]/reverse/route.ts",
+      "source_sha256": "3786753ce076ef311c6e48e96998ed13f502aa41daa847dd0861adfb10395fc0",
+      "handler_lines": [
+        15,
+        75
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "FOLIOS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.payment.findUnique",
+          "line": 36
+        },
+        {
+          "call": "tx.payment.findUnique",
+          "line": 38
+        },
+        {
+          "call": "tx.payment.findFirst",
+          "line": 48
+        },
+        {
+          "call": "tx.payment.aggregate",
+          "line": 50
+        },
+        {
+          "call": "tx.folioItem.aggregate",
+          "line": 54
+        },
+        {
+          "call": "tx.payment.create",
+          "line": 56
+        }
+      ],
+      "input_validation_signals": [
+        "validateFinancialMutation",
+        "reversalSchema",
+        "validateIdempotencyKey",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/payments",
+      "method": "POST",
+      "file": "app/api/payments/route.ts",
+      "source_sha256": "034e5c5efd51dae72135a545fc978d832b580409b53e6eaa05c5ca6f388173e7",
+      "handler_lines": [
+        63,
+        318
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ACCOMMODATION_PAYMENTS"
+      ],
+      "module_references": [
+        "FOLIOS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.folio.findUnique",
+          "line": 138
+        },
+        {
+          "call": "tx.payment.findUnique",
+          "line": 152
+        },
+        {
+          "call": "tx.paymentMethod.findUnique",
+          "line": 187
+        },
+        {
+          "call": "tx.payment.create",
+          "line": 207
+        },
+        {
+          "call": "prisma.payment.findUnique",
+          "line": 258
+        },
+        {
+          "call": "prisma.folio.findUnique",
+          "line": 269
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateFinancialMutation",
+        "paymentSchema",
+        "validateIdempotencyKey"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/folios/folio-payment-isolation.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/hotels/[id]",
+      "method": "GET",
+      "file": "app/api/platform/hotels/[id]/route.ts",
+      "source_sha256": "0a66a37c6dda3bb848c6ef38f5b25fed6b1ef4edeaf77210b4b6a2ebf4c26da9",
+      "handler_lines": [
+        8,
+        167
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 21
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute"
+      ],
+      "tests_referencing_route": [
+        "__tests__/platform/platform-administration.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/hotels/[id]/status",
+      "method": "PATCH",
+      "file": "app/api/platform/hotels/[id]/status/route.ts",
+      "source_sha256": "7343a3df9c0ef7d8e43b3f058a3debdfd4c0bebcd7c7819a5a8192aae77112de",
+      "handler_lines": [
+        18,
+        125
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 68
+        },
+        {
+          "call": "tx.subscription.findUnique",
+          "line": 73
+        },
+        {
+          "call": "tx.hotel.update",
+          "line": 85
+        },
+        {
+          "call": "tx.subscription.update",
+          "line": 89
+        },
+        {
+          "call": "tx.auditLog.create",
+          "line": 94
+        }
+      ],
+      "input_validation_signals": [
+        "emptyQuerySchema",
+        ".safeParse",
+        ".json",
+        "statusBodySchema"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/platform/platform-administration.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/hotels/[id]/subscription",
+      "method": "GET",
+      "file": "app/api/platform/hotels/[id]/subscription/route.ts",
+      "source_sha256": "5758b25cb8da3e6a10de50b121457be57a584f983a71ab5a88976d473a57645c",
+      "handler_lines": [
+        27,
+        93
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 37
+        },
+        {
+          "call": "prisma.auditLog.findMany",
+          "line": 54
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/manual-payment-route.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/hotels/[id]/subscription",
+      "method": "PATCH",
+      "file": "app/api/platform/hotels/[id]/subscription/route.ts",
+      "source_sha256": "5758b25cb8da3e6a10de50b121457be57a584f983a71ab5a88976d473a57645c",
+      "handler_lines": [
+        95,
+        416
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.subscription.findUnique",
+          "line": 175
+        },
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 176
+        },
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 348
+        },
+        {
+          "call": "tx.subscription.findUnique",
+          "line": 349
+        },
+        {
+          "call": "tx.hotel.update",
+          "line": 357
+        },
+        {
+          "call": "tx.subscription.update",
+          "line": 361
+        },
+        {
+          "call": "tx.auditLog.create",
+          "line": 366
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "manualSubscriptionPaymentSchema",
+        ".safeParse"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/manual-payment-route.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/hotels",
+      "method": "GET",
+      "file": "app/api/platform/hotels/route.ts",
+      "source_sha256": "2f97b69ffd8aa450d0164cb8f785cde5516928ce9e7ade8ae1a90ef5ccf31406",
+      "handler_lines": [
+        8,
+        110
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.count",
+          "line": 34
+        },
+        {
+          "call": "prisma.hotel.findMany",
+          "line": 35
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute"
+      ],
+      "tests_referencing_route": [
+        "__tests__/platform/platform-administration.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/overview",
+      "method": "GET",
+      "file": "app/api/platform/overview/route.ts",
+      "source_sha256": "caf722a6f1d749005f77a3f24807f4fb696818aefeeb2a0134ec8fdd6627a22b",
+      "handler_lines": [
+        8,
+        111
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.count",
+          "line": 24
+        },
+        {
+          "call": "prisma.hotel.count",
+          "line": 25
+        },
+        {
+          "call": "prisma.hotel.count",
+          "line": 26
+        },
+        {
+          "call": "prisma.hotel.count",
+          "line": 27
+        },
+        {
+          "call": "prisma.hotel.count",
+          "line": 28
+        },
+        {
+          "call": "prisma.user.count",
+          "line": 29
+        },
+        {
+          "call": "prisma.room.count",
+          "line": 30
+        },
+        {
+          "call": "prisma.hotel.findMany",
+          "line": 31
+        },
+        {
+          "call": "prisma.auditLog.findMany",
+          "line": 52
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute"
+      ],
+      "tests_referencing_route": [
+        "__tests__/platform/platform-administration.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/platform/subscriptions",
+      "method": "GET",
+      "file": "app/api/platform/subscriptions/route.ts",
+      "source_sha256": "36c080fbb4e4803687b2acb477bac0d8e3b8b161f4fb3f28ad63ac736280c2b0",
+      "handler_lines": [
+        13,
+        228
+      ],
+      "authentication_calls": [
+        "getPlatformAdminFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findMany",
+          "line": 24
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "getPlatformAdminFromRoute",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/pricing/[entity]",
+      "method": "POST",
+      "file": "app/api/pricing/[entity]/route.ts",
+      "source_sha256": "5a72c621d78a1b657ed8d5a6d82c7f6b5a04be9ccf53e5435ceedd181d28684b",
+      "handler_lines": [
+        43,
+        79
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/pricing/[entity]",
+      "method": "PATCH",
+      "file": "app/api/pricing/[entity]/route.ts",
+      "source_sha256": "5a72c621d78a1b657ed8d5a6d82c7f6b5a04be9ccf53e5435ceedd181d28684b",
+      "handler_lines": [
+        81,
+        119
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/pricing/[entity]",
+      "method": "DELETE",
+      "file": "app/api/pricing/[entity]/route.ts",
+      "source_sha256": "5a72c621d78a1b657ed8d5a6d82c7f6b5a04be9ccf53e5435ceedd181d28684b",
+      "handler_lines": [
+        121,
+        151
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/pricing/room-rates",
+      "method": "POST",
+      "file": "app/api/pricing/room-rates/route.ts",
+      "source_sha256": "fecf6b48587522e6e6b5b441333595221b940ca41d456a1a3bfad5ff67c594dc",
+      "handler_lines": [
+        9,
+        47
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/pricing",
+      "method": "GET",
+      "file": "app/api/pricing/route.ts",
+      "source_sha256": "9c044e065027d3fef8f9035ab9e521f80e675365b5869e3ec211218871914f8d",
+      "handler_lines": [
+        29,
+        41
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/pricing",
+      "method": "PATCH",
+      "file": "app/api/pricing/route.ts",
+      "source_sha256": "9c044e065027d3fef8f9035ab9e521f80e675365b5869e3ec211218871914f8d",
+      "handler_lines": [
+        43,
+        77
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/profile/password",
+      "method": "POST",
+      "file": "app/api/profile/password/route.ts",
+      "source_sha256": "2c5a7bbf545611121066f8a6288477201f60f5250ee6be5a8d2f4db5729b9d27",
+      "handler_lines": [
+        15,
+        61
+      ],
+      "authentication_calls": [
+        "requireAuth"
+      ],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.user.findUnique",
+          "line": 27
+        },
+        {
+          "call": "prisma.user.update",
+          "line": 55
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateMutation",
+        "passwordSchema"
+      ],
+      "tenant_scope_signals": [],
+      "tests_referencing_route": [
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/purchases",
+      "method": "GET",
+      "file": "app/api/purchases/route.ts",
+      "source_sha256": "a73778f7e89e4b9b643e0e1eb806d5b16845dc4eb4798f30117a83b78dfe77d9",
+      "handler_lines": [
+        9,
+        40
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.purchase.findMany",
+          "line": 19
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/inventory/wastage-concurrency.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/purchases",
+      "method": "POST",
+      "file": "app/api/purchases/route.ts",
+      "source_sha256": "a73778f7e89e4b9b643e0e1eb806d5b16845dc4eb4798f30117a83b78dfe77d9",
+      "handler_lines": [
+        43,
+        110
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.inventoryItem.updateMany",
+          "line": 75
+        },
+        {
+          "call": "tx.inventoryItem.findUnique",
+          "line": 80
+        },
+        {
+          "call": "tx.inventoryItem.findUniqueOrThrow",
+          "line": 85
+        },
+        {
+          "call": "tx.purchase.create",
+          "line": 89
+        },
+        {
+          "call": "tx.stockMovement.create",
+          "line": 96
+        }
+      ],
+      "input_validation_signals": [
+        "validateFinancialMutation",
+        "purchaseSchema",
+        "validateIdempotencyKey",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/inventory/wastage-concurrency.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/recipes/[id]",
+      "method": "PATCH",
+      "file": "app/api/recipes/[id]/route.ts",
+      "source_sha256": "4cc40dae13d75e7799430ccc0bc33d7d68e01c89c296e6218737691717466d77",
+      "handler_lines": [
+        36,
+        135
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.recipe.findFirst",
+          "line": 83
+        },
+        {
+          "call": "tx.recipe.updateMany",
+          "line": 97
+        },
+        {
+          "call": "tx.recipeIngredient.deleteMany",
+          "line": 104
+        },
+        {
+          "call": "tx.recipeIngredient.createMany",
+          "line": 111
+        },
+        {
+          "call": "tx.recipe.findFirst",
+          "line": 122
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/recipes/[id]",
+      "method": "DELETE",
+      "file": "app/api/recipes/[id]/route.ts",
+      "source_sha256": "4cc40dae13d75e7799430ccc0bc33d7d68e01c89c296e6218737691717466d77",
+      "handler_lines": [
+        137,
+        153
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.recipe.deleteMany",
+          "line": 148
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/recipes",
+      "method": "GET",
+      "file": "app/api/recipes/route.ts",
+      "source_sha256": "3ae5975293eccfbaa29d26a30d1871479015b58cf8a30355fa6e9a8f6718de3b",
+      "handler_lines": [
+        32,
+        100
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.recipe.findMany",
+          "line": 43
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/recipes",
+      "method": "POST",
+      "file": "app/api/recipes/route.ts",
+      "source_sha256": "3ae5975293eccfbaa29d26a30d1871479015b58cf8a30355fa6e9a8f6718de3b",
+      "handler_lines": [
+        102,
+        172
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.menuItem.findFirst",
+          "line": 136
+        },
+        {
+          "call": "prisma.recipe.create",
+          "line": 147
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reports",
+      "method": "GET",
+      "file": "app/api/reports/route.ts",
+      "source_sha256": "a804c388ef4a05d2cd082028d855d64ab024ca0e31d49b707a380e58d9f660b1",
+      "handler_lines": [
+        28,
+        475
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "FINANCIAL_REPORTS"
+      ],
+      "module_references": [
+        "REPORTS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.folioItem.groupBy",
+          "line": 53
+        },
+        {
+          "call": "prisma.payment.findMany",
+          "line": 58
+        },
+        {
+          "call": "prisma.expense.findMany",
+          "line": 65
+        },
+        {
+          "call": "prisma.reservation.findMany",
+          "line": 69
+        },
+        {
+          "call": "prisma.folioItem.findMany",
+          "line": 116
+        },
+        {
+          "call": "prisma.inventoryItem.findMany",
+          "line": 145
+        },
+        {
+          "call": "prisma.roomType.findMany",
+          "line": 173
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]/check-in",
+      "method": "POST",
+      "file": "app/api/reservations/[id]/check-in/route.ts",
+      "source_sha256": "079755081ee6f0d65b32d9db101f010966384d43d53cecacf6fa082c3be324fa",
+      "handler_lines": [
+        8,
+        64
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".text",
+        ".json",
+        "paymentReferenceSchema",
+        ".safeParse"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]/check-out",
+      "method": "POST",
+      "file": "app/api/reservations/[id]/check-out/route.ts",
+      "source_sha256": "dcf5ec49b367453768912e8bebd8575fb83006880002be64604f346b824b66b9",
+      "handler_lines": [
+        6,
+        48
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".text",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]/extend",
+      "method": "POST",
+      "file": "app/api/reservations/[id]/extend/route.ts",
+      "source_sha256": "d851f42588a8f2de6c0d6bf6bede992c53323b4ff618c68d7fd945d981a445c9",
+      "handler_lines": [
+        47,
+        354
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.reservation.findUnique",
+          "line": 85
+        },
+        {
+          "call": "tx.reservationExtension.findFirst",
+          "line": 130
+        },
+        {
+          "call": "tx.reservationRoom.findFirst",
+          "line": 147
+        },
+        {
+          "call": "tx.reservationPriceSnapshot.findFirst",
+          "line": 178
+        },
+        {
+          "call": "tx.folioItem.create",
+          "line": 221
+        },
+        {
+          "call": "tx.reservationExtension.create",
+          "line": 235
+        },
+        {
+          "call": "tx.reservation.update",
+          "line": 254
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "reservationExtensionSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/reservations/delete-extension-integrity.test.ts",
+        "__tests__/reservations/extension-validation-order.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]/reprice",
+      "method": "POST",
+      "file": "app/api/reservations/[id]/reprice/route.ts",
+      "source_sha256": "ba9ad314daf5916b0247ee39bebd57d707cff115ecfd65aae598082c52c1428d",
+      "handler_lines": [
+        86,
+        397
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.reservation.findUnique",
+          "line": 135
+        },
+        {
+          "call": "tx.reservationRoom.update",
+          "line": 239
+        },
+        {
+          "call": "tx.reservation.update",
+          "line": 243
+        },
+        {
+          "call": "tx.reservationPriceSnapshot.create",
+          "line": 249
+        },
+        {
+          "call": "tx.reservationPriceChange.create",
+          "line": 276
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validate"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-integrity.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]",
+      "method": "GET",
+      "file": "app/api/reservations/[id]/route.ts",
+      "source_sha256": "a5096cfbb2caae58411e1d3f5e117ea5e698274985b3654836a07b44777dcbb5",
+      "handler_lines": [
+        36,
+        78
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.reservation.findUnique",
+          "line": 49
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/reservations/delete-extension-integrity.test.ts",
+        "__tests__/reservations/reservation-isolation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]",
+      "method": "PUT",
+      "file": "app/api/reservations/[id]/route.ts",
+      "source_sha256": "a5096cfbb2caae58411e1d3f5e117ea5e698274985b3654836a07b44777dcbb5",
+      "handler_lines": [
+        80,
+        308
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.reservation.findUnique",
+          "line": 132
+        },
+        {
+          "call": "tx.reservation.update",
+          "line": 145
+        },
+        {
+          "call": "tx.room.findUnique",
+          "line": 194
+        },
+        {
+          "call": "tx.reservationRoom.findMany",
+          "line": 203
+        },
+        {
+          "call": "tx.reservation.update",
+          "line": 234
+        },
+        {
+          "call": "tx.reservationRoom.update",
+          "line": 239
+        },
+        {
+          "call": "tx.reservationPriceSnapshot.findFirst",
+          "line": 249
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/reservations/delete-extension-integrity.test.ts",
+        "__tests__/reservations/reservation-isolation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/[id]",
+      "method": "DELETE",
+      "file": "app/api/reservations/[id]/route.ts",
+      "source_sha256": "a5096cfbb2caae58411e1d3f5e117ea5e698274985b3654836a07b44777dcbb5",
+      "handler_lines": [
+        310,
+        499
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.reservation.findUnique",
+          "line": 334
+        },
+        {
+          "call": "tx.reservationPriceSnapshot.deleteMany",
+          "line": 419
+        },
+        {
+          "call": "tx.reservationRoom.deleteMany",
+          "line": 423
+        },
+        {
+          "call": "tx.reservation.delete",
+          "line": 449
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/reservations/delete-extension-integrity.test.ts",
+        "__tests__/reservations/reservation-isolation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations/quote",
+      "method": "POST",
+      "file": "app/api/reservations/quote/route.ts",
+      "source_sha256": "9c553a6ec42016bd41f4558fd0a2e6716db16263a8c1579cf4295d8d8a15c6a3",
+      "handler_lines": [
+        20,
+        231
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS",
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.room.findUnique",
+          "line": 71
+        },
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 85
+        },
+        {
+          "call": "tx.room.findUnique",
+          "line": 87
+        },
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 111
+        },
+        {
+          "call": "tx.roomType.findUnique",
+          "line": 113
+        },
+        {
+          "call": "tx.hotelMealPricing.findMany",
+          "line": 115
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "id_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-api.test.ts",
+        "__tests__/pricing/reservation-pricing.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations",
+      "method": "GET",
+      "file": "app/api/reservations/route.ts",
+      "source_sha256": "eb321004bab488baab5e9641a7b6e6d25d0447b561f93ca37bf3a347a0c4aa87",
+      "handler_lines": [
+        33,
+        79
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.reservation.findMany",
+          "line": 47
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-integrity.test.ts",
+        "__tests__/pricing/reservation-pricing.test.ts",
+        "__tests__/reservations/reservation-isolation.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/reservations",
+      "method": "POST",
+      "file": "app/api/reservations/route.ts",
+      "source_sha256": "eb321004bab488baab5e9641a7b6e6d25d0447b561f93ca37bf3a347a0c4aa87",
+      "handler_lines": [
+        81,
+        475
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "GUEST_STAYS",
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 220
+        },
+        {
+          "call": "tx.room.findUnique",
+          "line": 227
+        },
+        {
+          "call": "tx.roomType.findUnique",
+          "line": 262
+        },
+        {
+          "call": "tx.hotelMealPricing.findMany",
+          "line": 267
+        },
+        {
+          "call": "tx.roomType.findUnique",
+          "line": 308
+        },
+        {
+          "call": "tx.reservationRoom.findMany",
+          "line": 343
+        },
+        {
+          "call": "tx.guest.findFirst",
+          "line": 370
+        },
+        {
+          "call": "tx.guest.update",
+          "line": 375
+        },
+        {
+          "call": "tx.guest.create",
+          "line": 384
+        },
+        {
+          "call": "tx.reservation.findMany",
+          "line": 399
+        },
+        {
+          "call": "tx.reservation.create",
+          "line": 410
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validated"
+      ],
+      "tenant_scope_signals": [
+        "hotelId",
+        "tenant.hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/pricing-integrity.test.ts",
+        "__tests__/pricing/reservation-pricing.test.ts",
+        "__tests__/reservations/reservation-isolation.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/restaurant/activity",
+      "method": "GET",
+      "file": "app/api/restaurant/activity/route.ts",
+      "source_sha256": "ad0a3bb49686d163ce847b7f98e7df9ca0c2afd2f70b9f7ccee19c8410e3b6ad",
+      "handler_lines": [
+        7,
+        18
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "RESTAURANT_POS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/restaurant/charge-to-room",
+      "method": "POST",
+      "file": "app/api/restaurant/charge-to-room/route.ts",
+      "source_sha256": "6b52ffc6aede696a861935868072bf6b2fcb506f6b496a4cc80e08ad932828b4",
+      "handler_lines": [
+        153,
+        366
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "RESTAURANT_POS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.order.findUnique",
+          "line": 230
+        },
+        {
+          "call": "tx.folio.findUnique",
+          "line": 251
+        },
+        {
+          "call": "tx.order.create",
+          "line": 260
+        },
+        {
+          "call": "tx.orderItem.create",
+          "line": 273
+        },
+        {
+          "call": "tx.folioItem.create",
+          "line": 284
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateFinancialMutation",
+        "chargeSchema",
+        "validateIdempotencyKey"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/pos-idempotency.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/restaurant/open-folios",
+      "method": "GET",
+      "file": "app/api/restaurant/open-folios/route.ts",
+      "source_sha256": "6dc02521bb2521ad31a05aefcb6626ef0cbe90b4b51124285189c81f6ed39333",
+      "handler_lines": [
+        5,
+        19
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "RESTAURANT_POS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/restaurant/pay-now",
+      "method": "POST",
+      "file": "app/api/restaurant/pay-now/route.ts",
+      "source_sha256": "88559365b9f1bf25270f8f287d9502fd62dd7c1e467ef37bf8d834c33fbe6518",
+      "handler_lines": [
+        62,
+        376
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "RESTAURANT_POS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.payment.findUnique",
+          "line": 155
+        },
+        {
+          "call": "tx.paymentMethod.findUnique",
+          "line": 196
+        },
+        {
+          "call": "tx.guest.findFirst",
+          "line": 204
+        },
+        {
+          "call": "tx.guest.create",
+          "line": 208
+        },
+        {
+          "call": "tx.guest.findFirst",
+          "line": 214
+        },
+        {
+          "call": "tx.guest.create",
+          "line": 215
+        },
+        {
+          "call": "tx.folio.create",
+          "line": 218
+        },
+        {
+          "call": "tx.folioItem.create",
+          "line": 223
+        },
+        {
+          "call": "tx.payment.create",
+          "line": 236
+        },
+        {
+          "call": "prisma.payment.findUnique",
+          "line": 288
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateFinancialMutation",
+        "payNowSchema",
+        "validateIdempotencyKey"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/pos-idempotency.test.ts",
+        "__tests__/validation/financial-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/restaurant/payments/status",
+      "method": "GET",
+      "file": "app/api/restaurant/payments/status/route.ts",
+      "source_sha256": "1f7f369b19ccd463649962c9b36b8a5c6e6a061ffa989c6d46f4c0824ab2f797",
+      "handler_lines": [
+        7,
+        104
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "RESTAURANT_POS"
+      ],
+      "module_references": [
+        "RESTAURANT_POS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.payment.findUnique",
+          "line": 52
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/restaurant/pos-idempotency.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/room-types/[id]",
+      "method": "GET",
+      "file": "app/api/room-types/[id]/route.ts",
+      "source_sha256": "eff1b55e1c5296db55126ef5fc984ab05148cc2fad28e50240d0be2ebd92b0dc",
+      "handler_lines": [
+        7,
+        29
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.roomType.findUnique",
+          "line": 20
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/room-types/[id]",
+      "method": "PUT",
+      "file": "app/api/room-types/[id]/route.ts",
+      "source_sha256": "eff1b55e1c5296db55126ef5fc984ab05148cc2fad28e50240d0be2ebd92b0dc",
+      "handler_lines": [
+        31,
+        81
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.roomType.findUnique",
+          "line": 48
+        },
+        {
+          "call": "prisma.roomType.update",
+          "line": 67
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "roomTypeUpdateSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/room-types/[id]",
+      "method": "DELETE",
+      "file": "app/api/room-types/[id]/route.ts",
+      "source_sha256": "eff1b55e1c5296db55126ef5fc984ab05148cc2fad28e50240d0be2ebd92b0dc",
+      "handler_lines": [
+        83,
+        131
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.roomType.findUnique",
+          "line": 99
+        },
+        {
+          "call": "prisma.roomType.delete",
+          "line": 121
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "emptyMutationSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/room-types",
+      "method": "GET",
+      "file": "app/api/room-types/route.ts",
+      "source_sha256": "3a9552f6ef9abf409410f977f31756588f03add01a78dd749b37c414628ec54d",
+      "handler_lines": [
+        7,
+        22
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.roomType.findMany",
+          "line": 17
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/room-types",
+      "method": "POST",
+      "file": "app/api/room-types/route.ts",
+      "source_sha256": "3a9552f6ef9abf409410f977f31756588f03add01a78dd749b37c414628ec54d",
+      "handler_lines": [
+        24,
+        66
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.roomType.create",
+          "line": 52
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "roomTypeCreateSchema",
+        ".json",
+        "validated"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/rooms/[id]",
+      "method": "GET",
+      "file": "app/api/rooms/[id]/route.ts",
+      "source_sha256": "969a8b9e33f2732178c50dc6e5fadcfcebd02ad382166899af25906e485a4d2c",
+      "handler_lines": [
+        15,
+        54
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ALL_STAFF"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.room.findUnique",
+          "line": 28
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/rooms/[id]",
+      "method": "PUT",
+      "file": "app/api/rooms/[id]/route.ts",
+      "source_sha256": "969a8b9e33f2732178c50dc6e5fadcfcebd02ad382166899af25906e485a4d2c",
+      "handler_lines": [
+        56,
+        182
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.room.findUnique",
+          "line": 73
+        },
+        {
+          "call": "prisma.roomType.findUnique",
+          "line": 86
+        },
+        {
+          "call": "prisma.reservationRoom.findFirst",
+          "line": 103
+        },
+        {
+          "call": "db.room.update",
+          "line": 127
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "roomUpdateSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/rooms/[id]",
+      "method": "DELETE",
+      "file": "app/api/rooms/[id]/route.ts",
+      "source_sha256": "969a8b9e33f2732178c50dc6e5fadcfcebd02ad382166899af25906e485a4d2c",
+      "handler_lines": [
+        184,
+        268
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.room.findUnique",
+          "line": 209
+        },
+        {
+          "call": "tx.room.update",
+          "line": 242
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "emptyMutationSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/rooms",
+      "method": "GET",
+      "file": "app/api/rooms/route.ts",
+      "source_sha256": "5383554edefadf5b85bb1b58b20847931e5a90aed732f9c1b7cd8e7ce730a411",
+      "handler_lines": [
+        6,
+        43
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "ALL_STAFF"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.room.findMany",
+          "line": 18
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/rooms",
+      "method": "POST",
+      "file": "app/api/rooms/route.ts",
+      "source_sha256": "5383554edefadf5b85bb1b58b20847931e5a90aed732f9c1b7cd8e7ce730a411",
+      "handler_lines": [
+        45,
+        131
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.roomType.findUnique",
+          "line": 73
+        },
+        {
+          "call": "tx.room.create",
+          "line": 86
+        }
+      ],
+      "input_validation_signals": [
+        "validateRoomStayMutation",
+        "roomCreateSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/rooms/room-mutation-validation.test.ts",
+        "__tests__/subscriptions/subscription-access-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/search",
+      "method": "GET",
+      "file": "app/api/search/route.ts",
+      "source_sha256": "79286bcb6269de1d131059cfcfb940f63395fa65827edd0ccbdeb2725caee1b0",
+      "handler_lines": [
+        7,
+        73
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "FRONT_DESK"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.guest.findMany",
+          "line": 28
+        },
+        {
+          "call": "prisma.reservation.findMany",
+          "line": 42
+        },
+        {
+          "call": "prisma.room.findMany",
+          "line": 60
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/branding",
+      "method": "GET",
+      "file": "app/api/settings/branding/route.ts",
+      "source_sha256": "7fb2ecaa367489421cb5ec2f526e028596a5176f6309b4376d671ab12afaa85f",
+      "handler_lines": [
+        22,
+        34
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 28
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/branding-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/branding",
+      "method": "PATCH",
+      "file": "app/api/settings/branding/route.ts",
+      "source_sha256": "7fb2ecaa367489421cb5ec2f526e028596a5176f6309b4376d671ab12afaa85f",
+      "handler_lines": [
+        36,
+        52
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotel.update",
+          "line": 43
+        }
+      ],
+      "input_validation_signals": [
+        "validateMutation",
+        "brandingSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/branding-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/branding/upload",
+      "method": "POST",
+      "file": "app/api/settings/branding/upload/route.ts",
+      "source_sha256": "fc178d7ca7c98134c3d60d7b6053d755d575d9f98fad25e757e7c36511fb4453",
+      "handler_lines": [
+        48,
+        104
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/branding-upload-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/hotel",
+      "method": "GET",
+      "file": "app/api/settings/hotel/route.ts",
+      "source_sha256": "d72c40104f7d4d0bd22202e75a10d8d4c71c375b49b595a1aa223627d25dc49c",
+      "handler_lines": [
+        16,
+        28
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 22
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/modular-settings-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/hotel",
+      "method": "PATCH",
+      "file": "app/api/settings/hotel/route.ts",
+      "source_sha256": "d72c40104f7d4d0bd22202e75a10d8d4c71c375b49b595a1aa223627d25dc49c",
+      "handler_lines": [
+        30,
+        50
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotel.findUnique",
+          "line": 39
+        },
+        {
+          "call": "tx.hotel.update",
+          "line": 41
+        }
+      ],
+      "input_validation_signals": [
+        "validateMutation",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/modular-settings-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/meals",
+      "method": "GET",
+      "file": "app/api/settings/meals/route.ts",
+      "source_sha256": "6afd9cab6082a5f45d5450862690c7079c88bbc87fd36453e5d69028fde321dc",
+      "handler_lines": [
+        27,
+        42
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotelMealPricing.findMany",
+          "line": 33
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId",
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/meal-settings-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/meals",
+      "method": "PUT",
+      "file": "app/api/settings/meals/route.ts",
+      "source_sha256": "6afd9cab6082a5f45d5450862690c7079c88bbc87fd36453e5d69028fde321dc",
+      "handler_lines": [
+        44,
+        69
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotelMealPricing.upsert",
+          "line": 56
+        }
+      ],
+      "input_validation_signals": [
+        "validated",
+        "validateMutation",
+        "mealSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/meal-settings-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/meals",
+      "method": "POST",
+      "file": "app/api/settings/meals/route.ts",
+      "source_sha256": "6afd9cab6082a5f45d5450862690c7079c88bbc87fd36453e5d69028fde321dc",
+      "handler_lines": [
+        44,
+        69
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotelMealPricing.upsert",
+          "line": 56
+        }
+      ],
+      "input_validation_signals": [
+        "validated",
+        "validateMutation",
+        "mealSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/pricing/meal-settings-route.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/pricing/rules",
+      "method": "GET",
+      "file": "app/api/settings/pricing/rules/route.ts",
+      "source_sha256": "a026f7ca605a75113b935e523fa000dc8a96f55ad06f5bac12687e02c111b130",
+      "handler_lines": [
+        28,
+        46
+      ],
+      "authentication_calls": [],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotel.findUnique",
+          "line": 36
+        },
+        {
+          "call": "prisma.mealPlanRate.findMany",
+          "line": 37
+        },
+        {
+          "call": "prisma.occupancyRateRule.findMany",
+          "line": 38
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "hotelId",
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/dynamic-pricing-rules.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/pricing/rules",
+      "method": "POST",
+      "file": "app/api/settings/pricing/rules/route.ts",
+      "source_sha256": "a026f7ca605a75113b935e523fa000dc8a96f55ad06f5bac12687e02c111b130",
+      "handler_lines": [
+        58,
+        76
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.mealPlanRate.create",
+          "line": 69
+        },
+        {
+          "call": "tx.occupancyRateRule.create",
+          "line": 70
+        }
+      ],
+      "input_validation_signals": [
+        "validated",
+        "validateMutation",
+        "createSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/dynamic-pricing-rules.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/pricing/rules",
+      "method": "PATCH",
+      "file": "app/api/settings/pricing/rules/route.ts",
+      "source_sha256": "a026f7ca605a75113b935e523fa000dc8a96f55ad06f5bac12687e02c111b130",
+      "handler_lines": [
+        78,
+        107
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.mealPlanRate.count",
+          "line": 90
+        },
+        {
+          "call": "tx.occupancyRateRule.count",
+          "line": 90
+        },
+        {
+          "call": "tx.hotel.update",
+          "line": 93
+        },
+        {
+          "call": "tx.mealPlanRate.updateMany",
+          "line": 99
+        },
+        {
+          "call": "tx.occupancyRateRule.updateMany",
+          "line": 100
+        }
+      ],
+      "input_validation_signals": [
+        "validated",
+        "validateMutation",
+        "updateSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/dynamic-pricing-rules.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/settings/pricing/rules",
+      "method": "DELETE",
+      "file": "app/api/settings/pricing/rules/route.ts",
+      "source_sha256": "a026f7ca605a75113b935e523fa000dc8a96f55ad06f5bac12687e02c111b130",
+      "handler_lines": [
+        109,
+        126
+      ],
+      "authentication_calls": [],
+      "role_group_references": [],
+      "module_references": [],
+      "direct_database_calls": [
+        {
+          "call": "tx.mealPlanRate.deleteMany",
+          "line": 120
+        },
+        {
+          "call": "tx.occupancyRateRule.deleteMany",
+          "line": 120
+        }
+      ],
+      "input_validation_signals": [
+        "validated",
+        "validateMutation",
+        "deleteSchema",
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/settings/dynamic-pricing-rules.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/staff/[id]",
+      "method": "PATCH",
+      "file": "app/api/staff/[id]/route.ts",
+      "source_sha256": "ef0edf9a4c6cf8566c24ff6b1fd15f3deb4817ec710f2879d0ddee2923c6d91a",
+      "handler_lines": [
+        29,
+        248
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.hotelMembership.updateMany",
+          "line": 71
+        },
+        {
+          "call": "tx.hotelMembership.findUniqueOrThrow",
+          "line": 76
+        },
+        {
+          "call": "prisma.hotelMembership.count",
+          "line": 126
+        },
+        {
+          "call": "prisma.hotelMembership.count",
+          "line": 147
+        },
+        {
+          "call": "tx.hotelMembership.findFirst",
+          "line": 179
+        },
+        {
+          "call": "tx.hotelMembership.count",
+          "line": 186
+        },
+        {
+          "call": "tx.hotelMembership.update",
+          "line": 191
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateMutation",
+        "staffUpdateSchema"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/auth/membership-invitations.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/staff/[id]",
+      "method": "DELETE",
+      "file": "app/api/staff/[id]/route.ts",
+      "source_sha256": "ef0edf9a4c6cf8566c24ff6b1fd15f3deb4817ec710f2879d0ddee2923c6d91a",
+      "handler_lines": [
+        251,
+        378
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotelMembership.count",
+          "line": 291
+        },
+        {
+          "call": "tx.hotelMembership.updateMany",
+          "line": 317
+        },
+        {
+          "call": "tx.hotelMembership.findFirst",
+          "line": 335
+        },
+        {
+          "call": "tx.hotelMembership.count",
+          "line": 340
+        },
+        {
+          "call": "tx.reservation.count",
+          "line": 346
+        },
+        {
+          "call": "tx.payment.count",
+          "line": 347
+        },
+        {
+          "call": "tx.housekeepingTask.count",
+          "line": 348
+        },
+        {
+          "call": "tx.maintenanceTicket.count",
+          "line": 349
+        },
+        {
+          "call": "tx.hotelMembership.update",
+          "line": 353
+        },
+        {
+          "call": "tx.hotelMembership.delete",
+          "line": 355
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateMutation",
+        "emptySchema"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/auth/membership-invitations.test.ts",
+        "__tests__/subscriptions/subscription-entitlements.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/staff",
+      "method": "GET",
+      "file": "app/api/staff/route.ts",
+      "source_sha256": "b1c65d70f04061db78983d911fa4b158f0adeaa8e9a04a02573b9703472fea9f",
+      "handler_lines": [
+        16,
+        80
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_VIEW"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.hotelMembership.findMany",
+          "line": 32
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/auth/membership-invitations.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/staff",
+      "method": "POST",
+      "file": "app/api/staff/route.ts",
+      "source_sha256": "b1c65d70f04061db78983d911fa4b158f0adeaa8e9a04a02573b9703472fea9f",
+      "handler_lines": [
+        83,
+        293
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [
+        "RESERVATIONS"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.user.findFirst",
+          "line": 152
+        },
+        {
+          "call": "prisma.hotelMembership.findUnique",
+          "line": 168
+        },
+        {
+          "call": "tx.hotelMembership.create",
+          "line": 190
+        },
+        {
+          "call": "tx.user.create",
+          "line": 235
+        },
+        {
+          "call": "tx.hotelMembership.create",
+          "line": 238
+        }
+      ],
+      "input_validation_signals": [
+        ".json",
+        "validateMutation",
+        "staffCreateSchema",
+        "initialPasswordSchema"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "userId_hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/auth/membership-invitations.test.ts",
+        "__tests__/validation/staff-settings-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/stock-movements",
+      "method": "GET",
+      "file": "app/api/stock-movements/route.ts",
+      "source_sha256": "4ed8ac27f7fe064eac5627caff95d1d9b61467936918b69400d3e09e39374532",
+      "handler_lines": [
+        5,
+        66
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.inventoryItem.findFirst",
+          "line": 20
+        },
+        {
+          "call": "prisma.stockMovement.findMany",
+          "line": 27
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/tenant-isolation/affected-routes.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/subscription",
+      "method": "GET",
+      "file": "app/api/subscription/route.ts",
+      "source_sha256": "b288b8c70f70f9f93f2def67603a9b9ebc9d201418f11995a76d1459b697ab48",
+      "handler_lines": [
+        9,
+        130
+      ],
+      "authentication_calls": [
+        "getBillingTenantFromRoute"
+      ],
+      "role_group_references": [
+        "STAFF_ADMIN"
+      ],
+      "module_references": [],
+      "direct_database_calls": [],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/subscriptions/subscription-entitlements.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/wastage",
+      "method": "GET",
+      "file": "app/api/wastage/route.ts",
+      "source_sha256": "e3c609157dde9e6f7642fa1d74a43ef3f242efa7d5fbac52964790b160165d12",
+      "handler_lines": [
+        18,
+        60
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "prisma.wastage.findMany",
+          "line": 29
+        },
+        {
+          "call": "prisma.hotelMembership.findMany",
+          "line": 37
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts",
+        "__tests__/inventory/wastage-concurrency.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    },
+    {
+      "route": "/api/wastage",
+      "method": "POST",
+      "file": "app/api/wastage/route.ts",
+      "source_sha256": "e3c609157dde9e6f7642fa1d74a43ef3f242efa7d5fbac52964790b160165d12",
+      "handler_lines": [
+        66,
+        167
+      ],
+      "authentication_calls": [
+        "getTenantFromRoute"
+      ],
+      "role_group_references": [
+        "MANAGEMENT"
+      ],
+      "module_references": [
+        "INVENTORY"
+      ],
+      "direct_database_calls": [
+        {
+          "call": "tx.inventoryItem.updateMany",
+          "line": 132
+        },
+        {
+          "call": "tx.inventoryItem.findUnique",
+          "line": 137
+        },
+        {
+          "call": "tx.inventoryItem.findUniqueOrThrow",
+          "line": 142
+        },
+        {
+          "call": "tx.wastage.create",
+          "line": 147
+        },
+        {
+          "call": "tx.stockMovement.create",
+          "line": 154
+        }
+      ],
+      "input_validation_signals": [
+        ".json"
+      ],
+      "tenant_scope_signals": [
+        "tenant.hotelId",
+        "hotelId",
+        "id_hotelId"
+      ],
+      "tests_referencing_route": [
+        "__tests__/assignments/tenant-membership-assignments.test.ts",
+        "__tests__/inventory/wastage-concurrency.test.ts"
+      ],
+      "operational_or_financial_consequences": "UNREVIEWED",
+      "indirect_data_access": "UNRESOLVED: inspect called helpers, nested Prisma relations, raw SQL and transactions",
+      "review_status": "UNREVIEWED STATIC SIGNALS — NOT A VERIFIED PERMISSION OR TENANT MATRIX"
+    }
+  ]
+}

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { assertDynamicRulesNumbers, markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
+import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import { z } from "zod";
 import { getTenantFromRoute, requireModule, requireRole, ROLE_GROUPS } from "@/lib/authz";
 import { hasRole } from "@/lib/permissions";
@@ -32,23 +35,32 @@ export async function GET(req: Request) {
   const query = z.strictObject({}).safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!query.success) return NextResponse.json({ error: "Invalid request.", issues: query.error.issues }, { status: 400 });
   try {
-    const where = { hotelId: tenant.hotelId, ...(hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT) ? {} : { isActive: true }) };
-    const [hotel, mealPlanRates, occupancyRateRules] = await Promise.all([
-      prisma.hotel.findUnique({ where: { id: tenant.hotelId }, select: { useCustomRateRules: true } }),
-      prisma.mealPlanRate.findMany({ where, orderBy: { code: "asc" } }),
-      prisma.occupancyRateRule.findMany({ where, orderBy: { occupancyType: "asc" } }),
-    ]);
-    if (!hotel) return NextResponse.json({ error: "Hotel not found." }, { status: 404 });
-    return NextResponse.json({ ...hotel, mealPlanRates, occupancyRateRules, activationAvailable: true });
+    const activeOnly = !hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT);
+    const result = await prisma.$transaction(async tx => {
+      await assertDynamicRulesNumbers(tx, tenant.hotelId, activeOnly);
+      const where = { hotelId: tenant.hotelId, ...(activeOnly ? { isActive: true } : {}) };
+      const [hotel, mealPlanRates, occupancyRateRules] = await Promise.all([
+        tx.hotel.findUnique({ where: { id: tenant.hotelId }, select: { useCustomRateRules: true } }),
+        tx.mealPlanRate.findMany({ where, orderBy: { code: "asc" } }),
+        tx.occupancyRateRule.findMany({ where, orderBy: { occupancyType: "asc" } }),
+      ]);
+      return hotel ? { ...hotel, mealPlanRates, occupancyRateRules, activationAvailable: true } : null;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    if (!result) return NextResponse.json({ error: "Hotel not found." }, { status: 404 });
+    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "GET /api/settings/pricing/rules");
+    if (unavailable) return unavailable;
     console.error("Could not load dynamic pricing rules", error);
-    return NextResponse.json({ error: "Could not load dynamic pricing rules." }, { status: 500 });
+    return NextResponse.json({ error: "Could not load dynamic pricing rules." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
 
 class NotFound extends Error {}
 class MissingConfiguration extends Error {}
 function failure(error: unknown) {
+  const unavailable = pricingUnavailableResponse(error, "dynamic pricing mutation");
+  if (unavailable) return unavailable;
   if (error instanceof MissingConfiguration) return NextResponse.json({ error: "Add at least one active meal plan and occupancy rule before enabling dynamic pricing." }, { status: 409 });
   if (error instanceof NotFound) return NextResponse.json({ error: "Rule not found." }, { status: 404 });
   if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return NextResponse.json({ error: "A rule with that code already exists." }, { status: 409 });
@@ -64,11 +76,12 @@ export async function POST(req: Request) {
   try {
     const row = await prisma.$transaction(async (tx) => {
       const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const data = validated.data;
       const saved = data.kind === "meal"
         ? await tx.mealPlanRate.create({ data: { hotelId: tenant.hotelId, code: data.code, name: data.name, pricePerNight: data.pricePerNight, perGuest: data.perGuest, isActive: data.isActive } })
         : await tx.occupancyRateRule.create({ data: { hotelId: tenant.hotelId, occupancyType: data.occupancyType, label: data.label, includedAdults: data.includedAdults, surchargeAmount: data.surchargeAmount, extraAdultRate: data.extraAdultRate, isActive: data.isActive } });
+      await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "DYNAMIC_PRICING_RULE_CREATED", entity: data.kind, entityId: saved.id }, tx, { strict: true });
       return saved;
     });
@@ -85,9 +98,10 @@ export async function PATCH(req: Request) {
   try {
     const result = await prisma.$transaction(async (tx) => {
       const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       if (data.kind === "mode") {
         if (data.enabled) {
+          await assertDynamicRulesNumbers(tx, tenant.hotelId, true);
           const [meals, occupancies] = await Promise.all([tx.mealPlanRate.count({ where: { hotelId: tenant.hotelId, isActive: true } }), tx.occupancyRateRule.count({ where: { hotelId: tenant.hotelId, isActive: true } })]);
           if (!meals || !occupancies) throw new MissingConfiguration();
         }
@@ -100,6 +114,7 @@ export async function PATCH(req: Request) {
         ? await tx.mealPlanRate.updateMany({ where, data: { code: data.code, name: data.name, pricePerNight: data.pricePerNight, perGuest: data.perGuest, isActive: data.isActive } })
         : await tx.occupancyRateRule.updateMany({ where, data: { occupancyType: data.occupancyType, label: data.label, includedAdults: data.includedAdults, surchargeAmount: data.surchargeAmount, extraAdultRate: data.extraAdultRate, isActive: data.isActive } });
       if (updated.count !== 1) throw new NotFound();
+      await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "DYNAMIC_PRICING_RULE_UPDATED", entity: data.kind, entityId: data.id }, tx, { strict: true });
       return { id: data.id };
     });
@@ -116,10 +131,11 @@ export async function DELETE(req: Request) {
   try {
     await prisma.$transaction(async (tx) => {
       const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
       const where = { id: data.id, hotelId: tenant.hotelId };
       const deleted = data.kind === "meal" ? await tx.mealPlanRate.deleteMany({ where }) : await tx.occupancyRateRule.deleteMany({ where });
       if (deleted.count !== 1) throw new NotFound();
+      await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "DYNAMIC_PRICING_RULE_DELETED", entity: data.kind, entityId: data.id }, tx, { strict: true });
     });
     return NextResponse.json({ ok: true });

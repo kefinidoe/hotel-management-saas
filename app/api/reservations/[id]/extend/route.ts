@@ -1,3 +1,6 @@
+import { assertStayFinancialInputs, InvalidStayFinancialInputError } from "@/lib/stay-financial-integrity";
+import { assertFolioFinancialLinks, assertFolioFinancialNumbers, InvalidFinancialNumericError, InvalidFinancialLinkError } from "@/lib/financial-numeric-integrity";
+import { advanceFinancialRevisionForFolio } from "@/lib/financial-revision";
 import { ROOM_BLOCKING_RESERVATION_STATUSES } from "@/lib/reservation-status";
 import { validateRoomStayMutation } from "@/lib/room-stay-mutation-validation";
 import { reservationExtensionSchema } from "@/lib/reservation-extension-validation";
@@ -80,6 +83,10 @@ export async function POST(
         await tx.$queryRaw<Array<{ locked: string }>>`
           SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked
         `;
+
+        await assertStayFinancialInputs(tx, hotelId, id);
+        await assertFolioFinancialNumbers(tx, hotelId, { reservationId: id });
+        await assertFolioFinancialLinks(tx, hotelId, { reservationId: id });
 
         // Re-read after the lock: dates, rooms and the open folio may all have
         // changed while this request waited.
@@ -241,6 +248,8 @@ export async function POST(
           folioItemIds.push(item.id);
         }
 
+        await advanceFinancialRevisionForFolio(tx, hotelId, folio.id);
+
         const extension = await tx.reservationExtension.create({
           data: {
             hotelId,
@@ -322,6 +331,9 @@ export async function POST(
 
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
+    if (error instanceof InvalidStayFinancialInputError || error instanceof InvalidFinancialNumericError || error instanceof InvalidFinancialLinkError) {
+      return NextResponse.json({ error: "Stay financial data is inconsistent. Review it before extending." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+    }
     if (error instanceof ExtensionError) {
       return NextResponse.json(
         { error: error.message, ...(error.code ? { code: error.code } : {}) },

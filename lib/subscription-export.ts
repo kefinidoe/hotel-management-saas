@@ -226,7 +226,13 @@ export async function buildTenantExportPayload(hotelId: string): Promise<TenantE
 }
 
 function xmlEscape(value: string) {
-  return value
+  // OOXML uses _xHHHH_ escapes for control characters. Escape a literal
+  // sequence first, or Excel will interpret user text as an encoded character.
+  // Encode XML-invalid code points and CR (XML parsers normalize raw CR).
+  const ooxml = value.replace(/_x[0-9a-fA-F]{4}_/g, match => `_x005F_${match.slice(1)}`)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000D\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, character =>
+      `_x${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}_`);
+  return ooxml
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")

@@ -1,7 +1,9 @@
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { createHmac } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { fitsBcryptPassword } from "@/lib/password";
 
 if (process.env.NEXTAUTH_SECRET) {
   process.env.NEXTAUTH_SECRET = process.env.NEXTAUTH_SECRET
@@ -16,6 +18,12 @@ if (process.env.NEXTAUTH_URL) {
     .replace(/^["']+|["']+$/g, "")
     .replace(/\/+$/, "")
     .trim();
+}
+
+// Bind sessions to the current password without putting the password hash in the JWT.
+function credentialStamp(passwordHash: string): string | null {
+  const secret = process.env.NEXTAUTH_SECRET;
+  return secret ? createHmac("sha256", secret).update("credential-stamp\0").update(passwordHash).digest("hex") : null;
 }
 
 export const authOptions: NextAuthOptions = {
@@ -33,7 +41,7 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
+        if (!credentials?.email || !credentials?.password || !fitsBcryptPassword(credentials.password)) return null;
         if (!process.env.DATABASE_URL?.trim()) {
           throw new Error("DATABASE_UNAVAILABLE");
         }
@@ -54,7 +62,10 @@ export const authOptions: NextAuthOptions = {
         } catch {
           // Do not block sign-in if lastLoginAt update fails on pooled connections
         }
+        const stamp = credentialStamp(user.passwordHash);
+        if (!stamp) throw new Error("AUTH_SECRET_UNAVAILABLE");
         return {
+          credentialStamp: stamp,
           id: user.id,
           name: user.name,
           email: user.email,
@@ -66,26 +77,29 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
+        token.credentialStamp = (user as typeof user & { credentialStamp?: string }).credentialStamp;
       }
       return token;
     },
     async session({ session, token }) {
       if (!session.user) return session;
-      if (!token.id) return null as unknown as typeof session;
+      if (!token.id || typeof token.credentialStamp !== "string") return null as unknown as typeof session;
 
       try {
         const user = await prisma.user.findUnique({
           where: { id: token.id as string },
-          select: { id: true, name: true, email: true, isActive: true },
+          select: { id: true, name: true, email: true, isActive: true, passwordHash: true },
         });
-        if (!user || !user.isActive) {
+        if (!user || !user.isActive || credentialStamp(user.passwordHash) !== token.credentialStamp) {
           return null as unknown as typeof session;
         }
         session.user.id = user.id;
         session.user.name = user.name;
         session.user.email = user.email;
       } catch {
-        session.user.id = token.id as string;
+        // Without the current account record, revocation and active status
+        // cannot be verified. Do not turn a database outage into access.
+        return null as unknown as typeof session;
       }
       return session;
     },

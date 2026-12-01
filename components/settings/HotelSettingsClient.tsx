@@ -49,9 +49,11 @@ const TIMEZONES = [
 export default function HotelSettingsClient({
   initialHotel,
   userRole,
+  actorId,
 }: {
   initialHotel: HotelData;
   userRole: string;
+  actorId: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initialHotel.name);
@@ -75,7 +77,7 @@ export default function HotelSettingsClient({
     try {
       const res = await fetch("/api/hotel/settings", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Expected-Hotel-Id": initialHotel.id, "X-Expected-Actor-Id": actorId },
         body: JSON.stringify({
           name,
           email: email || null,
@@ -185,7 +187,7 @@ export default function HotelSettingsClient({
                 ))}
               </select>
               <p className="text-xs text-text-muted mt-1">
-                Used for folio charges, invoices, reports, and restaurant orders.
+                Used for current operations. Historical amounts may not record their original currency; changing it does not convert past transactions. A billing currency change may require platform review.
               </p>
             </div>
 

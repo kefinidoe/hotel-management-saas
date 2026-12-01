@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import type { HotelRole } from "@prisma/client";
@@ -30,6 +31,7 @@ export const INVITATION_ACTIONS = {
 } as const;
 
 export interface InvitationAuditRow {
+  id?: string;
   entityId: string | null;
   action: string;
   createdAt: Date | string;
@@ -64,18 +66,25 @@ export function isPendingInvitation(latestAction: string | undefined): boolean {
 
 const INVITATION_AUDIT_ACTIONS = Object.values(INVITATION_ACTIONS);
 
-async function latestRowsFor(membershipIds: string[], client: any = prisma): Promise<Map<string, InvitationAuditRow>> {
-  if (membershipIds.length === 0) return new Map();
+type MembershipIdentity = { id: string; hotelId: string };
+
+async function latestRowsFor(memberships: MembershipIdentity[], client: any = prisma): Promise<Map<string, InvitationAuditRow>> {
+  if (memberships.length === 0) return new Map();
+  const hotelById = new Map(memberships.map((membership) => [membership.id, membership.hotelId]));
   const rows = await client.auditLog.findMany({
     where: {
       entity: "HOTEL_MEMBERSHIP",
-      entityId: { in: membershipIds },
+      entityId: { in: [...hotelById.keys()] },
+      hotelId: { in: [...new Set(memberships.map((membership) => membership.hotelId))] },
       action: { in: INVITATION_AUDIT_ACTIONS },
     },
-    select: { entityId: true, action: true, createdAt: true },
+    select: { id: true, entityId: true, hotelId: true, action: true, createdAt: true },
     orderBy: { createdAt: "desc" },
   });
-  return latestInvitationRows(rows as InvitationAuditRow[]);
+  // A hotel in the candidate set is not enough: each event must belong to the
+  // specific membership's hotel, even when IDs are globally unique.
+  return latestInvitationRows(rows.filter((row: InvitationAuditRow & { hotelId: string | null }) =>
+    !!row.entityId && hotelById.get(row.entityId) === row.hotelId));
 }
 
 /** Invitations addressed to this user, newest first. */
@@ -86,60 +95,76 @@ export function invitationNotExpired(createdAt: Date, now = Date.now()) {
   return Number.isFinite(created) && created <= now && now - created < INVITATION_TTL_MS;
 }
 
-export async function listPendingInvitations(userId: string) {
-  const candidates = await prisma.hotelMembership.findMany({
+export async function listPendingInvitations(userId: string, client: Pick<typeof prisma, "hotelMembership" | "auditLog"> = prisma) {
+  const candidates = await client.hotelMembership.findMany({
     where: { userId, status: "SUSPENDED" },
     include: { hotel: { select: { id: true, name: true, slug: true, status: true } } },
     orderBy: { createdAt: "desc" },
   });
   if (candidates.length === 0) return [];
 
-  const latest = await latestRowsFor(candidates.map((membership) => membership.id));
+  const latest = await latestRowsFor(candidates, client);
   return candidates
     .filter((membership) => isPendingInvitation(latest.get(membership.id)?.action) && invitationNotExpired(new Date(latest.get(membership.id)!.createdAt)))
     .filter((membership) => ["ACTIVE", "TRIALING"].includes(membership.hotel.status))
-    .map((membership) => ({
-      id: membership.id,
-      hotelId: membership.hotelId,
-      hotelName: membership.hotel.name,
-      hotelSlug: membership.hotel.slug,
-      role: membership.role,
-      invitedAt: new Date(latest.get(membership.id)!.createdAt).toISOString(),
-    }));
+    .map((membership) => {
+      const event = latest.get(membership.id)!;
+      if (!event.id) throw new Error("Invitation event identity is unavailable.");
+      return {
+        id: membership.id,
+        hotelId: membership.hotelId,
+        hotelName: membership.hotel.name,
+        hotelSlug: membership.hotel.slug,
+        role: membership.role,
+        invitationVersion: event.id,
+        invitedAt: new Date(event.createdAt).toISOString(),
+      };
+    });
 }
 
 /**
  * The subset of the given memberships that are still unaccepted invitations.
  *
- * Display-only: a failure here must not break the staff list, because the
- * authoritative check is `isPendingInvitationFor`, which fails closed inside the
- * accept endpoint. Callers therefore get an empty set rather than an error.
+ * An unreadable audit history is not evidence that there are no invitations.
+ * Propagate failures so callers can withhold the misleading staff snapshot.
  */
-export async function pendingInvitationIds(membershipIds: string[]): Promise<Set<string>> {
-  let latest: Map<string, InvitationAuditRow>;
-  try {
-    latest = await latestRowsFor(membershipIds);
-  } catch (error) {
-    console.error("Could not read invitation history for the staff list:", error);
-    return new Set();
+export async function staffInvitationStates(membershipIds: string[], hotelId: string, client: Pick<typeof prisma, "auditLog"> = prisma): Promise<Map<string, { version: string; expired: boolean }>> {
+  const latest = await latestRowsFor(membershipIds.map(id => ({ id, hotelId })), client);
+  const invitations = new Map<string, { version: string; expired: boolean }>();
+  for (const [id, row] of latest) {
+    if (!isPendingInvitation(row.action)) continue;
+    if (!row.id) throw new Error("Invitation event identity is unavailable.");
+    invitations.set(id, { version: row.id, expired: !invitationNotExpired(new Date(row.createdAt)) });
   }
-  return new Set(
-    [...latest.entries()]
-      .filter(([, row]) => isPendingInvitation(row.action))
-      .map(([id]) => id)
-  );
+  return invitations;
+}
+
+export async function pendingInvitationVersions(membershipIds: string[], hotelId: string, client: Pick<typeof prisma, "auditLog"> = prisma): Promise<Map<string, string>> {
+  const invitations = await staffInvitationStates(membershipIds, hotelId, client);
+  return new Map([...invitations].filter(([, invitation]) => !invitation.expired).map(([id, invitation]) => [id, invitation.version]));
+}
+
+export async function pendingInvitationIds(membershipIds: string[], hotelId: string, client: Pick<typeof prisma, "auditLog"> = prisma): Promise<Set<string>> {
+  return new Set((await pendingInvitationVersions(membershipIds, hotelId, client)).keys());
 }
 
 /** True when this membership is an unaccepted invitation for this user. */
-export async function isPendingInvitationFor(membershipId: string, userId: string, client: any = prisma, checkExpiry = true) {
+export async function isPendingInvitationFor(membershipId: string, userId: string, client: any = prisma, checkExpiry = true, expectedEventId?: string) {
   const membership = await client.hotelMembership.findFirst({
     where: { id: membershipId, userId },
-    select: { id: true, status: true, createdAt: true },
+    select: { id: true, hotelId: true, status: true, createdAt: true },
   });
   if (!membership || membership.status !== "SUSPENDED") return false;
-  const latest = await latestRowsFor([membership.id], client);
+  const latest = await latestRowsFor([{ id: membership.id, hotelId: membership.hotelId }], client);
   const event = latest.get(membership.id);
-  return !!event && isPendingInvitation(event.action) && (!checkExpiry || invitationNotExpired(new Date(event.createdAt)));
+  return !!event && isPendingInvitation(event.action) && (!expectedEventId || event.id === expectedEventId) && (!checkExpiry || invitationNotExpired(new Date(event.createdAt)));
+}
+
+/** Latest tenant-matched event, for distinguishing legacy revocation retries
+ * from an explicitly requested later membership removal. */
+export async function latestInvitationActionFor(membershipId: string, hotelId: string, client: Pick<typeof prisma, "auditLog"> = prisma): Promise<string | undefined> {
+  const latest = await latestRowsFor([{ id: membershipId, hotelId }], client);
+  return latest.get(membershipId)?.action;
 }
 
 export async function recordInvitationCreated(params: {
@@ -150,8 +175,10 @@ export async function recordInvitationCreated(params: {
   invitedByUserId: string;
   client?: unknown;
 }) {
-  return recordAudit(
+  const id = randomUUID();
+  await recordAudit(
     {
+      id,
       hotelId: params.hotelId,
       userId: params.invitedByUserId,
       action: INVITATION_ACTIONS.CREATED,
@@ -166,6 +193,7 @@ export async function recordInvitationCreated(params: {
     params.client,
     { strict: true }
   );
+  return id;
 }
 
 export async function recordInvitationResolved(params: {

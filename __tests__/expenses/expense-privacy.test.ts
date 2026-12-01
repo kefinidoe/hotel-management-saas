@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ role: "WAITER", findMany: vi.fn(), create: vi.fn() }));
 vi.mock("next/server", () => ({ NextResponse: class extends Response { static json(body: unknown, init?: ResponseInit) { return new Response(JSON.stringify(body), init); } } }));
 vi.mock("@/lib/authz", () => ({ getTenantFromRoute: async () => ({ hotelId: "hotel-a", userId: "user-a", role: m.role }), requireRole: () => null, requireModule: async () => null, ROLE_GROUPS: { ALL_STAFF: [], FINANCIAL_REPORTS: ["MANAGER"] } }));
-vi.mock("@/lib/prisma", () => ({ prisma: { expense: { findMany: m.findMany } } }));
-vi.mock("@/lib/inventory-idempotency", () => ({ inventoryRequest: async (_req: any, _hotel: any, _user: any, _op: any, _body: any, fn: any) => { const result = await fn({ expense: { create: m.create } }); return new Response(JSON.stringify(result.body), { status: result.status }); } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: any) => fn({ $queryRaw: async () => [{ invalid: false }], expense: { findMany: m.findMany } }), expense: { findMany: m.findMany } } }));
+vi.mock("@/lib/inventory-idempotency", () => ({ mutationFingerprint: () => "mock-fingerprint", inventoryRequest: async (_req: any, _hotel: any, _user: any, _op: any, _body: any, fn: any) => { const result = await fn({ expense: { create: m.create } }); return new Response(JSON.stringify(result.body), { status: result.status }); } }));
 import { GET, POST } from "@/app/api/expenses/route";
 beforeEach(() => { vi.clearAllMocks(); m.role = "WAITER"; m.findMany.mockResolvedValue([]); m.create.mockResolvedValue({ id: "expense-1" }); });
 describe("expense access", () => {

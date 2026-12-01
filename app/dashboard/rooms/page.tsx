@@ -1,3 +1,6 @@
+import { assertActiveRoomLinks } from "@/lib/room-board-integrity";
+import { Prisma } from "@prisma/client";
+import { assertRoomTypeNumbers } from "@/lib/pricing/numeric-integrity";
 import { prisma } from "@/lib/prisma";
 import RoomsClient from "@/components/rooms/RoomsClient";
 import { requirePageRole } from "@/lib/page-auth";
@@ -7,18 +10,23 @@ export const dynamic = 'force-dynamic';
 
 export default async function RoomsPage() {
   const tenant = await requirePageRole(ROLE_GROUPS.ALL_STAFF, "RESERVATIONS");
-  const [rooms, roomTypes] = await Promise.all([
-    prisma.room.findMany({
+  try {
+  const [rooms, roomTypes] = await prisma.$transaction(async tx => {
+    await assertRoomTypeNumbers(tx, tenant.hotelId);
+    await assertActiveRoomLinks(tx, tenant.hotelId);
+    return Promise.all([
+    tx.room.findMany({
       relationLoadStrategy: "join",
       where: { hotelId: tenant.hotelId, isActive: true },
       include: { roomType: true },
       orderBy: { number: "asc" },
     }),
-    prisma.roomType.findMany({
+    tx.roomType.findMany({
       where: { hotelId: tenant.hotelId },
       orderBy: { name: "asc" },
     }),
-  ]);
+    ]);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   const initialRooms = rooms.map((r) => ({
     id: r.id,
@@ -44,10 +52,15 @@ export default async function RoomsPage() {
 
   return (
     <RoomsClient
+      currency={tenant.hotel.currency}
       initialRooms={initialRooms}
       initialRoomTypes={initialRoomTypes}
       canManage={hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT)}
       useModularPricing={tenant.hotel.useModularPricing}
     />
   );
+  } catch (error) {
+    console.error("Room pricing snapshot unavailable:", error);
+    return <div role="alert">Room pricing is unavailable. Review the room pricing and records before continuing.</div>;
+  }
 }

@@ -12,7 +12,8 @@
  *   * a Chromium build — `CHROME_PATH=/path/to/chrome`, or the bundled
  *     `@sparticuz/chromium` devDependency, which needs no download at install time
  *     and ships its own shared libraries;
- *   * the application running against a **disposable** database;
+ *   * a loopback application running against the same **disposable** database;
+ *     the name/loopback guard does not prove the application target; verify it independently.
  *   * `DATABASE_URL` pointing at that same database, for the assertions that must
  *     not trust the UI's own report.
  *
@@ -28,6 +29,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertBrowserTestTargets } from "./browser-test-target.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -278,7 +280,7 @@ async function fieldByLabel(session, labelText) {
       const label = labels.find((element) => (element.textContent || "").trim().toLowerCase().startsWith(labelText.toLowerCase()));
       if (!label) return false;
       const container = label.closest("div") ?? label.parentElement;
-      const field = container?.querySelector("input, select, textarea");
+      const field = label.querySelector("input, select, textarea") ?? container?.querySelector("input, select, textarea");
       if (!field) return false;
       field.setAttribute("data-hms-field", marker);
       return true;
@@ -452,17 +454,27 @@ const using = (session, fn) => async () => {
 // ---------------------------------------------------------------------------
 function dbQuery(sql) {
   const url = process.env.DATABASE_URL;
-  if (!url) return null;
+  if (!url) throw new Error("DATABASE_URL is required for browser verification.");
   try {
     return execFileSync(process.env.PSQL_BIN || "psql", ["-d", url, "-Atc", sql], { encoding: "utf8" }).trim();
   } catch {
-    return null;
+    throw new Error("Database assertion query failed; cannot claim verification.");
   }
+}
+
+async function waitDb(sql, expected, description, timeout = 20000) {
+  const deadline = Date.now() + timeout;
+  let value = null;
+  while (Date.now() < deadline) {
+    value = dbQuery(sql);
+    if (value === null || String(value) === String(expected)) return;
+    await sleep(250);
+  }
+  throw new Error(`${description}: expected ${expected}, database says ${value}`);
 }
 
 function expectDb(sql, expected, description) {
   const value = dbQuery(sql);
-  if (value === null) return; // psql unavailable: the browser assertions still ran
   if (String(value) !== String(expected)) throw new Error(`${description}: expected ${expected}, database says ${value}`);
 }
 
@@ -470,6 +482,7 @@ function expectDb(sql, expected, description) {
 // Scenarios
 // ---------------------------------------------------------------------------
 async function run() {
+  assertBrowserTestTargets(BASE, process.env.DATABASE_URL);
   const resolved = await resolveBrowser();
   executablePath = resolved.executablePath;
   browserArgs = resolved.args;
@@ -762,29 +775,71 @@ async function run() {
 
   await step(
     "folio-payment-checkout",
-    "settle the folio and check the guest out",
+    "partially settle the folio and check out with a manager override",
     using(ownerA, async (session) => {
       await session.page.goto(`${BASE}/dashboard/front-desk`, { waitUntil: "networkidle0" });
       await clickText(session, "View Folio", { exact: false });
-      await session.page.waitForSelector('div.fixed.inset-0 input[placeholder^="Amount (KSh)"]', { timeout: 25_000 });
-      const balanceText = await session.page.evaluate(() => {
-        const match = document.body.innerText.match(/Balance[^\n]*\n\s*KSh\s*([\d,]+(?:\.\d+)?)/);
-        return match ? match[1] : null;
-      });
-      if (balanceText) {
-        await fillSelector(session, 'input[placeholder^="Amount (KSh)"]', balanceText.replace(/,/g, ""));
-        await clickText(session, "Record Payment");
-        await waitForText(session, "Payment recorded", 25_000);
-      }
-      await clickText(session, "Complete Checkout", { exact: false });
+      const amountInput = await session.page.waitForSelector('div.fixed.inset-0 input[placeholder^="Amount ("]', { timeout: 25_000 });
+      // max is the server-rendered balance; historical amounts deliberately
+      // carry no invented currency symbol, so do not parse a currency label.
+      const balance = await amountInput.evaluate(input => input.getAttribute("max"));
+      if (!balance || !Number.isFinite(Number(balance)) || Number(balance) <= 0) throw new Error("No verifiable positive folio balance");
+      if (Number(balance) <= 20) throw new Error("Fixture balance too small for correction");
+      await replaceValue(session, amountInput, (Number(balance) - 20).toFixed(2));
+      await clickText(session, "Record Payment");
+      await waitForText(session, "Payment recorded", 25_000);
+      await waitForText(session, "Manager Override & Check Out", 25_000);
+      await fillField(session, "Reason for outstanding balance override", "Invoice disputed for correction");
+      session.page.once("dialog", dialog => void dialog.accept());
+      await clickText(session, "Manager Override & Check Out", { exact: true });
       await sleep(1200);
-      const text = await pageText(session);
-      if (/still due|outstanding balance/i.test(text)) throw new Error(`Check-out refused: ${text.replace(/\s+/g, " ").slice(0, 300)}`);
       expectDb(
         `SELECT r.status FROM "Reservation" r JOIN "Hotel" h ON h.id = r."hotelId" JOIN "Guest" g ON g.id = r."guestId" WHERE h.name = '${fixtures.hotelA}' AND g.\"fullName\" = '${fixtures.guest.name}'`,
         "CHECKED_OUT",
         "reservation status after check-out"
       );
+    })
+  );
+
+  await step(
+    "closed-folio-correction",
+    "correct an outstanding closed folio and verify the ledger and audit",
+    using(ownerA, async (session) => {
+      const row = dbQuery(`SELECT f.id || '|' || i.id FROM "Hotel" h JOIN "Folio" f ON f."hotelId"=h.id JOIN "Guest" g ON g.id=f."guestId" JOIN "FolioItem" i ON i."folioId"=f.id AND i.total > 10 WHERE h.name='${fixtures.hotelA}' AND g."fullName"='${fixtures.guest.name}' AND f."isClosed" LIMIT 1`);
+      const [folio, source] = row.split("|");
+      if (!folio || !source) throw new Error("Missing closed folio fixture");
+      await session.page.goto(`${BASE}/dashboard/guests`, { waitUntil: "networkidle0" });
+      await waitForText(session, fixtures.guest.name, 25000);
+      await clickText(session, fixtures.guest.name, { selector: "button, a, tr", exact: false });
+      await waitForText(session, "View folio", 25000);
+      await clickText(session, "View folio");
+      await waitForText(session, "Closed-folio correction", 25000);
+      await session.page.select('section[aria-label="Closed folio correction review"] select', source);
+      await fillField(session, "Amount", "10.00");
+      await fillField(session, "Reason", "Incorrect room charge");
+      await clickText(session, "Record correction");
+      await waitForText(session, "Incorrect room charge", 25000);
+      await waitDb(`SELECT count(*) FROM "FolioAdjustment" WHERE "folioId"='${folio}'`, "1", "correction posting");
+      expectDb(`SELECT count(*) FROM "AuditLog" a JOIN "FolioAdjustment" c ON c.id=a."entityId" WHERE c."folioId"='${folio}' AND a.action='CLOSED_FOLIO_ADJUSTED'`, "1", "correction audit");
+      expectDb(`SELECT (sum(total) - (SELECT coalesce(sum(amount),0) FROM "Payment" WHERE "folioId"='${folio}' AND status='COMPLETED'))::numeric(10,2) FROM "FolioItem" WHERE "folioId"='${folio}'`, "10.00", "remaining balance");
+      await session.page.waitForFunction(() => !document.body.innerText.includes("Saved correction for folio"), { timeout: 25000 });
+    })
+  );
+
+  await step(
+    "closed-folio-settlement",
+    "record a partial payment on the corrected closed folio and verify its audit",
+    using(ownerA, async (session) => {
+      const folio = dbQuery(`SELECT f.id FROM "Hotel" h JOIN "Folio" f ON f."hotelId"=h.id JOIN "Guest" g ON g.id=f."guestId" WHERE h.name='${fixtures.hotelA}' AND g."fullName"='${fixtures.guest.name}' AND f."isClosed" LIMIT 1`);
+      if (!folio) throw new Error("Missing closed folio");
+      await waitForText(session, "Record closed-folio debt settlement", 25000);
+      const amountInput = await session.page.waitForSelector('div.fixed.inset-0 input[placeholder^="Amount ("]', { timeout: 25000 });
+      await replaceValue(session, amountInput, "5.00");
+      await fillField(session, "Reason for settlement", "Late cash payment");
+      await clickText(session, "Record Payment");
+      await waitForText(session, "Payment recorded", 25000);
+      await waitDb(`SELECT count(*) FROM "AuditLog" a JOIN "Payment" p ON p.id=a."entityId" WHERE p."folioId"='${folio}' AND a.action='CLOSED_FOLIO_DEBT_PAYMENT_RECORDED'`, "1", "settlement audit");
+      expectDb(`SELECT (sum(total) - (SELECT coalesce(sum(amount),0) FROM "Payment" WHERE "folioId"='${folio}' AND status='COMPLETED'))::numeric(10,2) FROM "FolioItem" WHERE "folioId"='${folio}'`, "5.00", "balance after settlement");
     })
   );
 
@@ -816,6 +871,26 @@ async function run() {
         `SELECT count(*) FROM "MaintenanceTicket" t JOIN "Hotel" h ON h.id = t."hotelId" WHERE h.name = '${fixtures.hotelA}' AND t.title = '${fixtures.ticket}'`,
         "1",
         "maintenance ticket row"
+      );
+    })
+  );
+
+  await step(
+    "maintenance-update",
+    "update the maintenance ticket and verify the saved status and audit",
+    using(ownerA, async (session) => {
+      await clickText(session, fixtures.ticket, { exact: false });
+      await session.page.waitForSelector("div.fixed.inset-0 select", { timeout: 10_000 });
+      await session.page.select("div.fixed.inset-0 select", "IN_PROGRESS");
+      await clickInModal(session, "Save Changes");
+      await session.page.waitForFunction(() => !document.querySelector("div.fixed.inset-0"), { timeout: 15_000 });
+      expectDb(
+        `SELECT t.status FROM "MaintenanceTicket" t JOIN "Hotel" h ON h.id=t."hotelId" WHERE h.name='${fixtures.hotelA}' AND t.title='${fixtures.ticket}'`,
+        "IN_PROGRESS", "maintenance status after update"
+      );
+      expectDb(
+        `SELECT count(*) FROM "AuditLog" a JOIN "Hotel" h ON h.id=a."hotelId" JOIN "MaintenanceTicket" t ON t.id=a."entityId" AND t."hotelId"=h.id WHERE h.name='${fixtures.hotelA}' AND t.title='${fixtures.ticket}' AND a.action='MAINTENANCE_UPDATE_REQUEST'`,
+        "1", "maintenance update recovery audit"
       );
     })
   );
@@ -882,10 +957,8 @@ async function run() {
           throw new Error(`POS payment reported an error: ${text.replace(/\s+/g, " ").slice(0, 300)}`);
         }
       }
-      const payments = dbQuery(
-        `SELECT count(*) FROM "Payment" p JOIN "Hotel" h ON h.id = p."hotelId" WHERE h.name = '${fixtures.hotelA}' AND p.amount = 250`
-      );
-      if (payments !== null && Number(payments) < 1) throw new Error("No 250-unit POS payment row in the database");
+      await waitForText(session, "received from", 25_000);
+      await waitDb(`SELECT count(*) FROM "Payment" p JOIN "Hotel" h ON h.id = p."hotelId" WHERE h.name = '${fixtures.hotelA}' AND p.amount = 250`, "1", "POS payment row");
     })
   );
 
@@ -938,8 +1011,7 @@ async function run() {
         return true;
       }, fixtures.futureGuest.name);
       if (!clicked) throw new Error(`No cancellable booking bar for ${fixtures.futureGuest.name}`);
-      await sleep(2000);
-      expectDb(
+      await waitDb(
         `SELECT r.status FROM "Reservation" r JOIN "Guest" g ON g.id = r."guestId" WHERE g."fullName" = '${fixtures.futureGuest.name}'`,
         "CANCELLED",
         "reservation status after cancel"
@@ -1020,7 +1092,7 @@ async function run() {
 
   await step(
     "staff-suspend-and-reactivate",
-    "suspending a staff member and reactivating them persists",
+    "suspending staff and inviting them to return preserves consent",
     using(ownerA, async (session) => {
       await session.page.goto(`${BASE}/dashboard/staff`, { waitUntil: "networkidle0" });
       await waitForText(session, fixtures.receptionist.name);
@@ -1063,7 +1135,7 @@ async function run() {
         (name) => {
           const rows = [...document.querySelectorAll("tr")];
           const row = rows.find((candidate) => (candidate.textContent || "").includes(name));
-          return !!row && /active/i.test(row.textContent || "") && !/suspended/i.test(row.textContent || "");
+          return !!row && /invitation pending/i.test(row.textContent || "");
         },
         { timeout: 20_000 },
         fixtures.receptionist.name
@@ -1071,15 +1143,15 @@ async function run() {
       expectDb(
         `SELECT m.status FROM "HotelMembership" m JOIN "User" u ON u.id = m."userId" JOIN "Hotel" h ON h.id = m."hotelId"
          WHERE h.name = '${fixtures.hotelA}' AND u.email = '${fixtures.receptionist.email}'`,
-        "ACTIVE",
-        "membership status after reactivate"
+        "SUSPENDED",
+        "membership remains suspended pending invitation acceptance"
       );
     })
   );
 
   await step(
     "notifications-bell",
-    "raising a maintenance ticket raises a notification the owner can read and dismiss",
+    "maintenance broadcasts remain visible and fail closed when receipt storage is disabled",
     using(ownerA, async (session) => {
       await session.page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle0" });
       // The maintenance step above ran as this owner, so a MAINTENANCE
@@ -1088,17 +1160,12 @@ async function run() {
       await session.page.click('[title="Notifications"]');
       await waitForText(session, "Notifications");
       await waitForText(session, fixtures.ticket, 20_000);
-      await clickText(session, "Mark all read", { exact: false });
-      await session.page.waitForFunction(
-        () => !document.querySelector('[data-testid="notification-badge"]'),
-        { timeout: 20_000 }
-      );
-      expectDb(
-        `SELECT count(*) FROM "Notification" n JOIN "Hotel" h ON h.id = n."hotelId"
-         WHERE h.name = '${fixtures.hotelA}' AND n."isRead" = false`,
-        "0",
-        "unread notifications after marking all read"
-      );
+      // Broadcast receipts are deliberately disabled until their migration is
+      // approved; do not pretend a disabled control changes the database.
+      await waitForText(session, "Individual broadcast read state is unavailable");
+      const disabled = await session.page.evaluate(() => [...document.querySelectorAll("button")].some(button => /mark all read/i.test(button.textContent || "") && button.disabled));
+      if (!disabled) throw new Error("Broadcast read control should be disabled without receipt storage");
+
     })
   );
 
@@ -1133,7 +1200,7 @@ async function run() {
       ));
       await fillField(session, "Supplier", "Nakuru Millers");
       await fillField(session, "Quantity", "25");
-      await fillField(session, "Unit Cost (KSh)", "70");
+      await fillField(session, "Unit Cost (currency not recorded)", "70");
       await clickInModal(session, "Record Purchase");
       await sleep(1500);
       expectDb(
@@ -1205,10 +1272,9 @@ async function run() {
     using(ownerA, async (session) => {
       await session.page.goto(`${BASE}/dashboard/reports`, { waitUntil: "networkidle0" });
       await waitForText(session, "Billed Revenue Mix");
-      await waitForText(session, "Cash Collected by Method");
+      await waitForText(session, "Net Payment Entries by Method");
       await waitForText(session, "Download Excel");
-      const numbers = await session.page.evaluate(() => document.body.innerText.match(/KSh\s?[\d,]+/g) ?? []);
-      if (numbers.length === 0) throw new Error("Reports page shows no currency values");
+      await waitForText(session, "historical transaction currency is not reliably recorded");
     })
   );
 
@@ -1256,7 +1322,7 @@ async function run() {
 // ---------------------------------------------------------------------------
 // Report
 // ---------------------------------------------------------------------------
-function finish() {
+function finish(harnessError = null) {
   const passed = results.filter((entry) => entry.status === "PASS").length;
   const failed = results.length - passed;
   const document = {
@@ -1267,14 +1333,17 @@ function finish() {
     databaseAssertions: process.env.DATABASE_URL ? "enabled (psql)" : "disabled (no DATABASE_URL)",
     fixtures,
     totals: { steps: results.length, passed, failed },
+    verdict: harnessError || results.length === 0 || failed ? "FAIL" : "PASS",
+    harnessError: harnessError ? String(harnessError.message ?? harnessError).slice(0, 500) : null,
     screenshots,
     steps: results,
   };
   if (JSON_OUT) writeFileSync(resolve(ROOT, JSON_OUT), JSON.stringify(document, null, 2));
 
   log("");
-  if (failed) {
+  if (failed || harnessError || results.length === 0) {
     log(color(31, `Result: FAIL — ${passed}/${results.length} browser steps passed`));
+    if (!results.length) log("  No browser steps completed; verification is incomplete.");
     for (const entry of results.filter((item) => item.status === "FAIL")) log(`  ${entry.id}: ${entry.error}`);
     process.exitCode = 1;
   } else {
@@ -1288,6 +1357,6 @@ run()
   .catch(async (error) => {
     log(color(31, `Harness error: ${error.message}`));
     for (const instance of launched) await instance.close().catch(() => {});
-    finish();
+    finish(error);
     process.exitCode = 1;
   });

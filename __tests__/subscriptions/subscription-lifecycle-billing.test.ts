@@ -16,6 +16,8 @@ import {
   type TenantExportPayload,
 } from "@/lib/subscription-export";
 
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
 const DAY_MS = 86_400_000;
 
 const mocks = vi.hoisted(() => ({
@@ -244,6 +246,7 @@ describe("Tenant invoice & export route authorization and cross-tenant isolation
     vi.doMock("@/lib/prisma", () => ({
       prisma: {
         subscriptionInvoice: { findFirst: mocks.invoiceFindFirst },
+        $transaction: async (callback: any) => callback({ $queryRaw: async () => [], subscriptionInvoice: { findFirst: mocks.invoiceFindFirst } }),
         hotel: { findUnique: mocks.hotelFindUnique },
       },
     }));
@@ -328,7 +331,7 @@ describe("Operational route write-blocking in RESTRICTED and READ_ONLY stages", 
   it("allows read routes and blocks write routes with SUBSCRIPTION_RESTRICTED / SUBSCRIPTION_READ_ONLY", async () => {
     vi.resetModules();
     vi.doUnmock("@/lib/authz");
-    vi.doUnmock("@/lib/prisma");
+    vi.doMock("@/lib/prisma", () => ({ prisma: {} }));
     vi.doUnmock("@/lib/subscription-export");
 
     let currentEffectiveStatus: "RESTRICTED" | "READ_ONLY" | "SUSPENDED" = "RESTRICTED";

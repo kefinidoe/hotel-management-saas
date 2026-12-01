@@ -150,13 +150,15 @@ const column = (tableName, columnName) =>
 const index = (name) =>
   `EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = '${name}')`;
 const constraint = (name) =>
-  `EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '${name}')`;
+  `EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.conname = '${name}')`;
 const enumLabel = (typeName, label) =>
   `EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid ` +
   `JOIN pg_namespace n ON n.oid = t.typnamespace ` +
   `WHERE n.nspname = 'public' AND t.typname = '${typeName}' AND e.enumlabel = '${label}')`;
 
 export const SCHEMA_FEATURES = {
+  // Any public relation other than the Prisma ledger prevents an empty classification.
+  public_application_relations: `EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f') AND c.relname <> '_prisma_migrations')`,
   // Base single-hotel schema (migration 1) and later additions that persist.
   table_User: table("User"),
   table_Guest: table("Guest"),
@@ -182,6 +184,10 @@ export const SCHEMA_FEATURES = {
   table_HotelMembership: table("HotelMembership"),
   table_Subscription: table("Subscription"),
   column_HotelMembership_department: column("HotelMembership", "department"),
+  column_User_platformRole: column("User", "platformRole"),
+  column_Room_hotelId: column("Room", "hotelId"),
+  column_AuditLog_hotelId: column("AuditLog", "hotelId"),
+  fk_HotelMembership_hotel: constraint("HotelMembership_hotelId_fkey"),
   column_Payment_idempotencyKey: column("Payment", "idempotencyKey"),
   column_Payment_requestFingerprint: column("Payment", "requestFingerprint"),
 
@@ -280,7 +286,7 @@ export const CHECKPOINTS = [
     label: "Empty database (no application tables)",
     appliedThrough: null,
     require: [],
-    forbid: ["table_User", "table_Hotel", "table_ReservationRoom"],
+    forbid: ["public_application_relations", "table_User", "table_Hotel", "table_ReservationRoom"],
   },
   {
     // Deliberately stops at migration 11. Migration 12 only inserts three
@@ -312,8 +318,9 @@ export const CHECKPOINTS = [
     id: "saas_through_081",
     label: "Tenancy conversion applied, SaaS follow-ups missing (migrations 1-13)",
     appliedThrough: "20261008123000_multi_tenant_saas_init",
-    require: ["table_Hotel", "table_HotelMembership"],
+    require: ["table_User", "table_Guest", "table_Room", "table_ReservationRoom", "table_Hotel", "table_HotelMembership", "column_User_platformRole", "column_Room_hotelId", "column_AuditLog_hotelId", "fk_HotelMembership_hotel"],
     forbid: [
+      "column_User_role",
       "table_Subscription",
       "column_HotelMembership_department",
       "column_Payment_idempotencyKey",
@@ -643,11 +650,11 @@ export function buildAdoptionPlan({ migrations, features, ledgerRows = [] }) {
   const pending = migrations.slice(appliedCount).map((migration) => migration.name);
   const appliedByName = new Map();
 
+  const rowsByName = new Map();
   for (const row of ledgerRows) {
-    if (appliedByName.has(row.migration_name)) {
-      problems.push(`Migration ledger has duplicate rows for '${row.migration_name}'.`);
-    }
-    appliedByName.set(row.migration_name, row);
+    const history = rowsByName.get(row.migration_name) ?? [];
+    history.push(row);
+    rowsByName.set(row.migration_name, history);
 
     const migration = known.get(row.migration_name);
     if (!migration) {
@@ -657,12 +664,30 @@ export function buildAdoptionPlan({ migrations, features, ledgerRows = [] }) {
     if (row.finished_at === null && row.rolled_back_at === null) {
       problems.push(`Migration '${row.migration_name}' is recorded as started but not finished; resolve it before baselining.`);
     }
+    if (row.finished_at !== null && row.rolled_back_at !== null) {
+      problems.push(`Migration '${row.migration_name}' has contradictory finished and rolled-back timestamps.`);
+    }
     if (row.checksum !== migration.checksum) {
       problems.push(
         `Checksum mismatch for '${row.migration_name}': ledger=${row.checksum} reviewed=${migration.checksum}. ` +
           "The file changed after it was applied; do not re-baseline or replay it."
       );
     }
+  }
+
+  for (const [name, history] of rowsByName) {
+    const successes = history.filter((row) => row.finished_at !== null && row.rolled_back_at === null);
+    const rolledBack = history.filter((row) => row.finished_at === null && row.rolled_back_at !== null);
+    if (successes.length > 1) problems.push(`Migration ledger has duplicate rows for '${name}'.`);
+    if (rolledBack.length && successes.length === 0) problems.push(`Migration '${name}' has an unrecovered rolled-back attempt.`);
+    if (rolledBack.length && successes.length === 1) {
+      const successStarted = Date.parse(successes[0].started_at);
+      if (!Number.isFinite(successStarted) || rolledBack.some((row) => {
+        const rolledAt = Date.parse(row.rolled_back_at);
+        return !Number.isFinite(rolledAt) || rolledAt > successStarted;
+      })) problems.push(`Migration '${name}' has contradictory or unordered rollback history.`);
+    }
+    if (successes.length === 1) appliedByName.set(name, successes[0]);
   }
 
   const appliedPositions = migrations

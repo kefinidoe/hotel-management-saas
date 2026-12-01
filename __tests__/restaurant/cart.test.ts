@@ -26,9 +26,10 @@ import { roundMoney } from "../../lib/billing";
  * paths.
  */
 
-/** Stands in for Prisma's tx; only menuItem.findMany is exercised. */
+/** Simulated SQL check; native PostgreSQL tests exercise the actual guard. */
 function fakeTx(items: { id: string; name: string; price: unknown }[]) {
   return {
+    $queryRaw: async () => [{ invalid: false }],
     menuItem: {
       findMany: async () => items,
     },

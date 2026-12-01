@@ -1,7 +1,8 @@
+import { DurableMutationProvider } from "@/components/recovery/DurableMutationProvider";
 import { prisma } from "@/lib/prisma";
 import GuestsClient from "@/components/guests/GuestsClient";
 import { requirePageRole } from "@/lib/page-auth";
-import { ROLE_GROUPS } from "@/lib/permissions";
+import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 
 export const dynamic = 'force-dynamic';
 
@@ -19,8 +20,8 @@ export default async function GuestsPage() {
         take: 1,
         include: {
           rooms: {
-            where: { room: { is: { hotelId: tenant.hotelId } } },
-            include: { room: true },
+            where: { hotelId: tenant.hotelId, room: { is: { hotelId: tenant.hotelId } } },
+            include: { room: { select: { number: true } } },
           },
         },
       },
@@ -39,5 +40,5 @@ export default async function GuestsPage() {
     checkOutDate: g.reservations[0]?.checkOutDate.toISOString() ?? null,
   }));
 
-  return <GuestsClient initialGuests={initialGuests} />;
+  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><GuestsClient initialGuests={initialGuests} activeTenantId={tenant.hotelId} activeUserId={tenant.userId} canSettleClosedFolios={hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT)} /></DurableMutationProvider>;
 }

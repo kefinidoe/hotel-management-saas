@@ -30,8 +30,15 @@ vi.mock("@/lib/prisma", () => ({
       update: mocks.updateGuest,
     },
     reservation: { findFirst: mocks.findActiveStay },
+    $transaction: async (callback: (tx: unknown) => unknown) => callback({
+      $queryRaw: vi.fn(),
+      guest: { findUnique: mocks.findGuest, update: mocks.updateGuest },
+      reservation: { findFirst: mocks.findActiveStay },
+    }),
   },
 }));
+
+vi.mock("@/lib/audit", () => ({ recordAudit: vi.fn() }));
 
 vi.mock("@/lib/authz", () => ({
   getTenantFromRoute: mocks.getTenantFromRoute,
@@ -40,6 +47,7 @@ vi.mock("@/lib/authz", () => ({
   ROLE_GROUPS: { GUEST_STAYS: ["HOTEL_OWNER", "RECEPTIONIST"] },
 }));
 
+import { recordAudit } from "@/lib/audit";
 import { GET as listGuests } from "@/app/api/guests/route";
 import { GET as getGuest, PATCH as updateGuest } from "@/app/api/guests/[id]/route";
 
@@ -223,6 +231,7 @@ describe("guest API route handlers", () => {
 
   describe("PATCH /api/guests/:id", () => {
     it("blocks archiving a guest with an active stay", async () => {
+      mocks.findGuest.mockResolvedValue(guestRecord());
       mocks.findActiveStay.mockResolvedValue({ id: "active-reservation" });
 
       const response = await updateGuest(
@@ -234,12 +243,13 @@ describe("guest API route handlers", () => {
         { params: Promise.resolve({ id: "guest-a1" }) }
       );
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(409);
       expect(await json(response)).toEqual({
-        error: "This guest is currently checked in and can't be archived.",
+        error: "This guest has a pending, confirmed, or checked-in reservation and can't be archived.",
       });
       expect(mocks.findActiveStay).toHaveBeenCalledWith({
-        where: { hotelId: "hotel-a", guestId: "guest-a1", status: "CHECKED_IN" },
+        where: { hotelId: "hotel-a", guestId: "guest-a1", status: { in: ["PENDING", "CONFIRMED", "CHECKED_IN"] } },
+        select: { id: true },
       });
       expect(mocks.updateGuest).not.toHaveBeenCalled();
     });
@@ -262,6 +272,23 @@ describe("guest API route handlers", () => {
         where: { id_hotelId: { id: "guest-a1", hotelId: "hotel-a" } },
         data: { isArchived: true },
       });
+      expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "GUEST_ARCHIVED", hotelId: "hotel-a", entityId: "guest-a1" }), expect.anything(), { strict: true });
+    });
+
+    it("rejects malformed JSON and null payloads without accessing the database", async () => {
+      for (const body of ["{", "null"]) {
+        const response = await updateGuest(new Request("https://hotel.test/api/guests/guest-a1", { method: "PATCH", body }), { params: Promise.resolve({ id: "guest-a1" }) });
+        expect(response.status).toBe(400);
+      }
+      expect(mocks.findGuest).not.toHaveBeenCalled();
+    });
+
+    it("does not write or audit a repeated archive request", async () => {
+      mocks.findGuest.mockResolvedValue(guestRecord({ isArchived: true }));
+      const response = await updateGuest(new Request("https://hotel.test/api/guests/guest-a1", { method: "PATCH", body: JSON.stringify({ isArchived: true }) }), { params: Promise.resolve({ id: "guest-a1" }) });
+      expect(response.status).toBe(200);
+      expect(mocks.updateGuest).not.toHaveBeenCalled();
+      expect(recordAudit).not.toHaveBeenCalled();
     });
 
     it("rejects a non-boolean archive value", async () => {

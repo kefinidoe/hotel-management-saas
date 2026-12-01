@@ -345,6 +345,37 @@ describe("adoption planning", () => {
     expect(plan.problems.join(" ")).toContain("has gaps");
   });
 
+  it("refuses to classify a database with other public relations as empty", () => {
+    const features = featuresFor("empty");
+    features.public_application_relations = true;
+    expect(evaluateCheckpoints(features)).not.toContain("empty");
+    expect(buildAdoptionPlan({ migrations, features, ledgerRows: [] }).problems).not.toEqual([]);
+  });
+
+  it("rejects a partial tenancy conversion that still has User.role or lacks its tenancy fields", () => {
+    const features = featuresFor("saas_through_081");
+    features.column_User_role = true;
+    expect(evaluateCheckpoints(features)).not.toContain("saas_through_081");
+    features.column_User_role = false;
+    features.column_AuditLog_hotelId = false;
+    expect(evaluateCheckpoints(features)).not.toContain("saas_through_081");
+  });
+
+  it("accepts a successful retry after a rolled-back attempt", () => {
+    const rows: any[] = ledgerRowsFor(names.slice(0, 17));
+    rows[3] = { ...rows[3], started_at: "2026-10-30T02:00:00Z" };
+    rows.push({ ...rows[3], started_at: "2026-10-30T00:00:00Z", finished_at: null, rolled_back_at: "2026-10-30T01:00:00Z" });
+    expect(buildAdoptionPlan({ migrations, features: featuresFor("saas_through_17"), ledgerRows: rows }).problems).toEqual([]);
+  });
+
+  it("rejects an unrecovered rollback and contradictory attempt history", () => {
+    const rows: any[] = ledgerRowsFor(names.slice(0, 17));
+    rows[3] = { ...rows[3], finished_at: null, rolled_back_at: "2026-10-30T01:00:00Z" };
+    expect(buildAdoptionPlan({ migrations, features: featuresFor("saas_through_17"), ledgerRows: rows }).problems.join(" ")).toContain("unrecovered rolled-back");
+    rows[3] = { ...rows[3], finished_at: "2026-10-30T00:00:00Z" };
+    expect(buildAdoptionPlan({ migrations, features: featuresFor("saas_through_17"), ledgerRows: rows }).problems.join(" ")).toContain("contradictory");
+  });
+
   it("stops on duplicate ledger rows", () => {
     const rows = ledgerRowsFor(names.slice(0, 17));
     rows.push({ ...rows[0] });

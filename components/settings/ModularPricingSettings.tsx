@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiErrorMessage, requestJson } from "@/lib/client-api";
+import { useCallback, useEffect, useState } from "react";
+import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
 import { UNIVERSAL_MEAL_PLAN_LABELS, type UniversalMealPlan } from "@/lib/pricing";
 
 type Row = { mealPlan: UniversalMealPlan; adultSurcharge: number; childSurcharge: number; isActive: boolean };
@@ -15,17 +15,25 @@ export default function ModularPricingSettings({ currency }: { currency: string 
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<boolean | null>(null);
 
+  const load = useCallback(async () => {
+    const [hotel, rates] = await Promise.all([requestJson<{ useModularPricing: boolean }>("/api/settings/hotel"), requestJson<Row[]>("/api/settings/meals")]);
+    setEnabled(hotel.useModularPricing);
+    setRows(rates.map((row) => ({ ...row, adultSurcharge: String(row.adultSurcharge), childSurcharge: String(row.childSurcharge) })));
+    setError(null);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     Promise.all([requestJson<{ useModularPricing: boolean }>("/api/settings/hotel"), requestJson<Row[]>("/api/settings/meals")])
-      .then(([hotel, rates]) => {
-        if (cancelled) return;
-        setEnabled(hotel.useModularPricing);
-        setRows(rates.map((row) => ({ ...row, adultSurcharge: String(row.adultSurcharge), childSurcharge: String(row.childSurcharge) })));
-      })
+      .then(([hotel, rates]) => { if (!cancelled) { setEnabled(hotel.useModularPricing); setRows(rates.map((row) => ({ ...row, adultSurcharge: String(row.adultSurcharge), childSurcharge: String(row.childSurcharge) }))); } })
       .catch((failure) => { if (!cancelled) setError(apiErrorMessage(failure, "Could not load meal pricing.")); });
     return () => { cancelled = true; };
   }, []);
+  function unavailable(failure: unknown, fallback: string) {
+    if (!(failure instanceof ApiRequestError) || failure.kind === "network" || failure.kind === "invalid-response" || failure.kind === "unauthorized" || failure.kind === "forbidden" || (failure.status !== undefined && failure.status >= 500)) {
+      setEnabled(null); setRows([]); setConfirm(null);
+      setError("The save outcome or current pricing is unavailable. Retry the read and review before making another change.");
+    } else setError(apiErrorMessage(failure, fallback));
+  }
 
   function update(code: UniversalMealPlan, patch: Partial<Draft>) {
     setRows((old) => old.map((row) => row.mealPlan === code ? { ...row, ...patch } : row));
@@ -34,17 +42,20 @@ export default function ModularPricingSettings({ currency }: { currency: string 
     if (!row.adultSurcharge.trim() || !row.childSurcharge.trim()) { setError("Enter both surcharge amounts."); return; }
     setBusy(true); setError(null); setNotice(null);
     try {
-      await requestJson("/api/settings/meals", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...row, adultSurcharge: Number(row.adultSurcharge), childSurcharge: Number(row.childSurcharge) }) });
+      const saved = await requestJson<Row>("/api/settings/meals", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...row, adultSurcharge: Number(row.adultSurcharge), childSurcharge: Number(row.childSurcharge) }) });
+      if (saved.mealPlan !== row.mealPlan || !Number.isFinite(saved.adultSurcharge) || !Number.isFinite(saved.childSurcharge) || typeof saved.isActive !== "boolean") throw new Error("Invalid saved meal response");
+      update(row.mealPlan, { adultSurcharge: String(saved.adultSurcharge), childSurcharge: String(saved.childSurcharge), isActive: saved.isActive });
       setNotice(`${UNIVERSAL_MEAL_PLAN_LABELS[row.mealPlan]} saved.`);
-    } catch (failure) { setError(apiErrorMessage(failure, "Could not save meal pricing.")); }
+    } catch (failure) { unavailable(failure, "Could not save meal pricing."); }
     finally { setBusy(false); }
   }
   async function changeMode(next: boolean) {
     setBusy(true); setError(null); setNotice(null);
     try {
       const updated = await requestJson<{ useModularPricing: boolean }>("/api/settings/hotel", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ useModularPricing: next }) });
+      if (typeof updated.useModularPricing !== "boolean") throw new Error("Invalid pricing mode response");
       setEnabled(updated.useModularPricing); setConfirm(null); setNotice("Pricing mode updated.");
-    } catch (failure) { setError(apiErrorMessage(failure, "Could not update pricing mode.")); }
+    } catch (failure) { unavailable(failure, "Could not update pricing mode."); }
     finally { setBusy(false); }
   }
 
@@ -54,6 +65,7 @@ export default function ModularPricingSettings({ currency }: { currency: string 
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {notice && <p role="status" className="text-sm text-success">{notice}</p>}
     {enabled === null && !error && <p>Loading pricing settings…</p>}
+    {enabled === null && error && <button type="button" className="btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await load(); } catch (failure) { setError(apiErrorMessage(failure, "Could not load meal pricing.")); } finally { setBusy(false); } }}>Retry meal pricing</button>}
     {enabled !== null && <>
       <label className="flex gap-2 items-center font-medium text-sm">
         <input type="checkbox" checked={enabled} disabled={busy} onChange={(e) => setConfirm(e.target.checked)} /> Enable Modular Room &amp; Meal Pricing

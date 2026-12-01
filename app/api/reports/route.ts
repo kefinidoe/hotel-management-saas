@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import Decimal from "decimal.js";
+import { assertReportNumbers, InvalidReportNumericError } from "@/lib/report-numeric-integrity";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
-import { accommodationRequiredExact, folioTotalsExact, roundMoneyDecimal, stayNights } from "@/lib/billing";
+import { stayNights } from "@/lib/billing";
 import { getStockStatus } from "@/lib/inventory";
 import {
   getReportRange,
   reportDateKey,
   ReportRangeError,
 } from "@/lib/reporting";
+
+const ReportDecimal = Decimal.clone({ precision: 50 });
 
 const RESERVATION_STATUSES = [
   "PENDING",
@@ -48,29 +52,34 @@ export async function GET(req: Request) {
 
   const period = { gte: range.start, lt: range.endExclusive };
 
-  const [folioItems, payments, expenses, reservations, restaurantItems, inventoryItems, allTariffs] =
-    await Promise.all([
-      prisma.folioItem.groupBy({
+  // All sections of one report must describe the same database snapshot.
+  // Separate concurrent reads can otherwise include a payment in one section
+  // while the reservation/folio balance still reflects the preceding state.
+  const reportData = await prisma.$transaction(async tx => {
+    await assertReportNumbers(tx, tenant.hotelId, range.start, range.endExclusive);
+    return Promise.all([
+      tx.folioItem.groupBy({
         by: ["type"],
         where: { createdAt: period, folio: { hotelId: tenant.hotelId } },
         _sum: { total: true },
       }),
-      prisma.payment.findMany({
+      tx.payment.findMany({
         where: { hotelId: tenant.hotelId, createdAt: period, status: "COMPLETED" },
         select: {
           amount: true,
-          paymentMethod: { select: { name: true } },
+          paymentMethodId: true,
         },
       }),
-      prisma.expense.findMany({
+      tx.expense.findMany({
         where: { hotelId: tenant.hotelId, createdAt: period, status: "APPROVED" },
         select: { category: true, amount: true },
       }),
-      prisma.reservation.findMany({
+      tx.reservation.findMany({
         // Hotel stays use a half-open interval: check-in is included and
         // check-out is the first instant after the final occupied night.
         where: {
           hotelId: tenant.hotelId,
+          guest: { hotelId: tenant.hotelId },
           checkInDate: { lt: range.endExclusive },
           checkOutDate: { gt: range.start },
         },
@@ -90,6 +99,7 @@ export async function GET(req: Request) {
             select: { id: true, fullName: true, phone: true, email: true },
           },
           rooms: {
+            where: { hotelId: tenant.hotelId, room: { hotelId: tenant.hotelId, roomType: { hotelId: tenant.hotelId } } },
             select: {
               rate: true,
               room: {
@@ -101,21 +111,22 @@ export async function GET(req: Request) {
             },
           },
           folios: {
+            where: { hotelId: tenant.hotelId },
             select: {
               id: true,
               isClosed: true,
               items: { select: { type: true, total: true } },
               payments: {
-                where: { status: "COMPLETED" },
+                where: { hotelId: tenant.hotelId, status: "COMPLETED" },
                 select: { amount: true },
               },
             },
           },
         },
       }),
-      prisma.folioItem.findMany({
+      tx.folioItem.findMany({
         where: {
-          folio: { hotelId: tenant.hotelId },
+          folio: { hotelId: tenant.hotelId, guest: { hotelId: tenant.hotelId } },
           type: "RESTAURANT",
           createdAt: period,
         },
@@ -135,19 +146,19 @@ export async function GET(req: Request) {
               reservation: {
                 select: {
                   code: true,
-                  rooms: { select: { room: { select: { number: true } } } },
+                  rooms: { where: { hotelId: tenant.hotelId, room: { hotelId: tenant.hotelId } }, select: { room: { select: { number: true } } } },
                 },
               },
             },
           },
         },
       }),
-      prisma.inventoryItem.findMany({
+      tx.inventoryItem.findMany({
         where: {
           hotelId: tenant.hotelId,
           OR: [
             { isActive: true },
-            { stockMovements: { some: { createdAt: period } } },
+            { stockMovements: { some: { hotelId: tenant.hotelId, createdAt: period } } },
           ],
         },
         orderBy: { name: "asc" },
@@ -163,6 +174,7 @@ export async function GET(req: Request) {
           isActive: true,
           stockMovements: {
             where: {
+              hotelId: tenant.hotelId,
               createdAt: period,
               type: { in: ["MEAL_SALE", "WASTAGE", "ADJUSTMENT"] },
             },
@@ -170,335 +182,290 @@ export async function GET(req: Request) {
           },
         },
       }),
-      prisma.roomType.findMany({
-        where: { hotelId: tenant.hotelId },
-      }),
+      tx.paymentMethod.findMany({ where: { hotelId: tenant.hotelId }, select: { id: true, name: true } }),
     ]);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 }).catch(error => {
+    if (error instanceof InvalidReportNumericError) return null;
+    throw error;
+  });
+  if (!reportData) return NextResponse.json({ error: "Report inputs are inconsistent. Review the records before running this report." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  const [folioItems, payments, expenses, reservations, restaurantItems, inventoryItems, paymentMethods] = reportData;
+  try {
+    // Excel stores only 15 significant decimal digits. Reject values which the
+    // JSON/Excel number boundary cannot faithfully represent rather than export
+    // a plausible but different amount. This is a compatibility boundary, not a
+    // change to the underlying ledger or an arbitrary-precision export format.
+    const reportNumber = (value: Decimal.Value) => {
+      const exact = new ReportDecimal(value);
+      const numeric = exact.toNumber();
+      if (!exact.isFinite() || !Number.isFinite(numeric) || exact.abs().gte("1000000000000000") || exact.sd() > 15 || !new ReportDecimal(String(numeric)).equals(exact)) throw new InvalidReportNumericError("Report value cannot be represented faithfully.");
+      return numeric;
+    };
+    const cents = (value: Decimal) => value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-  // Financial activity recorded inside the selected date range.
-  const billed = folioItems.map((item) => ({
-    type: item.type,
-    total: roundMoneyDecimal(String(item._sum.total ?? 0)).toNumber(),
-  }));
-  const billedTotal = roundMoneyDecimal(
-    folioItems.reduce((sum, item) => sum.plus(String(item._sum.total ?? 0)), new Decimal(0))
-  ).toNumber();
+    // Accumulate persisted decimal amounts before converting the final API
+    // values to numbers. Binary floating-point summation can lose cents when
+    // large positive and negative entries offset one another.
+    const sumMoney = (values: readonly (string | number)[]) => values.reduce<Decimal>((sum, value) => { reportNumber(String(value)); return sum.plus(String(value)); }, new ReportDecimal(0));
+    const billedExact = folioItems.map(item => ({ type: item.type, total: new ReportDecimal(String(item._sum.total ?? 0)) }));
+    const billed = billedExact.map(item => ({ type: item.type, total: reportNumber(item.total) }));
+    const billedTotal = reportNumber(billedExact.reduce((sum, item) => sum.plus(item.total), new ReportDecimal(0)));
 
-  const collectedByMethod = new Map<string, Decimal>();
-  let collectedTotalDecimal = new Decimal(0);
-  for (const payment of payments) {
-    const method = payment.paymentMethod.name;
-    const amount = new Decimal(String(payment.amount));
-    collectedByMethod.set(
-      method,
-      (collectedByMethod.get(method) ?? new Decimal(0)).plus(amount)
-    );
-    collectedTotalDecimal = collectedTotalDecimal.plus(amount);
-  }
-  const collected = [...collectedByMethod.entries()]
-    .map(([method, total]) => ({ method, total: roundMoneyDecimal(total).toNumber() }))
-    .sort((a, b) => b.total - a.total);
-  const collectedTotal = roundMoneyDecimal(collectedTotalDecimal).toNumber();
-
-  const expensesByCategory = new Map<string, Decimal>();
-  let expensesTotalDecimal = new Decimal(0);
-  for (const expense of expenses) {
-    const amount = new Decimal(String(expense.amount));
-    expensesByCategory.set(
-      expense.category,
-      (expensesByCategory.get(expense.category) ?? new Decimal(0)).plus(amount)
-    );
-    expensesTotalDecimal = expensesTotalDecimal.plus(amount);
-  }
-  const expensesBreakdown = [...expensesByCategory.entries()]
-    .map(([category, total]) => ({ category, total: roundMoneyDecimal(total).toNumber() }))
-    .sort((a, b) => b.total - a.total);
-  const expensesTotal = roundMoneyDecimal(expensesTotalDecimal).toNumber();
-
-  // Booking history is selected by stay overlap, but each row shows the
-  // complete financial history of that booking, not just charges posted in
-  // the selected date range.
-  const bookingHistory = reservations.map((reservation) => {
-    const chargeTotals = new Map<string, Decimal>();
-    let amountPaid = new Decimal(0);
-
-    for (const folio of reservation.folios) {
-      for (const item of folio.items) {
-        chargeTotals.set(
-          item.type,
-          (chargeTotals.get(item.type) ?? new Decimal(0)).plus(String(item.total))
-        );
-      }
-      for (const payment of folio.payments) {
-        amountPaid = amountPaid.plus(String(payment.amount));
-      }
+    const methodsById = new Map(paymentMethods.map(method => [method.id, method.name]));
+    const collectedByMethod = new Map<string, Decimal>();
+    for (const payment of payments) {
+      reportNumber(String(payment.amount));
+      const method = methodsById.get(payment.paymentMethodId) ?? "Unavailable payment method";
+      collectedByMethod.set(method, (collectedByMethod.get(method) ?? new ReportDecimal(0)).plus(String(payment.amount)));
     }
+    const collected = [...collectedByMethod.entries()]
+      .map(([method, total]) => ({ method, total: reportNumber(total) }))
+      .sort((a, b) => b.total - a.total);
+    const collectedExact = sumMoney(payments.map(payment => String(payment.amount)));
+    const collectedTotal = reportNumber(collectedExact);
 
-    const roomCharges = chargeTotals.get("ROOM_CHARGE") ?? new Decimal(0);
-    const discounts = chargeTotals.get("DISCOUNT") ?? new Decimal(0);
-    const accommodationSpent = roomCharges.plus(discounts);
-    const restaurantSpent = chargeTotals.get("RESTAURANT") ?? new Decimal(0);
-    const otherSpent = (chargeTotals.get("LAUNDRY") ?? new Decimal(0))
-      .plus(chargeTotals.get("OTHER_SERVICE") ?? new Decimal(0))
-      .plus(chargeTotals.get("TAX") ?? new Decimal(0));
-    const totalBilled = [...chargeTotals.values()].reduce(
-      (sum, total) => sum.plus(total),
-      new Decimal(0)
-    );
+    const expensesByCategory = new Map<string, Decimal>();
+    for (const expense of expenses) {
+      reportNumber(String(expense.amount));
+      expensesByCategory.set(expense.category, (expensesByCategory.get(expense.category) ?? new ReportDecimal(0)).plus(String(expense.amount)));
+    }
+    const expensesBreakdown = [...expensesByCategory.entries()]
+      .map(([category, total]) => ({ category, total: reportNumber(total) }))
+      .sort((a, b) => b.total - a.total);
+    const expensesExact = sumMoney(expenses.map(expense => String(expense.amount)));
+    const expensesTotal = reportNumber(expensesExact);
 
-    let rawAccommodation = new Decimal(0);
+    // An invalid or incomplete historical stay must not be reported as zero
+    // booked accommodation. Compute against the same captured snapshot and
+    // withhold the whole report if its selected booking inputs are unusable.
+    const accommodationByStay = new Map<string, Decimal>();
     try {
-      rawAccommodation = accommodationRequiredExact(
-        reservation.rooms.map((room) => String(room.rate)),
-        stayNights(reservation.checkInDate, reservation.checkOutDate),
-        String(reservation.discount ?? 0)
-      );
-    } catch {
-      // Preserve the history row even if old data is incomplete.
-      rawAccommodation = new Decimal(0);
-    }
-
-    const isCancelled = reservation.status === "CANCELLED";
-    const bookedAccommodation = isCancelled ? new Decimal(0) : rawAccommodation;
-    const cancelledAccommodation = isCancelled ? rawAccommodation : new Decimal(0);
-
-    return {
-      id: reservation.id,
-      code: reservation.code,
-      guest: reservation.guest,
-      checkInDate: reservation.checkInDate.toISOString(),
-      checkOutDate: reservation.checkOutDate.toISOString(),
-      createdAt: reservation.createdAt.toISOString(),
-      status: reservation.status,
-      source: reservation.source,
-      adults: reservation.adults,
-      children: reservation.children,
-      rooms: reservation.rooms.map((room) => {
-        const matched = allTariffs.find((t) =>
-          new Decimal(String(t.baseRate)).eq(String(room.rate))
-        );
-        return {
-          number: room.room.number,
-          roomType: matched ? matched.name : room.room.roomType.name,
-          nightlyRate: Number(room.rate),
-        };
-      }),
-      bookedAccommodation: roundMoneyDecimal(bookedAccommodation).toNumber(),
-      cancelledAccommodation: roundMoneyDecimal(cancelledAccommodation).toNumber(),
-      accommodationSpent: roundMoneyDecimal(accommodationSpent).toNumber(),
-      restaurantSpent: roundMoneyDecimal(restaurantSpent).toNumber(),
-      otherSpent: roundMoneyDecimal(otherSpent).toNumber(),
-      totalBilled: roundMoneyDecimal(totalBilled).toNumber(),
-      amountPaid: roundMoneyDecimal(amountPaid).toNumber(),
-      balance: roundMoneyDecimal(
-        folioTotalsExact(
-          reservation.folios.flatMap((f) => f.items.map((i) => String(i.total))),
-          reservation.folios.flatMap((f) => f.payments.map((p) => String(p.amount)))
-        ).balance
-      ).toNumber(),
-      folioCount: reservation.folios.length,
-      foliosClosed:
-        reservation.folios.length > 0 &&
-        reservation.folios.every((folio) => folio.isClosed),
-    };
-  });
-
-  const bookingStatusCounts = Object.fromEntries(
-    RESERVATION_STATUSES.map((status) => [
-      status,
-      bookingHistory.filter((booking) => booking.status === status).length,
-    ])
-  );
-  const bookingSummary = {
-    totalBookings: bookingHistory.length,
-    statusCounts: bookingStatusCounts,
-    bookedAccommodation: roundMoneyDecimal(
-      bookingHistory.reduce(
-        (sum, booking) => sum.plus(String(booking.bookedAccommodation)),
-        new Decimal(0)
-      )
-    ).toNumber(),
-    cancelledAccommodation: roundMoneyDecimal(
-      bookingHistory.reduce(
-        (sum, booking) => sum.plus(String(booking.cancelledAccommodation)),
-        new Decimal(0)
-      )
-    ).toNumber(),
-    totalBilled: roundMoneyDecimal(
-      bookingHistory.reduce((sum, booking) => sum.plus(String(booking.totalBilled)), new Decimal(0))
-    ).toNumber(),
-    amountPaid: roundMoneyDecimal(
-      bookingHistory.reduce((sum, booking) => sum.plus(String(booking.amountPaid)), new Decimal(0))
-    ).toNumber(),
-    balanceDue: roundMoneyDecimal(
-      bookingHistory.reduce(
-        (sum, booking) => sum.plus(Decimal.max(0, String(booking.balance))),
-        new Decimal(0)
-      )
-    ).toNumber(),
-    creditBalance: roundMoneyDecimal(
-      bookingHistory.reduce(
-        (sum, booking) => sum.plus(Decimal.max(0, new Decimal(String(booking.balance)).negated())),
-        new Decimal(0)
-      )
-    ).toNumber(),
-  };
-
-  // A restaurant folio item is created only after a POS transaction succeeds.
-  // This is the reliable sales record used by the current application for both
-  // pay-now and charge-to-room sales.
-  const restaurantSales = restaurantItems.map((item) => ({
-    id: item.id,
-    itemName: restaurantItemName(item.description),
-    description: item.description,
-    quantity: item.quantity,
-    unitPrice: Number(item.unitPrice),
-    total: Number(item.total),
-    createdAt: item.createdAt.toISOString(),
-    channel: item.folio.reservationId ? "ROOM_CHARGE" : "PAY_NOW",
-    guestName: item.folio.guest.fullName,
-    reservationCode: item.folio.reservation?.code ?? null,
-    roomNumbers:
-      item.folio.reservation?.rooms.map((room) => room.room.number) ?? [],
-    folioClosed: item.folio.isClosed,
-  }));
-
-  const restaurantByDay = new Map<string, Decimal>();
-  const restaurantByItem = new Map<
-    string,
-    { itemName: string; quantity: number; revenue: Decimal }
-  >();
-  let payNowRevenue = new Decimal(0);
-  let roomChargeRevenue = new Decimal(0);
-  let restaurantRevenueDecimal = new Decimal(0);
-
-  for (const item of restaurantItems) {
-    const itemName = restaurantItemName(item.description);
-    const channel = item.folio.reservationId ? "ROOM_CHARGE" : "PAY_NOW";
-    const lineTotal = new Decimal(String(item.total));
-    const day = reportDateKey(item.createdAt);
-    restaurantByDay.set(day, (restaurantByDay.get(day) ?? new Decimal(0)).plus(lineTotal));
-
-    const current = restaurantByItem.get(itemName) ?? {
-      itemName,
-      quantity: 0,
-      revenue: new Decimal(0),
-    };
-    current.quantity += item.quantity;
-    current.revenue = current.revenue.plus(lineTotal);
-    restaurantByItem.set(itemName, current);
-
-    restaurantRevenueDecimal = restaurantRevenueDecimal.plus(lineTotal);
-    if (channel === "PAY_NOW") payNowRevenue = payNowRevenue.plus(lineTotal);
-    else roomChargeRevenue = roomChargeRevenue.plus(lineTotal);
-  }
-
-  const restaurant = {
-    summary: {
-      revenue: roundMoneyDecimal(restaurantRevenueDecimal).toNumber(),
-      itemsSold: restaurantSales.reduce((sum, sale) => sum + sale.quantity, 0),
-      saleLines: restaurantSales.length,
-      payNowRevenue: roundMoneyDecimal(payNowRevenue).toNumber(),
-      roomChargeRevenue: roundMoneyDecimal(roomChargeRevenue).toNumber(),
-    },
-    revenueByDay: [...restaurantByDay.entries()]
-      .map(([date, revenue]) => ({ date, revenue: roundMoneyDecimal(revenue).toNumber() }))
-      .sort((a, b) => a.date.localeCompare(b.date)),
-    topItems: [...restaurantByItem.values()]
-      .map((item) => ({ ...item, revenue: roundMoneyDecimal(item.revenue).toNumber() }))
-      .sort((a, b) => b.revenue - a.revenue),
-    sales: restaurantSales,
-  };
-
-  const stock = inventoryItems.map((item) => {
-    let usedInSales = new Decimal(0);
-    let wastage = new Decimal(0);
-    let adjustmentAdded = new Decimal(0);
-    let adjustmentRemoved = new Decimal(0);
-
-    for (const movement of item.stockMovements) {
-      const quantity = new Decimal(String(movement.quantity));
-      if (movement.type === "MEAL_SALE" && quantity.lt(0)) {
-        usedInSales = usedInSales.plus(quantity.abs());
-      } else if (movement.type === "WASTAGE" && quantity.lt(0)) {
-        wastage = wastage.plus(quantity.abs());
-      } else if (movement.type === "ADJUSTMENT" && quantity.gte(0)) {
-        adjustmentAdded = adjustmentAdded.plus(quantity);
-      } else if (movement.type === "ADJUSTMENT") {
-        adjustmentRemoved = adjustmentRemoved.plus(quantity.abs());
+      for (const reservation of reservations) {
+        const nights = stayNights(reservation.checkInDate, reservation.checkOutDate);
+        if (!reservation.rooms.length) throw new Error("Missing rooms");
+        let charges = new ReportDecimal(0);
+        for (const room of reservation.rooms) {
+          const rate = new ReportDecimal(String(room.rate));
+          reportNumber(rate);
+          if (!rate.isFinite() || rate.lt(0)) throw new Error("Invalid rate");
+          charges = charges.plus(rate.mul(nights));
+        }
+        const discount = new ReportDecimal(String(reservation.discount ?? 0));
+        reportNumber(discount);
+        if (!discount.isFinite() || discount.lt(0) || discount.gt(charges)) throw new Error("Invalid discount");
+        accommodationByStay.set(reservation.id, charges.minus(discount));
       }
+    } catch {
+      return NextResponse.json({ error: "Report inputs are inconsistent. Review the records before running this report." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
 
-    const currentStockDecimal = new Decimal(String(item.currentStock));
-    const costPerUnitDecimal = new Decimal(String(item.costPerUnit));
-    const currentStock = currentStockDecimal.toNumber();
-    const reorderLevel = Number(item.reorderLevel);
-    const costPerUnit = costPerUnitDecimal.toNumber();
+    // Booking history is selected by stay overlap, but each row shows the
+    // complete financial history of that booking, not just charges posted in
+    // the selected date range.
+    const bookingHistory = reservations.map((reservation) => {
+      const chargeTotals = new Map<string, Decimal>();
+      let amountPaid = new ReportDecimal(0);
 
-    return {
-      id: item.id,
-      sku: item.sku,
-      name: item.name,
-      category: item.category,
-      unit: item.unit,
-      isActive: item.isActive,
-      currentStock,
-      reorderLevel,
-      status: getStockStatus(String(item.currentStock), String(item.reorderLevel)),
-      usedInSales: roundMoneyDecimal(usedInSales).toNumber(),
-      wastage: roundMoneyDecimal(wastage).toNumber(),
-      adjustmentAdded: roundMoneyDecimal(adjustmentAdded).toNumber(),
-      adjustmentRemoved: roundMoneyDecimal(adjustmentRemoved).toNumber(),
-      costPerUnit,
-      currentValue: roundMoneyDecimal(currentStockDecimal.mul(costPerUnitDecimal)).toNumber(),
-      usageCost: roundMoneyDecimal(usedInSales.mul(costPerUnitDecimal)).toNumber(),
-      wastageCost: roundMoneyDecimal(wastage.mul(costPerUnitDecimal)).toNumber(),
+      for (const folio of reservation.folios) {
+        for (const item of folio.items) {
+          reportNumber(String(item.total));
+          chargeTotals.set(
+            item.type,
+            (chargeTotals.get(item.type) ?? new ReportDecimal(0)).plus(String(item.total))
+          );
+        }
+        amountPaid = amountPaid.plus(sumMoney(folio.payments.map(payment => String(payment.amount))));
+      }
+
+      const amountFor = (type: string) => chargeTotals.get(type) ?? new ReportDecimal(0);
+      const accommodationSpent = amountFor("ROOM_CHARGE").plus(amountFor("DISCOUNT"));
+      const restaurantSpent = amountFor("RESTAURANT");
+      const otherSpent = amountFor("LAUNDRY").plus(amountFor("OTHER_SERVICE")).plus(amountFor("TAX"));
+      const totalBilled = [...chargeTotals.values()].reduce((sum, total) => sum.plus(total), new ReportDecimal(0));
+
+      const rawAccommodation = accommodationByStay.get(reservation.id)!;
+
+      const balances = reservation.folios.map((folio) =>
+        sumMoney(folio.items.map(item => String(item.total))).minus(sumMoney(folio.payments.map(payment => String(payment.amount))))
+      );
+      const balanceDue = balances.reduce((sum, balance) => sum.plus(ReportDecimal.max(0, balance)), new ReportDecimal(0));
+      const creditBalance = balances.reduce((sum, balance) => sum.plus(ReportDecimal.max(0, balance.negated())), new ReportDecimal(0));
+
+      const isCancelled = reservation.status === "CANCELLED";
+      const bookedAccommodation = isCancelled ? new ReportDecimal(0) : rawAccommodation;
+      const cancelledAccommodation = isCancelled ? rawAccommodation : new ReportDecimal(0);
+
+      return {
+        id: reservation.id,
+        code: reservation.code,
+        guest: reservation.guest,
+        checkInDate: reservation.checkInDate.toISOString(),
+        checkOutDate: reservation.checkOutDate.toISOString(),
+        createdAt: reservation.createdAt.toISOString(),
+        status: reservation.status,
+        source: reservation.source,
+        adults: reservation.adults,
+        children: reservation.children,
+        rooms: reservation.rooms.map((room) => {
+          return {
+            number: room.room.number,
+            roomType: room.room.roomType.name,
+            nightlyRate: reportNumber(String(room.rate)),
+          };
+        }),
+        bookedAccommodation: reportNumber(bookedAccommodation),
+        cancelledAccommodation: reportNumber(cancelledAccommodation),
+        accommodationSpent: reportNumber(accommodationSpent),
+        restaurantSpent: reportNumber(restaurantSpent),
+        otherSpent: reportNumber(otherSpent),
+        totalBilled: reportNumber(totalBilled),
+        amountPaid: reportNumber(amountPaid),
+        // Retain the legacy net figure, but never use it to calculate gross debt or credit.
+        balance: reportNumber(balanceDue.minus(creditBalance)),
+        balanceDue: reportNumber(balanceDue),
+        creditBalance: reportNumber(creditBalance),
+        folioCount: reservation.folios.length,
+        foliosClosed:
+          reservation.folios.length > 0 &&
+          reservation.folios.every((folio) => folio.isClosed),
+      };
+    });
+
+    const bookingStatusCounts = Object.fromEntries(
+      RESERVATION_STATUSES.map((status) => [
+        status,
+        bookingHistory.filter((booking) => booking.status === status).length,
+      ])
+    );
+    const bookingSummary = {
+      totalBookings: bookingHistory.length,
+      statusCounts: bookingStatusCounts,
+      bookedAccommodation: reportNumber(sumMoney(bookingHistory.map(booking => booking.bookedAccommodation))),
+      cancelledAccommodation: reportNumber(sumMoney(bookingHistory.map(booking => booking.cancelledAccommodation))),
+      totalBilled: reportNumber(sumMoney(bookingHistory.map(booking => booking.totalBilled))),
+      amountPaid: reportNumber(sumMoney(bookingHistory.map(booking => booking.amountPaid))),
+      balanceDue: reportNumber(bookingHistory.reduce((sum, booking) => sum.plus(String(booking.balanceDue)), new ReportDecimal(0))),
+      creditBalance: reportNumber(bookingHistory.reduce((sum, booking) => sum.plus(String(booking.creditBalance)), new ReportDecimal(0))),
     };
-  });
 
-  const inventory = {
-    summary: {
-      activeItems: stock.filter((item) => item.isActive).length,
-      lowStockItems: stock.filter(
-        (item) => item.isActive && item.status !== "IN_STOCK"
-      ).length,
-      outOfStockItems: stock.filter(
-        (item) => item.isActive && item.status === "OUT_OF_STOCK"
-      ).length,
-      currentStockValue: roundMoneyDecimal(
-        stock
-          .filter((item) => item.isActive)
-          .reduce((sum, item) => sum.plus(String(item.currentValue)), new Decimal(0))
-      ).toNumber(),
-      usageCost: roundMoneyDecimal(
-        stock.reduce((sum, item) => sum.plus(String(item.usageCost)), new Decimal(0))
-      ).toNumber(),
-      wastageCost: roundMoneyDecimal(
-        stock.reduce((sum, item) => sum.plus(String(item.wastageCost)), new Decimal(0))
-      ).toNumber(),
-    },
-    items: stock,
-  };
+    // A restaurant folio item is created only after a POS transaction succeeds.
+    // This is the reliable sales record used by the current application for both
+    // pay-now and charge-to-room sales.
+    const restaurantSales = restaurantItems.map((item) => ({
+      id: item.id,
+      itemName: restaurantItemName(item.description),
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: reportNumber(String(item.unitPrice)),
+      total: reportNumber(String(item.total)),
+      createdAt: item.createdAt.toISOString(),
+      channel: item.folio.reservationId ? "ROOM_CHARGE" : "PAY_NOW",
+      guestName: item.folio.guest.fullName,
+      reservationCode: item.folio.reservation?.code ?? null,
+      roomNumbers:
+        item.folio.reservation?.rooms.map((room) => room.room.number) ?? [],
+      folioClosed: item.folio.isClosed,
+    }));
 
-  return NextResponse.json({
-    range: {
-      start: range.start.toISOString(),
-      end: range.endInclusive.toISOString(),
-      startDate: range.startDate,
-      endDate: range.endDate,
-      timeZone: range.timeZone,
-      bookingBasis: "STAY_OVERLAP",
-    },
-    billed,
-    billedTotal,
-    collected,
-    collectedTotal,
-    expensesBreakdown,
-    expensesTotal,
-    netCashFlow: roundMoneyDecimal(collectedTotalDecimal.minus(expensesTotalDecimal)).toNumber(),
-    bookingSummary,
-    bookingHistory,
-    restaurant,
-    inventory,
-  });
+    const restaurantByDay = new Map<string, Decimal>();
+    const restaurantByItem = new Map<
+      string,
+      { itemName: string; quantity: number; revenue: Decimal }
+    >();
+    let payNowRevenue = new ReportDecimal(0);
+    let roomChargeRevenue = new ReportDecimal(0);
+
+    for (const sale of restaurantSales) {
+      const day = reportDateKey(new Date(sale.createdAt));
+      restaurantByDay.set(day, (restaurantByDay.get(day) ?? new ReportDecimal(0)).plus(String(sale.total)));
+
+      const current = restaurantByItem.get(sale.itemName) ?? {
+        itemName: sale.itemName,
+        quantity: 0,
+        revenue: new ReportDecimal(0),
+      };
+      current.quantity += sale.quantity;
+      current.revenue = current.revenue.plus(String(sale.total));
+      restaurantByItem.set(sale.itemName, current);
+
+      if (sale.channel === "PAY_NOW") payNowRevenue = payNowRevenue.plus(String(sale.total));
+      else roomChargeRevenue = roomChargeRevenue.plus(String(sale.total));
+    }
+
+    const restaurantRevenue = reportNumber(sumMoney(restaurantItems.map(item => String(item.total))));
+    const restaurant = {
+      summary: {
+        revenue: restaurantRevenue,
+        itemsSold: restaurantSales.reduce((sum, sale) => sum + sale.quantity, 0),
+        saleLines: restaurantSales.length,
+        payNowRevenue: reportNumber(payNowRevenue),
+        roomChargeRevenue: reportNumber(roomChargeRevenue),
+      },
+      revenueByDay: [...restaurantByDay.entries()]
+        .map(([date, revenue]) => ({ date, revenue: reportNumber(revenue) }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+      topItems: [...restaurantByItem.values()]
+        .map((item) => ({ ...item, revenue: reportNumber(item.revenue) }))
+        .sort((a, b) => b.revenue - a.revenue),
+      sales: restaurantSales,
+    };
+
+    const stock = inventoryItems.map((item) => {
+      let usedInSales = new ReportDecimal(0), wastage = new ReportDecimal(0), adjustmentAdded = new ReportDecimal(0), adjustmentRemoved = new ReportDecimal(0);
+      for (const movement of item.stockMovements) {
+        const quantity = new ReportDecimal(String(movement.quantity));
+        // Validate individual inputs as well as totals before they are used.
+        reportNumber(quantity);
+        if (movement.type === "MEAL_SALE" && quantity.lt(0)) usedInSales = usedInSales.plus(quantity.abs());
+        else if (movement.type === "WASTAGE" && quantity.lt(0)) wastage = wastage.plus(quantity.abs());
+        else if (movement.type === "ADJUSTMENT" && quantity.gte(0)) adjustmentAdded = adjustmentAdded.plus(quantity);
+        else if (movement.type === "ADJUSTMENT") adjustmentRemoved = adjustmentRemoved.plus(quantity.abs());
+      }
+      const current = new ReportDecimal(String(item.currentStock)), reorder = new ReportDecimal(String(item.reorderLevel)), cost = new ReportDecimal(String(item.costPerUnit));
+      const currentStock = reportNumber(current), reorderLevel = reportNumber(reorder), costPerUnit = reportNumber(cost);
+      return {
+        id: item.id, sku: item.sku, name: item.name, category: item.category, unit: item.unit, isActive: item.isActive,
+        currentStock, reorderLevel, status: getStockStatus(currentStock, reorderLevel),
+        usedInSales: reportNumber(cents(usedInSales)), wastage: reportNumber(cents(wastage)),
+        adjustmentAdded: reportNumber(cents(adjustmentAdded)), adjustmentRemoved: reportNumber(cents(adjustmentRemoved)), costPerUnit,
+        currentValue: reportNumber(cents(current.mul(cost))), usageCost: reportNumber(cents(usedInSales.mul(cost))), wastageCost: reportNumber(cents(wastage.mul(cost))),
+      };
+    });
+    const inventory = {
+      summary: {
+        activeItems: stock.filter(item => item.isActive).length,
+        lowStockItems: stock.filter(item => item.isActive && item.status !== "IN_STOCK").length,
+        outOfStockItems: stock.filter(item => item.isActive && item.status === "OUT_OF_STOCK").length,
+        currentStockValue: reportNumber(sumMoney(stock.filter(item => item.isActive).map(item => item.currentValue))),
+        usageCost: reportNumber(sumMoney(stock.map(item => item.usageCost))),
+        wastageCost: reportNumber(sumMoney(stock.map(item => item.wastageCost))),
+      },
+      items: stock,
+    };
+
+    return NextResponse.json({
+      range: {
+        start: range.start.toISOString(),
+        end: range.endInclusive.toISOString(),
+        startDate: range.startDate,
+        endDate: range.endDate,
+        timeZone: range.timeZone,
+        bookingBasis: "STAY_OVERLAP",
+      },
+      billed,
+      billedTotal,
+      collected,
+      collectedTotal,
+      expensesBreakdown,
+      expensesTotal,
+      netCashFlow: reportNumber(collectedExact.minus(expensesExact)),
+      bookingSummary,
+      bookingHistory,
+      restaurant,
+      inventory,
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof InvalidReportNumericError) return NextResponse.json({ error: "Report values exceed the precision supported by this report and export. Review the records before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
 }

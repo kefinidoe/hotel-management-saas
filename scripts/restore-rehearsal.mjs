@@ -64,6 +64,7 @@ import {
 import { buildFeatureQuery, evaluateCheckpoints } from "./migration-ledger.mjs";
 import { psqlVersion, queryJson, queryScalar, PsqlError, resolvePsql, runPsql } from "./psql.mjs";
 import { sanitiseForPgTools } from "./pg-url.mjs";
+import { assertNoLibpqTargetOverrides } from "./rehearsal-target-safety.mjs";
 
 const USAGE = `Usage: node scripts/restore-rehearsal.mjs --dump <path> [options]
 
@@ -651,6 +652,12 @@ async function main() {
   }
   if (baseUrl.protocol !== "postgres:" && baseUrl.protocol !== "postgresql:") {
     process.stderr.write("--base-url must use the postgres or postgresql protocol.\n");
+    return 1;
+  }
+  try {
+    assertNoLibpqTargetOverrides(baseUrl);
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
     return 1;
   }
   if (!isLoopback(baseUrl.hostname) && !options.allowRemote) {

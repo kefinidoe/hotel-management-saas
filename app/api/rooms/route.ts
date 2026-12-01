@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { assertRoomResponseInputs, lockRoomResponseType, RoomResponseIntegrityError, RoomTypeMissingError, isRoomWriteConflict } from "@/lib/room-response-integrity";
 import { validateRoomStayMutation, roomCreateSchema } from "@/lib/room-stay-mutation-validation";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -15,7 +17,10 @@ export async function GET() {
 
   const hotelId = tenant.hotelId;
 
-  const rooms = await prisma.room.findMany({
+  try {
+  const rooms = await prisma.$transaction(async tx => {
+    await assertRoomResponseInputs(tx, hotelId, null);
+    return tx.room.findMany({
     where: { hotelId, isActive: true },
     include: {
       roomType: {
@@ -32,14 +37,19 @@ export async function GET() {
       },
     },
     orderBy: { number: "asc" },
-  });
+    });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   return NextResponse.json(
     rooms.map((r) => ({
       ...r,
       roomType: { ...r.roomType, baseRate: Number(r.roomType.baseRate) },
-    }))
+    })), { headers: { "Cache-Control": "no-store" } }
   );
+  } catch (error) {
+    console.error("Room list unavailable:", error);
+    return NextResponse.json({ error: "Room information is unavailable. Review room types and pricing before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function POST(req: Request) {
@@ -69,21 +79,11 @@ export async function POST(req: Request) {
     );
   }
 
-  // Tenant Isolation Verification: Validate that the referenced roomTypeId belongs to THIS hotel
-  const roomType = await prisma.roomType.findUnique({
-    where: { id_hotelId: { id: roomTypeId, hotelId } },
-  });
-
-  if (!roomType) {
-    return NextResponse.json(
-      { error: "Referenced room type does not exist in this hotel." },
-      { status: 400 }
-    );
-  }
-
   try {
     const { withUsageLimitLock } = await import("@/lib/entitlements");
-    const result = await withUsageLimitLock(hotelId, "maxRooms", 1, async (tx) => tx.room.create({
+    const result = await withUsageLimitLock(hotelId, "maxRooms", 1, async (tx) => {
+      await lockRoomResponseType(tx, hotelId, roomTypeId);
+      return tx.room.create({
       data: {
         hotelId,
         number: roomNumber,
@@ -104,7 +104,8 @@ export async function POST(req: Request) {
           },
         },
       },
-    }));
+      });
+    });
     if (!result.allowed) {
       return NextResponse.json(
         { error: result.limit.code || "PLAN_LIMIT_EXCEEDED", message: result.limit.reason },
@@ -114,9 +115,12 @@ export async function POST(req: Request) {
     const room = result.value;
     return NextResponse.json(
       { ...room, roomType: { ...room.roomType, baseRate: Number(room.roomType.baseRate) } },
-      { status: 201 }
+      { status: 201, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error: any) {
+    if (error instanceof RoomTypeMissingError) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof RoomResponseIntegrityError) return NextResponse.json({ error: "Room pricing is unavailable. Review the room type before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    if (isRoomWriteConflict(error)) return NextResponse.json({ error: "Room pricing changed concurrently. Refresh and try again." }, { status: 409 });
     if (error?.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || error?.code === "USAGE_LIMIT_UNAVAILABLE") {
       return NextResponse.json({ error: error.code, message: error.message }, { status: 503 });
     }

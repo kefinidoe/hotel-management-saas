@@ -13,11 +13,15 @@ import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 
 export default function Topbar({
   userName,
+  hotelId,
+  actorId,
   logoUrl,
   userRole,
   isPlatformAdmin = false,
 }: {
   userName: string;
+  hotelId: string;
+  actorId: string;
   logoUrl?: string | null;
   userRole: HotelRole;
   isPlatformAdmin?: boolean;
@@ -30,7 +34,7 @@ export default function Topbar({
     {changePasswordOpen && <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />}
     <header className="h-16 sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-border bg-surface/90 backdrop-blur px-6">
       <div className="flex-1 max-w-md">
-        {canSearchGuests && <SearchBar />}
+        {canSearchGuests && <SearchBar key={JSON.stringify([hotelId, actorId])} hotelId={hotelId} actorId={actorId} />}
       </div>
 
       <div className="flex items-center gap-4">

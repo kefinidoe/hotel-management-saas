@@ -143,7 +143,7 @@ function shapeReservation(reservation: Row, include?: Row) {
 
 function client(): Row {
   const tx: Row = {
-    $queryRaw: async () => [{ locked: "1" }],
+    $queryRaw: async (query: TemplateStringsArray) => query.join("").includes("AS invalid") ? [{ invalid: false }] : [{ locked: "1" }],
     reservation: {
       findUnique: async ({ where, include }: { where: Row; include?: Row }) => {
         const reservation = db.reservations.find((row) => matches(row, where));

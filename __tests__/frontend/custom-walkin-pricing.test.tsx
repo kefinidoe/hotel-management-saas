@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CreateReservationModal from "@/components/reservations/CreateReservationModal";
+vi.mock("@/components/recovery/DurableMutationProvider", () => ({ useDurableMutation: () => ({ submit: (_operation: string, path: string, method: string, body: unknown) => fetch(path, { method, headers: { "Content-Type": "application/json", "x-expected-hotel-id": "hotel-a", "x-expected-actor-id": "user-a" }, body: JSON.stringify(body) }) }) }));
 import { priceCustomStay } from "@/lib/pricing/custom-rate-rules";
 
 const meals = [
@@ -27,7 +28,7 @@ it("re-quotes occupancy, meal and guest changes and submits the approved selecti
     return json({ id: "reservation", code: "R1" });
   });
   vi.stubGlobal("fetch", fetcher);
-  render(<CreateReservationModal rooms={[{ id: "room", number: "101", roomTypeId: "rt", roomTypeName: "Suite", baseRate: 1000, status: "AVAILABLE" }]} roomTypes={[{ id: "rt", name: "Suite", baseRate: 1000, mealPlan: null, maxAdults: 4, maxChildren: 3 }]} defaultRoomId="room" defaultDate={new Date("2027-12-01T00:00:00Z")} currency="KES" canApplyDiscount={false} onClose={() => {}} onCreated={() => {}} onError={() => {}} />);
+  render(<CreateReservationModal hotelId="hotel-a" actorId="user-a" rooms={[{ id: "room", number: "101", roomTypeId: "rt", roomTypeName: "Suite", baseRate: 1000, status: "AVAILABLE" }]} roomTypes={[{ id: "rt", name: "Suite", baseRate: 1000, mealPlan: null, maxAdults: 4, maxChildren: 3 }]} defaultRoomId="room" defaultDate={new Date("2027-12-01T00:00:00Z")} currency="KES" canApplyDiscount={false} onClose={() => {}} onCreated={() => {}} onError={() => {}} />);
   await screen.findByTestId("custom-occupancy");
   await waitFor(() => expect(screen.getByText(/Approved rate per night/)).toBeTruthy());
   expect(screen.getByTestId("approved-rate").textContent).toContain("1,150");

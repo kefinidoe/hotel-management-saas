@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/components/recovery/DurableMutationProvider", () => ({ useDurableMutation: () => ({ submit: (_operation: string, path: string, method: string, body: unknown) => fetch(path, { method, headers: { "Content-Type": "application/json", "x-expected-hotel-id": "hotel-a", "x-expected-actor-id": "user-a" }, body: JSON.stringify(body) }) }) }));
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ReservationsClient from "@/components/reservations/ReservationsClient";
 import { addDays, isoDay, startOfWeek } from "@/lib/dates";
@@ -78,7 +79,7 @@ afterEach(() => {
 function renderCalendar(responseBody: unknown, rooms = [room]) {
   fetchMock.mockResolvedValueOnce(jsonResponse(responseBody));
   render(
-    <ReservationsClient
+    <ReservationsClient hotelId="hotel-a" actorId="user-a"
       rooms={rooms}
       roomTypes={[roomType]}
       currency="KES"
@@ -105,6 +106,19 @@ async function dragReservation(payloadEdit?: (payload: Record<string, unknown>) 
 }
 
 describe("ReservationsClient response and drag/drop hardening", () => {
+  it("disables empty-slot actions while loading or when the calendar cannot be trusted, then restores them after retry", async () => {
+    const pending = deferred<Response>(); fetchMock.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(jsonResponse([]));
+    render(<ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES" currentUserRole={"RECEPTIONIST" as never} />);
+    const slot = screen.getAllByRole("gridcell")[0];
+    expect(slot.getAttribute("aria-disabled")).toBe("true"); fireEvent.click(slot);
+    expect(screen.queryByText("Simulate reservation creation failure")).toBeNull();
+    await act(async () => pending.resolve(jsonResponse({ error: "Reservation links are inconsistent." }, 409)));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(slot); expect(screen.queryByText("Simulate reservation creation failure")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(slot.getAttribute("aria-disabled")).toBe("false"));
+    fireEvent.click(slot); expect(screen.getByText("Simulate reservation creation failure")).toBeTruthy();
+  });
   it.each([
     ["null records", [null]],
     ["invalid calendar dates", [{ ...validReservation, checkInDate: "2026-02-30T00:00:00.000Z" }]],
@@ -178,7 +192,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
       .mockResolvedValueOnce(jsonResponse([validReservation]))
       .mockResolvedValueOnce(jsonResponse({ error: "Room is already booked for those dates." }, 409));
     render(
-      <ReservationsClient
+      <ReservationsClient hotelId="hotel-a" actorId="user-a"
         rooms={[room]}
         roomTypes={[roomType]}
         currency="KES"
@@ -199,6 +213,24 @@ describe("ReservationsClient response and drag/drop hardening", () => {
     expect(screen.getByText(validReservation.guestName)).not.toBeNull();
   });
 
+  it("sends reviewed state and requires a refresh after an uncertain move response", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([validReservation])).mockRejectedValueOnce(new TypeError("lost response"))
+      .mockResolvedValueOnce(jsonResponse([validReservation]));
+    render(<ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES" currentUserRole={"RECEPTIONIST" as never} />);
+    const transfer = await dragReservation();
+    const target = screen.getByRole("gridcell", { name: `Room ${room.number}, ${isoDay(addDays(weekStart, 4))}` });
+    fireEvent.drop(target, { dataTransfer: transfer });
+    expect((await screen.findByRole("alert")).textContent).toContain("independently verify");
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.expected).toEqual({ status: validReservation.status, checkInDate: validReservation.checkInDate, checkOutDate: validReservation.checkOutDate, roomIds: validReservation.rooms.map(r => r.roomId) });
+    expect((screen.getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.drop(target, { dataTransfer: transfer });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh calendar" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps a drag failure associated with its initiating week after navigating forward", async () => {
     const mutationRequest = deferred<Response>();
     fetchMock
@@ -206,7 +238,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
       .mockReturnValueOnce(mutationRequest.promise)
       .mockResolvedValueOnce(jsonResponse([]));
     render(
-      <ReservationsClient rooms={[room]} roomTypes={[roomType]} currency="KES"
+      <ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES"
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     const transfer = await dragReservation();
@@ -246,7 +278,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
       .mockReturnValueOnce(mutationRequest.promise)
       .mockResolvedValueOnce(jsonResponse([]));
     render(
-      <ReservationsClient rooms={[room]} roomTypes={[roomType]} currency="KES"
+      <ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES"
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     fireEvent.click(await screen.findByText(validReservation.guestName));
@@ -274,7 +306,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
   it("keeps a create-modal failure labeled with the week where the modal was opened", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse([])).mockResolvedValueOnce(jsonResponse([]));
     render(
-      <ReservationsClient rooms={[room]} roomTypes={[roomType]} currency="KES"
+      <ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES"
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -311,7 +343,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
     };
     fetchMock.mockReturnValueOnce(olderRequest.promise).mockReturnValueOnce(newerRequest.promise);
     render(
-      <ReservationsClient rooms={[room]} roomTypes={[roomType]} currency="KES"
+      <ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES"
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -347,7 +379,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
     };
     fetchMock.mockReturnValueOnce(olderRequest.promise).mockReturnValueOnce(newerRequest.promise);
     render(
-      <ReservationsClient rooms={[room]} roomTypes={[roomType]} currency="KES"
+      <ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES"
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -377,7 +409,7 @@ describe("ReservationsClient response and drag/drop hardening", () => {
       .mockReturnValueOnce(olderRequest.promise)
       .mockResolvedValueOnce(jsonResponse({ error: "Week B calendar unavailable." }, 409));
     render(
-      <ReservationsClient rooms={[room]} roomTypes={[roomType]} currency="KES"
+      <ReservationsClient hotelId="hotel-a" actorId="user-a" rooms={[room]} roomTypes={[roomType]} currency="KES"
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

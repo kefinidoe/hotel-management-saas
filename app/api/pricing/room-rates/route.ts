@@ -1,3 +1,4 @@
+import { markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
 import { NextResponse } from "next/server";
 import { getTenantFromRoute, requireModule, requireRole, ROLE_GROUPS } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
 
   try {
     const rates = await prisma.$transaction(async (tx) => {
+      await markHotelPricingWrite(tx, tenant.hotelId);
       const saved = await setRoomTypeRates(tenant.hotelId, body, tx);
       await recordAudit({
         hotelId: tenant.hotelId,

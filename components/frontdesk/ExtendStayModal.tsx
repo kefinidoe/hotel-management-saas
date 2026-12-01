@@ -30,8 +30,8 @@ type ExtensionRecord = {
   approvedBy?: { name: string } | null;
 };
 
-function money(value: number) {
-  return `KSh ${value.toLocaleString(undefined, {
+function money(value: number, currency: string) {
+  return `${currency} ${value.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -39,10 +39,16 @@ function money(value: number) {
 
 export default function ExtendStayModal({
   reservation,
+  hotelId,
+  actorId,
+  currency,
   onClose,
   onExtended,
 }: {
   reservation: ExtendableStay;
+  hotelId: string;
+  actorId: string;
+  currency: string;
   onClose: () => void;
   onExtended: (folioId: string) => void;
 }) {
@@ -55,22 +61,29 @@ export default function ExtendStayModal({
   // so the agreement history is visible where the next extension is approved.
   const [history, setHistory] = useState<ExtensionRecord[]>([]);
 
+  const [historyState, setHistoryState] = useState<"loading" | "ready" | "error">("loading");
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/reservations/${reservation.id}`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const rows = Array.isArray(data.stayExtensions) ? data.stayExtensions : [];
-        setHistory(rows);
+    fetch(`/api/reservations/${encodeURIComponent(reservation.id)}`, { cache: "no-store", headers: { "X-Expected-Hotel-Id": hotelId, "X-Expected-Actor-Id": actorId } })
+      .then(async response => {
+        if (!response.ok) throw new Error("History unavailable");
+        const data: unknown = await response.json();
+        if (!data || typeof data !== "object" || Array.isArray(data) || (data as { id?: unknown }).id !== reservation.id || !Array.isArray((data as { stayExtensions?: unknown }).stayExtensions)) throw new Error("Invalid history");
+        const rows = (data as { stayExtensions: unknown[] }).stayExtensions;
+        if (!rows.every(row => {
+          if (!row || typeof row !== "object" || Array.isArray(row)) return false;
+          const r = row as Record<string, unknown>;
+          return typeof r.id === "string" && !!r.id && typeof r.previousCheckOut === "string" && Number.isFinite(Date.parse(r.previousCheckOut)) &&
+            typeof r.newCheckOut === "string" && Number.isFinite(Date.parse(r.newCheckOut)) && Date.parse(r.newCheckOut) > Date.parse(r.previousCheckOut) && typeof r.additionalNights === "number" && Number.isInteger(r.additionalNights) && r.additionalNights > 0 &&
+            (typeof r.additionalCharge === "number" || typeof r.additionalCharge === "string") && String(r.additionalCharge).trim() !== "" && Number.isFinite(Number(r.additionalCharge)) && Number(r.additionalCharge) >= 0 && typeof r.currency === "string" && !!r.currency.trim() &&
+            (r.approvedBy == null || (typeof r.approvedBy === "object" && !Array.isArray(r.approvedBy) && typeof (r.approvedBy as { name?: unknown }).name === "string"));
+        })) throw new Error("Invalid history");
+        if (!cancelled) { setHistory(rows as ExtensionRecord[]); setHistoryState("ready"); }
       })
-      .catch(() => {
-        if (!cancelled) setHistory([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reservation.id]);
+      .catch(() => { if (!cancelled) { setHistory([]); setHistoryState("error"); } });
+    return () => { cancelled = true; };
+  }, [reservation.id, hotelId, actorId, historyAttempt]);
 
   let additionalNights = 0;
   try {
@@ -94,6 +107,7 @@ export default function ExtendStayModal({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (historyState !== "ready") { setError("Review the extension history before continuing."); return; }
     if (additionalNights < 1) {
       setError("Choose a date after the current check-out date.");
       return;
@@ -160,7 +174,7 @@ export default function ExtendStayModal({
           <div className="rounded-control border border-border bg-bg px-3 py-3 text-sm space-y-2">
             <div className="flex justify-between">
               <span className="text-text-secondary">Original agreed nightly rate</span>
-              <span>{money(reservation.nightlyRateTotal)}</span>
+              <span>{money(reservation.nightlyRateTotal, currency)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-text-secondary">Additional nights</span>
@@ -168,31 +182,34 @@ export default function ExtendStayModal({
             </div>
             <div className="flex justify-between">
               <span className="text-text-secondary">Additional charge</span>
-              <span className="font-medium">{money(additionalCharge)}</span>
+              <span className="font-medium">{money(additionalCharge, currency)}</span>
             </div>
             <div className="flex justify-between border-t border-border pt-2">
               <span className="text-text-secondary">New amount required</span>
-              <span className="font-medium">{money(newRequired)}</span>
+              <span className="font-medium">{money(newRequired, currency)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-text-secondary">Amount already paid</span>
-              <span className="text-success">{money(reservation.paidAmount)}</span>
+              <span className="text-success">{money(reservation.paidAmount, currency)}</span>
             </div>
             <div className="flex justify-between border-t border-border pt-2 font-semibold">
               <span>New balance due</span>
               <span className={newBalance > 0 ? "text-danger" : "text-success"}>
-                {money(Math.max(0, newBalance))}
+                {money(Math.max(0, newBalance), currency)}
               </span>
             </div>
           </div>
 
           <p className="text-xs text-text-muted">
             The extension charge will be added to the guest folio. You can collect the additional
-            payment immediately after saving. The original booking price is not changed; each
+            payment immediately after saving. Amounts above use the current hotel currency; verify historical currency where applicable. The original booking price is not changed; each
             extension is recorded separately with its dates, nights, rate and who approved it.
           </p>
 
-          {history.length > 0 && (
+          {historyState === "loading" && <p className="text-sm">Loading extension history...</p>}
+          {historyState === "error" && <div role="alert" className="text-sm text-danger">Extension history is unavailable or invalid. Review it before continuing. <button type="button" className="underline" onClick={() => { setHistoryState("loading"); setHistoryAttempt(value => value + 1); }}>Retry history</button></div>}
+          {historyState === "ready" && history.length === 0 && <p className="text-xs text-text-secondary">No previous extensions recorded.</p>}
+          {history.length > 0 && historyState === "ready" && (
             <div className="rounded-control border border-border bg-bg px-3 py-3 text-sm">
               <p className="font-medium mb-2">Previous extensions</p>
               <ul className="space-y-1 text-xs text-text-secondary">
@@ -204,7 +221,7 @@ export default function ExtendStayModal({
                       {entry.additionalNights === 1 ? "" : "s"}
                     </span>
                     <span className="whitespace-nowrap">
-                      {money(Number(entry.additionalCharge))}
+                      {money(Number(entry.additionalCharge), entry.currency)}
                       {entry.approvedBy?.name ? ` · ${entry.approvedBy.name}` : ""}
                     </span>
                   </li>
@@ -225,7 +242,7 @@ export default function ExtendStayModal({
             </button>
             <button
               type="submit"
-              disabled={loading || additionalNights < 1}
+              disabled={loading || historyState !== "ready" || additionalNights < 1}
               className="btn-primary"
             >
               {loading

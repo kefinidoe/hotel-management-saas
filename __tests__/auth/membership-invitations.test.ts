@@ -124,7 +124,8 @@ function buildPrisma() {
         [...memberships.values()]
           .filter((m) => (where?.userId ? m.userId === where.userId : true))
           .filter((m) => (where?.status ? m.status === where.status : true))
-          .map((m) => ({ ...m, hotel: hotels.get(m.hotelId)! })),
+          .filter((m) => (where?.hotelId ? m.hotelId === where.hotelId : true))
+          .map((m) => withHotel(m)),
       create: async ({ data }: any) => {
         const id = `mem-${++seq}`;
         const row: MembershipRow = {
@@ -183,6 +184,7 @@ function buildPrisma() {
       findMany: async ({ where }: any) =>
         audit
           .filter((row) => row.entity === where.entity)
+          .filter((row) => (!where.hotelId || (where.hotelId.in ? where.hotelId.in.includes(row.hotelId) : row.hotelId === where.hotelId)))
           .filter((row) => (where.entityId?.in ? where.entityId.in.includes(row.entityId) : true))
           .filter((row) => (where.action?.in ? where.action.in.includes(row.action) : true))
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
@@ -206,9 +208,10 @@ function buildPrisma() {
 vi.doMock("@/lib/prisma", () => ({ get prisma() { return prismaMock; } }));
 
 const staffRoute = await import("@/app/api/staff/route");
+const membershipsRoute = await import("@/app/api/auth/memberships/route");
 const staffMemberRoute = await import("@/app/api/staff/[id]/route");
 const invitationRoute = await import("@/app/api/auth/invitations/[id]/route");
-const { listPendingInvitations, latestEventsByMembership, isPendingInvitation } = await import("@/lib/invitations");
+const { listPendingInvitations, pendingInvitationIds, latestEventsByMembership, isPendingInvitation } = await import("@/lib/invitations");
 
 const inviteBody = {
   name: "Invitee",
@@ -247,6 +250,58 @@ afterEach(() => {
 });
 
 describe("invitation lifecycle", () => {
+  it("returns the exact persisted invitation version on create and in the staff snapshot", async () => {
+    const response = await staffRoute.POST(post("/api/staff"));
+    expect(response.status).toBe(202);
+    const created = await response.json();
+    const event = audit.find(row => row.entityId === created.id && row.action === "STAFF_INVITATION_CREATED");
+    expect(created.invitationVersion).toBe(event?.id);
+    const staff = await (await staffRoute.GET()).json();
+    expect(staff.find((row: any) => row.id === created.id)).toMatchObject({ invitationPending: true, invitationVersion: event?.id });
+  });
+  it("does not accept or list a foreign-hotel creation event referencing the invitee's membership", async () => {
+    memberships.set("legacy", { id: "legacy", userId: "user-invitee", hotelId: "hotel-a", role: "WAITER", department: null, status: "SUSPENDED", createdAt: new Date(), updatedAt: new Date() });
+    audit.push({ id: "foreign", hotelId: "hotel-b", userId: "user-owner", action: "STAFF_INVITATION_CREATED", entity: "HOTEL_MEMBERSHIP", entityId: "legacy", metadata: {}, createdAt: new Date() });
+    expect(await listPendingInvitations("user-invitee")).toEqual([]);
+    const response = await invitationRoute.POST(invitationRequest("http://localhost/invitations/legacy", { method: "POST" }), { params: Promise.resolve({ id: "legacy" }) });
+    expect(response.status).toBe(404);
+    expect(memberships.get("legacy")?.status).toBe("SUSPENDED");
+  });
+  it("ignores foreign terminal events for valid invitations even when both hotels are candidates", async () => {
+    const created = await staffRoute.POST(post("/api/staff")); const { id } = await created.json();
+    memberships.set("other", { id: "other", userId: "user-invitee", hotelId: "hotel-b", role: "WAITER", department: null, status: "SUSPENDED", createdAt: new Date(), updatedAt: new Date() });
+    audit.push({ id: "foreign", hotelId: "hotel-b", userId: "user-owner", action: "STAFF_INVITATION_REVOKED", entity: "HOTEL_MEMBERSHIP", entityId: id, metadata: {}, createdAt: new Date(Date.now() + 500) });
+    expect((await listPendingInvitations("user-invitee")).map(entry => entry.id)).toContain(id);
+    const response = await invitationRoute.POST(invitationRequest("http://localhost/invitations/" + id, { method: "POST" }), { params: Promise.resolve({ id }) });
+    expect(response.status).toBe(200);
+    expect(memberships.get(id)?.status).toBe("ACTIVE");
+  });
+  it("returns a failure rather than a partial membership list if invitation history is unavailable", async () => {
+    await staffRoute.POST(post("/api/staff"));
+    const findMany = prismaMock.auditLog.findMany;
+    prismaMock.auditLog.findMany = async () => { throw new Error("private audit details"); };
+    const failed = await membershipsRoute.GET();
+    expect(failed.status).toBe(500); expect(JSON.stringify(await failed.json())).not.toContain("private audit details");
+    prismaMock.auditLog.findMany = findMany;
+    const restored = await membershipsRoute.GET(); const body = await restored.json();
+    expect(restored.status).toBe(200); expect(body.pendingInvitations).toHaveLength(1);
+  });
+  it("withholds the staff list when invitation history fails and recovers on retry", async () => {
+    const created = await staffRoute.POST(post("/api/staff"));
+    const { id } = await created.json();
+    const findMany = prismaMock.auditLog.findMany;
+    prismaMock.auditLog.findMany = async () => { throw new Error("private audit failure"); };
+    await expect(pendingInvitationIds([id], "hotel-a")).rejects.toThrow();
+    const failed = await staffRoute.GET();
+    expect(failed.status).toBe(500);
+    expect(JSON.stringify(await failed.json())).not.toContain("private audit failure");
+    prismaMock.auditLog.findMany = findMany;
+    const retried = await staffRoute.GET();
+    expect(retried.status).toBe(200);
+    const rows = await retried.json();
+    expect(rows.find((row: any) => row.id === id).invitationPending).toBe(true);
+    expect(rows.every((row: any) => row.id !== "mem-invitee-b")).toBe(true);
+  });
   it("requires an explicit decision", async () => {
     const created = await staffRoute.POST(post("/api/staff"));
     const { id } = await created.json();
@@ -267,6 +322,19 @@ describe("invitation lifecycle", () => {
     }), { params: Promise.resolve({ id }) });
     expect(response.status).toBe(403);
     expect(memberships.get(id)!.status).toBe("SUSPENDED");
+  });
+
+  it("stops displaying expired invitations as pending and permits renewed consent", async () => {
+    const created = await staffRoute.POST(post("/api/staff"));
+    const { id } = await created.json();
+    audit.find((row) => row.entityId === id && row.action === "STAFF_INVITATION_CREATED")!.createdAt = new Date(Date.now() - 8 * 86400000);
+    expect((await pendingInvitationIds([id], "hotel-a")).has(id)).toBe(false);
+    const staff = await (await staffRoute.GET()).json();
+    expect(staff.find((row: any) => row.id === id)).toMatchObject({ invitationPending: false, invitationExpired: true, invitationVersion: audit.find(row => row.entityId === id && row.action === "STAFF_INVITATION_CREATED")!.id });
+    const response = await staffMemberRoute.PATCH(new Request("http://localhost/api/staff/" + id, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ reinvite: true }) }), { params: Promise.resolve({ id }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id, invitationPending: true, status: "SUSPENDED" });
+    expect((await pendingInvitationIds([id], "hotel-a")).has(id)).toBe(true);
   });
 
   it("revokes a pending invitation so it cannot be accepted later", async () => {

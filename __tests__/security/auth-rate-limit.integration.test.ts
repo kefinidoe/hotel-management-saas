@@ -373,9 +373,11 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     expect((await post(base, "/api/payments", { ...request, reference: "référence", idempotencyKey: `ci-invalid-ref-${instanceTag}` }, headers)).status).toBe(400);
 
     const checkOutUrl = `/api/reservations/${stay.id}/check-out`;
+    const checkoutFolio = await expectJson(await fetch(base + `/api/folios/${checkedIn.folioId}`, { headers }), 200);
+    const checkoutRequest = { allowOutstandingBalance: true, overrideReason: "Company will settle invoice", expectedFolioBalances: [{ folioId: checkedIn.folioId, balance: checkoutFolio.balance.toFixed(2), fingerprint: checkoutFolio.financialFingerprint }] };
     await db.query('REVOKE INSERT ON "AuditLog" FROM hotel_saas_runtime');
     try {
-      const denied = await post(base, checkOutUrl, { allowOutstandingBalance: true }, headers);
+      const denied = await post(base, checkOutUrl, checkoutRequest, headers);
       expect(denied.status).toBe(500);
     } finally {
       await db.query('GRANT INSERT ON "AuditLog" TO hotel_saas_runtime');
@@ -386,7 +388,7 @@ suite("real Postgres HTTP authentication rate limiting", () => {
       (SELECT count(*) FROM "HousekeepingTask" WHERE "roomId"=$3)::int AS tasks,
       (SELECT count(*) FROM "Room" WHERE id=$3 AND status='OCCUPIED')::int AS occupied`, [stay.id, checkedIn.folioId, room.id]);
     expect(unchanged.rows[0]).toMatchObject({ count: 1, attempts: 1, tasks: 0, occupied: 1 });
-    await expectJson(await post(base, checkOutUrl, { allowOutstandingBalance: true }, headers), 200);
+    await expectJson(await post(base, checkOutUrl, checkoutRequest, headers), 200);
     const checkoutAudit = await db.query(`SELECT count(*)::int AS count FROM "AuditLog" WHERE "hotelId"=$1 AND action='CHECK_OUT_WITH_BALANCE' AND "entityId"=$2`, [fixtures.hotels.a.id, stay.id]);
     expect(checkoutAudit.rows[0].count).toBe(1);
 

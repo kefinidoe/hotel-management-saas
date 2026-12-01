@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { unzipSync, strFromU8 } from "fflate";
 import { buildReportsWorkbook } from "../../lib/report-export";
@@ -60,6 +61,8 @@ export function __fixtureForPreview() {
         totalBilled: 5300,
         amountPaid: 5300,
         balance: 0,
+        balanceDue: 0,
+        creditBalance: 0,
       },
       {
         code: "RSV-0002",
@@ -79,6 +82,8 @@ export function __fixtureForPreview() {
         totalBilled: 0,
         amountPaid: 0,
         balance: 0,
+        balanceDue: 0,
+        creditBalance: 0,
       },
     ],
     restaurant: {
@@ -172,8 +177,10 @@ describe("Excel export — Booking History sheet", () => {
       "Restaurant Spend",
       "Other Spend",
       "Total Spend",
-      "Amount Paid",
-      "Balance",
+      "Net Payments",
+      "Net Balance",
+      "Folio Debt",
+      "Folio Credit",
     ]);
   });
 
@@ -205,7 +212,9 @@ describe("Excel export — Booking History sheet", () => {
     expect(secondRow[header.indexOf("Occupancy")]).toBe("");
     // ...and the fields after it are not shifted.
     expect(secondRow[header.indexOf("Status")]).toBe("Reserved");
-    expect(secondRow[header.indexOf("Balance")]).toBe(0);
+    expect(secondRow[header.indexOf("Net Balance")]).toBe(0);
+    expect(secondRow[header.indexOf("Folio Debt")]).toBe(0);
+    expect(secondRow[header.indexOf("Folio Credit")]).toBe(0);
   });
 
   it("keeps every row exactly as wide as the header", () => {
@@ -217,6 +226,18 @@ describe("Excel export — Booking History sheet", () => {
   it("defines one column width per header, so the columns line up", () => {
     const widths = [...bookingSheetXml().matchAll(/<col min="\d+" max="\d+" width="\d+"/g)];
     expect(widths).toHaveLength(header.length);
+  });
+
+  it("does not claim a historical currency and includes a warning in the workbook", () => {
+    const files = unzipSync(buildReportsWorkbook(__fixtureForPreview() as any));
+    const styles = strFromU8(files["xl/styles.xml"]);
+    const overview = strFromU8(files["xl/worksheets/sheet1.xml"]);
+    expect(styles).not.toContain("KSh");
+    expect(overview).toContain("Historical transaction currency is not reliably recorded");
+    expect(overview).toContain("Some selected inconsistent hotel links block the report");
+    expect(overview).toContain("totals may combine currencies");
+    expect(overview).toContain("not frozen prices, meals, taxes or separately priced extensions");
+    expect(overview).toContain("not booking evidence");
   });
 
   it("uses HotelFlow branding in workbook metadata and the shared brand color", () => {
@@ -236,5 +257,19 @@ describe("Excel export — Booking History sheet", () => {
     // which matters because the real rooms are numbered 01, 02, ... 41.
     const xml = bookingSheetXml();
     expect(xml).toContain('xml:space="preserve">07, 12<');
+  });
+});
+
+describe("spreadsheet text safety", () => {
+  it("preserves hostile or unusual guest text as an inline string and emits valid XML", async () => {
+    const data = __fixtureForPreview();
+    data.bookingHistory[0].guest.fullName = '=HYPERLINK("https://evil.test") & <guest>\u0001\r_x000A_ 😀';
+    const xml = strFromU8(unzipSync(buildReportsWorkbook(data as any))["xl/worksheets/sheet2.xml"]);
+    const doc = new DOMParser().parseFromString(xml, "text/xml");
+    expect(doc.querySelector("parsererror")).toBeNull();
+    const guest = doc.querySelector('c[r="B2"]');
+    expect(guest?.getAttribute("t")).toBe("inlineStr");
+    expect(guest?.querySelector("f")).toBeNull();
+    expect(guest?.textContent).toBe('=HYPERLINK("https://evil.test") & <guest>_x0001__x000D__x005F_x000A_ 😀');
   });
 });

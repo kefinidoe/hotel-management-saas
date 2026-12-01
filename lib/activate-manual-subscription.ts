@@ -7,6 +7,7 @@ import { calculateManualPaymentPeriod, type ManualSubscriptionPayment } from "@/
 export class ManualPaymentConflictError extends Error {}
 export class ManualSubscriptionNotFoundError extends Error {}
 export class ManualActivationForbiddenError extends Error {}
+export class ManualSubscriptionIntegrityError extends Error {}
 
 /** All manual activations share an advisory lock. The companion unique index is
  * also required to protect against other database writers. Never treat entry of
@@ -43,6 +44,11 @@ export async function activateManualSubscription(
     await tx.$queryRaw`SELECT "id" FROM "Subscription" WHERE "hotelId" = ${hotelId} FOR UPDATE`;
     const current = await tx.subscription.findUnique({ where: { hotelId } });
     if (!hotel || !current) throw new ManualSubscriptionNotFoundError("Subscription not found.");
+    // Never record a payment in an invented currency or overwrite a lifecycle
+    // state introduced by a newer application version we cannot interpret.
+    if (!["KES", "USD"].includes(current.currency) || !["TRIALING", "ACTIVE", "PAST_DUE", "RESTRICTED", "READ_ONLY", "SUSPENDED", "CANCELLED"].includes(current.status)) {
+      throw new ManualSubscriptionIntegrityError("Subscription currency or status requires review before recording payment.");
+    }
     if ((hotel.status === "CANCELLED" || current.status === "CANCELLED") && admin.platformRole !== "PLATFORM_SUPER_ADMIN") {
       throw new ManualActivationForbiddenError("Only Platform Super Administrators can reactivate a cancelled hotel.");
     }

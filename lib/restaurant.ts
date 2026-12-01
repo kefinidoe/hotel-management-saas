@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { roundMoney } from "@/lib/billing";
 import Decimal from "decimal.js";
 
@@ -82,6 +82,15 @@ export async function resolveCartLines(
   const requested = readCartRequest(raw);
   if (requested.length === 0) return [];
 
+  // Native Prisma can decode PostgreSQL numeric NaN as Decimal zero. Inspect
+  // the persisted text in the same transaction before resolving any prices.
+  // The serializable POS transaction and existing menu locks coordinate first-
+  // party writers; this is not a constraint on direct or older writers.
+  const invalid = await tx.$queryRaw<Array<{ invalid: boolean }>>`
+    SELECT EXISTS (SELECT 1 FROM "MenuItem" WHERE "hotelId"=${cleanHotelId} AND id IN (${Prisma.join(requested.map(line => line.menuItemId))}) AND price::text IN ('NaN','Infinity','-Infinity')) AS invalid
+  `;
+  if (invalid.length !== 1 || invalid[0].invalid !== false) throw new Error("The configured menu price is invalid. Investigate before selling this item.");
+
   const items = await tx.menuItem.findMany({
     where: {
       id: { in: requested.map((line) => line.menuItemId) },
@@ -153,6 +162,16 @@ export function computeChargeToRoomFingerprint(params: {
     tableNumber: (params.tableNumber ?? "").trim(),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
+/** Versioned server-side identity stored on new room-charge orders. The public
+ * cart fingerprint stays stable for existing clients. Historical orders contain
+ * the unbound fingerprint and cannot safely be retroactively attributed. */
+export function bindRoomChargeActor(actorId: string, requestFingerprint: string): string {
+  return `actor-v1:${createHash("sha256").update(JSON.stringify(["restaurant-room-charge-actor-v1", actorId, requestFingerprint])).digest("hex")}`;
+}
+export function matchesRoomChargeIdentity(stored: string | null, actorId: string, requestFingerprint: string): boolean {
+  return stored === bindRoomChargeActor(actorId, requestFingerprint) || stored === requestFingerprint;
 }
 
 export function computePosFingerprint(params: {

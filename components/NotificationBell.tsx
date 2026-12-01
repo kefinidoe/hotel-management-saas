@@ -9,6 +9,7 @@ interface NotificationItem {
   title: string;
   message: string;
   isRead: boolean;
+  isBroadcast: boolean;
   createdAt: string;
 }
 
@@ -39,21 +40,27 @@ export default function NotificationBell() {
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
+  const [broadcastReadState, setBroadcastReadState] = useState<"available" | "unavailable">("unavailable");
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch("/api/notifications", { cache: "no-store" });
       if (!res.ok) throw new Error(`Could not load notifications (HTTP ${res.status}).`);
-      const data = (await res.json()) as { unread: number; notifications: NotificationItem[] };
+      const data = (await res.json()) as { unread: number; broadcastReadState: "available" | "unavailable"; notifications: NotificationItem[] };
+      if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unread) || data.unread < 0 || !["available", "unavailable"].includes(data.broadcastReadState)) throw new Error("Invalid notification response.");
+      if (sequence !== loadSequence.current) return;
       setItems(data.notifications);
       setUnread(data.unread);
+      setBroadcastReadState(data.broadcastReadState);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load notifications.");
+      if (sequence === loadSequence.current) setError(loadError instanceof Error ? loadError.message : "Could not load notifications.");
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
   }, []);
 
@@ -80,29 +87,19 @@ export default function NotificationBell() {
     };
   }, [open, load]);
 
-  async function markAll() {
-    const res = await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ all: true }),
-    });
-    if (res.ok) {
-      setItems((current) => current.map((item) => ({ ...item, isRead: true })));
-      setUnread(0);
-    } else {
-      setError("Could not mark notifications as read.");
-    }
-  }
-
-  async function markOne(id: string) {
-    const res = await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    if (res.ok) {
-      setItems((current) => current.map((item) => (item.id === id ? { ...item, isRead: true } : item)));
-      setUnread((current) => Math.max(0, current - 1));
+  async function markRead(payload: { all: true } | { id: string }) {
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("Could not mark notifications as read. Refresh and try again.");
+      // Reload authoritative state: another notification may have arrived, or
+      // an idempotent replay may not have changed anything.
+      await load();
+    } catch {
+      setError("Could not confirm notification read state. Refresh and try again.");
     }
   }
 
@@ -132,8 +129,8 @@ export default function NotificationBell() {
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
             <p className="text-sm font-semibold text-text-primary">Notifications</p>
             <button
-              onClick={markAll}
-              disabled={unread === 0}
+              onClick={() => void markRead({ all: true })}
+              disabled={unread === 0 || broadcastReadState === "unavailable"}
               className="flex items-center gap-1 text-xs text-primary-600 hover:text-primary-700 disabled:text-text-secondary disabled:cursor-not-allowed"
             >
               <CheckCheck size={13} /> Mark all read
@@ -141,6 +138,7 @@ export default function NotificationBell() {
           </div>
 
           <div className="max-h-80 overflow-y-auto">
+            {broadcastReadState === "unavailable" && <p className="px-4 py-2 text-xs text-text-secondary">Individual broadcast read state is unavailable; broadcasts remain unread until the database upgrade is enabled.</p>}
             {loading && (
               <p className="flex items-center gap-2 px-4 py-4 text-sm text-text-secondary">
                 <Loader2 size={14} className="animate-spin" /> Loading…
@@ -174,8 +172,9 @@ export default function NotificationBell() {
                     </div>
                     {!item.isRead && (
                       <button
-                        onClick={() => markOne(item.id)}
-                        className="text-[11px] text-primary-600 hover:text-primary-700 shrink-0"
+                        onClick={() => void markRead({ id: item.id })}
+                        disabled={item.isBroadcast && broadcastReadState === "unavailable"}
+                        className="text-[11px] text-primary-600 hover:text-primary-700 shrink-0 disabled:opacity-50"
                         title="Mark as read"
                       >
                         Mark read

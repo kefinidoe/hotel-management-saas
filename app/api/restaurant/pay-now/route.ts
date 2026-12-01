@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import Decimal from "decimal.js";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { assertRestaurantPaymentEvidence } from "@/lib/restaurant-payment-evidence";
 import { paymentReferenceExists } from "@/lib/payment-reference";
 import {
   cartTotalExact,
@@ -13,6 +14,7 @@ import {
   resolveCartLines,
 } from "@/lib/restaurant";
 import { deductRecipeStock } from "@/lib/recipe-stock";
+import { isRecipeLockConflict } from "@/lib/recipe-menu-lock";
 import { syncLowStockAlerts } from "@/lib/notifications";
 
 const WALK_IN_GUEST = "Walk-in Guest";
@@ -21,6 +23,12 @@ class PosNotCommittedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PosNotCommittedError";
+  }
+}
+
+class PosPaymentStatusUnresolvedError extends Error {
+  constructor() {
+    super("The existing payment is not completed. Reconcile its status before retrying.");
   }
 }
 
@@ -66,9 +74,10 @@ export async function POST(req: Request) {
   // This is only a stale-client consistency guard. Authorization and tenant
   // selection remain derived exclusively from the authenticated request context.
   const expectedTenantId = req.headers.get("x-expected-hotel-id");
-  if (expectedTenantId && expectedTenantId !== tenant.hotelId) {
+  const expectedActorId = req.headers.get("x-expected-actor-id");
+  if ((expectedTenantId && expectedTenantId !== tenant.hotelId) || (expectedActorId && expectedActorId !== tenant.userId)) {
     return NextResponse.json(
-      { error: "The active hotel changed. Refresh the POS before retrying this saved attempt.", code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" },
+      { error: "The active hotel or user changed. Refresh the POS before retrying this saved attempt.", code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" },
       { status: 409 },
     );
   }
@@ -159,20 +168,20 @@ export async function POST(req: Request) {
               idempotencyKey,
             },
           },
-          include: {
-            folio: { include: { guest: true } },
-            paymentMethod: true,
-          },
         });
 
         if (existingPayment) {
-          if (existingPayment.requestFingerprint === fingerprint) {
+          if (existingPayment.requestFingerprint === fingerprint && existingPayment.cashierId === tenant.userId) {
+            if (existingPayment.status !== "COMPLETED") throw new PosPaymentStatusUnresolvedError();
+            if (existingPayment.paymentMethodId !== paymentMethodId || (existingPayment.reference ?? "") !== reference) throw new PosPaymentStatusUnresolvedError();
+            await assertRestaurantPaymentEvidence(tx, hotelId, existingPayment.id);
+            const details = await tx.payment.findUniqueOrThrow({ where: { id: existingPayment.id }, include: { folio: { include: { guest: true } }, paymentMethod: true } });
             return {
-              guestName: existingPayment.folio.guest.fullName,
+              guestName: details.folio.guest.fullName,
               folioId: existingPayment.folioId,
               paymentId: existingPayment.id,
               total: Number(existingPayment.amount),
-              method: existingPayment.paymentMethod.name,
+              method: details.paymentMethod.name,
               isIdempotentReplay: true,
             };
           }
@@ -187,6 +196,7 @@ export async function POST(req: Request) {
         try {
           lines = await resolveCartLines(tx, requestedItems, hotelId);
         } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError || isRecipeLockConflict(error)) throw error;
           // Cart resolution precedes all writes inside this transaction. These
           // business-rule failures are definitively rolled back and safe to clear.
           throw new PosNotCommittedError(error instanceof Error ? error.message : "The order items are invalid.");
@@ -216,7 +226,7 @@ export async function POST(req: Request) {
         }
 
         const folio = await tx.folio.create({
-          data: { hotelId, guestId: guest.id, isClosed: true },
+          data: { hotelId, guestId: guest.id, isClosed: false },
         });
 
         for (const line of lines) {
@@ -248,6 +258,9 @@ export async function POST(req: Request) {
         });
 
         await deductRecipeStock(tx, lines, `Sold to ${guest.fullName}`, tenant.userId, hotelId);
+        // A walk-in folio is closed only after its initial items and payment
+        // have been recorded, in the same transaction.
+        await tx.folio.update({ where: { id_hotelId: { id: folio.id, hotelId } }, data: { isClosed: true } });
 
         return {
           guestName: guest.fullName,
@@ -274,6 +287,10 @@ export async function POST(req: Request) {
       );
     }
 
+    if (error instanceof PosPaymentStatusUnresolvedError) {
+      return NextResponse.json({ error: error.message, code: "PAYMENT_STATUS_UNRESOLVED", outcome: "UNKNOWN" }, { status: 409 });
+    }
+
     if (error instanceof PosIdempotencyError) {
       return NextResponse.json({ error: error.message, code: error.code, outcome: "CONFLICT" }, { status: error.status });
     }
@@ -285,28 +302,27 @@ export async function POST(req: Request) {
       if (isIdempotencyConflict) {
         // Look up winning result outside the failed transaction
         try {
-          const winningPayment = await prisma.payment.findUnique({
-            where: {
-              hotelId_idempotencyKey: {
-                hotelId,
-                idempotencyKey,
-              },
-            },
-            include: {
-              folio: { include: { guest: true } },
-              paymentMethod: true,
-            },
-          });
+          const winningPayment = await prisma.$transaction(async tx => {
+            const payment = await tx.payment.findUnique({ where: { hotelId_idempotencyKey: { hotelId, idempotencyKey } } });
+            if (!payment || payment.hotelId !== hotelId || payment.requestFingerprint !== fingerprint || payment.cashierId !== tenant.userId || payment.status !== "COMPLETED") return payment ? { ...payment, details: null } : null;
+            if (payment.paymentMethodId !== paymentMethodId || (payment.reference ?? "") !== reference) throw new Error("Inconsistent payment fields");
+            await assertRestaurantPaymentEvidence(tx, hotelId, payment.id);
+            const details = await tx.payment.findUniqueOrThrow({ where: { id: payment.id }, include: { folio: { include: { guest: true } }, paymentMethod: true } });
+            return { ...payment, details };
+          }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
           if (winningPayment && winningPayment.hotelId === hotelId) {
-            if (winningPayment.requestFingerprint === fingerprint) {
+            if (winningPayment.requestFingerprint === fingerprint && winningPayment.cashierId === tenant.userId) {
+              if (winningPayment.status !== "COMPLETED") {
+                return NextResponse.json({ error: "The existing payment is not completed. Reconcile its status before retrying.", code: "PAYMENT_STATUS_UNRESOLVED", outcome: "UNKNOWN" }, { status: 409 });
+              }
               return NextResponse.json(
                 successBody({
-                  guestName: winningPayment.folio.guest.fullName,
+                  guestName: winningPayment.details!.folio.guest.fullName,
                   folioId: winningPayment.folioId,
                   paymentId: winningPayment.id,
                   total: Number(winningPayment.amount),
-                  method: winningPayment.paymentMethod.name,
+                  method: winningPayment.details!.paymentMethod.name,
                   isIdempotentReplay: true,
                 }),
                 { status: 201 }
@@ -350,7 +366,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+    if (isRecipeLockConflict(error)) {
       try {
         if (await paymentReferenceExists(hotelId, reference)) return NextResponse.json({ error: "This payment reference has already been recorded for this hotel.", code: "PAYMENT_REFERENCE_ALREADY_USED", outcome: "CONFLICT" }, { status: 409 });
       } catch (lookupError) { console.error("Failed to inspect payment reference conflict:", lookupError); }

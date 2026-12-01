@@ -42,6 +42,8 @@ type ReportExportData = {
     totalBilled: number;
     amountPaid: number;
     balance: number;
+    balanceDue: number;
+    creditBalance: number;
   }[];
   restaurant: {
     summary: {
@@ -127,7 +129,13 @@ function decimal(value: number): StyledCell {
 }
 
 function xmlEscape(value: string) {
-  return value
+  // OOXML uses _xHHHH_ escapes for control characters. Escape a literal
+  // sequence first, or Excel will interpret user text as an encoded character.
+  // Encode XML-invalid code points and CR (XML parsers normalize raw CR).
+  const ooxml = value.replace(/_x[0-9a-fA-F]{4}_/g, match => `_x005F_${match.slice(1)}`)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000D\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, character =>
+      `_x${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}_`);
+  return ooxml
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -241,7 +249,7 @@ function workbookFiles(sheets: Sheet[]) {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRelationships}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
     "xl/styles.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;KSh&quot; #,##0.00;[Red]-&quot;KSh&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>
+  <numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00;[Red]-#,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts>
   <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts>
   <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${BRAND_COLORS.primary.slice(1)}"/><bgColor indexed="64"/></patternFill></fill></fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
@@ -286,22 +294,27 @@ export function buildReportsWorkbook(data: ReportExportData) {
     ["Metric", "Value"],
     ["Report Start", data.range.startDate],
     ["Report End", data.range.endDate],
+    ["Currency warning", "Historical transaction currency is not reliably recorded; totals may combine currencies."],
+    ["Link warning", "Some selected inconsistent hotel links block the report; other records may be excluded. Investigate incomplete history."],
+    ["Booking estimate warning", "Booked and cancelled amounts are assigned room rates times stay nights less discount, not frozen prices, meals, taxes or separately priced extensions. Room type labels are current assignments; occupancy and meal-plan columns parse those labels and are not booking evidence."],
     ["Revenue Billed", money(data.billedTotal)],
-    ["Cash Collected", money(data.collectedTotal)],
+    ["Net Payment Entries", money(data.collectedTotal)],
     ["Approved Expenses", money(data.expensesTotal)],
-    ["Net Cash Flow", money(data.netCashFlow)],
+    ["Net Payments Less Approved Expenses", money(data.netCashFlow)],
     ["Restaurant Revenue", money(data.restaurant.summary.revenue)],
     ["Current Stock Value", money(data.inventory.summary.currentStockValue)],
     ["Bookings Overlapping Period", data.bookingSummary.totalBookings],
     ["Booked Accommodation (Excl. Cancelled)", money(data.bookingSummary.bookedAccommodation)],
     ["Cancelled Bookings Amount", money(data.bookingSummary.cancelledAccommodation ?? 0)],
+    ["Folio Debt", money(data.bookingSummary.balanceDue)],
+    ["Folio Credit", money(data.bookingSummary.creditBalance)],
   ];
 
   for (const item of data.billed) {
     overviewRows.push([`Billed - ${TYPE_LABEL[item.type] ?? humanize(item.type)}`, money(item.total)]);
   }
   for (const item of data.collected) {
-    overviewRows.push([`Collected - ${item.method}`, money(item.total)]);
+    overviewRows.push([`Net Payments - ${item.method}`, money(item.total)]);
   }
   for (const item of data.expensesBreakdown) {
     overviewRows.push([`Expense - ${item.category}`, money(item.total)]);
@@ -327,8 +340,10 @@ export function buildReportsWorkbook(data: ReportExportData) {
       "Restaurant Spend",
       "Other Spend",
       "Total Spend",
-      "Amount Paid",
-      "Balance",
+      "Net Payments",
+      "Net Balance",
+      "Folio Debt",
+      "Folio Credit",
     ],
     ...data.bookingHistory.map((booking) => [
       booking.code,
@@ -354,6 +369,8 @@ export function buildReportsWorkbook(data: ReportExportData) {
       money(booking.totalBilled),
       money(booking.amountPaid),
       money(booking.balance),
+      money(booking.balanceDue),
+      money(booking.creditBalance),
     ]),
   ];
 
@@ -416,7 +433,7 @@ export function buildReportsWorkbook(data: ReportExportData) {
     {
       name: "Booking History",
       rows: bookingRows,
-      widths: [18, 24, 22, 14, 14, 14, 16, 18, 16, 16, 10, 10, 22, 20, 22, 20, 18, 18, 18, 18],
+      widths: [18, 24, 22, 14, 14, 14, 16, 18, 16, 16, 10, 10, 22, 20, 22, 20, 18, 18, 18, 18, 18, 18],
     },
     {
       name: "Restaurant Sales",
@@ -444,7 +461,7 @@ function safePdfText(value: string) {
 }
 
 function pdfMoney(value: number) {
-  return `KSh ${value.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
+  return value.toLocaleString("en-KE", { maximumFractionDigits: 2 });
 }
 
 export async function buildReportsPdf(data: ReportExportData) {
@@ -487,6 +504,7 @@ export async function buildReportsPdf(data: ReportExportData) {
       font: regular,
       color: gray,
     });
+    page.drawText("Currency unverified; totals may combine currencies. Invalid links may block or exclude records.", { x: 40, y: 733, size: 8, font: regular, color: gray });
     return page;
   }
 
@@ -574,9 +592,9 @@ export async function buildReportsPdf(data: ReportExportData) {
     overview,
     [
       { label: "Revenue Billed", value: pdfMoney(data.billedTotal) },
-      { label: "Cash Collected", value: pdfMoney(data.collectedTotal), color: green },
+      { label: "Net Payment Entries", value: pdfMoney(data.collectedTotal), color: green },
       { label: "Approved Expenses", value: pdfMoney(data.expensesTotal), color: red },
-      { label: "Net Cash Flow", value: pdfMoney(data.netCashFlow), color: data.netCashFlow >= 0 ? green : red },
+      { label: "Net Payments Less Approved Expenses", value: pdfMoney(data.netCashFlow), color: data.netCashFlow >= 0 ? green : red },
       { label: "Restaurant Revenue", value: pdfMoney(data.restaurant.summary.revenue) },
       { label: "Current Stock Value", value: pdfMoney(data.inventory.summary.currentStockValue) },
     ],
@@ -591,7 +609,7 @@ export async function buildReportsPdf(data: ReportExportData) {
   );
   drawBars(
     overview,
-    "Cash Collected by Method",
+    "Net Payment Entries by Method",
     data.collected.map((item) => ({ label: item.method, value: item.total })),
     275,
     130
@@ -603,8 +621,9 @@ export async function buildReportsPdf(data: ReportExportData) {
     [
       { label: "Bookings Overlapping Period", value: data.bookingSummary.totalBookings.toLocaleString() },
       { label: "Total Guest Spend", value: pdfMoney(data.bookingSummary.totalBilled) },
-      { label: "Amount Paid", value: pdfMoney(data.bookingSummary.amountPaid), color: green },
-      { label: "Balance Due", value: pdfMoney(data.bookingSummary.balanceDue), color: red },
+      { label: "Net Payments", value: pdfMoney(data.bookingSummary.amountPaid), color: green },
+      { label: "Folio Debt", value: pdfMoney(data.bookingSummary.balanceDue), color: red },
+      { label: "Folio Credit", value: pdfMoney(data.bookingSummary.creditBalance) },
       { label: "Restaurant Items Sold", value: data.restaurant.summary.itemsSold.toLocaleString() },
       { label: "Charged to Rooms", value: pdfMoney(data.restaurant.summary.roomChargeRevenue) },
     ],

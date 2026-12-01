@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   housekeepingUpdateMany: vi.fn(),
   maintenanceFindFirst: vi.fn(),
   maintenanceFindMany: vi.fn(),
+  roomFindMany: vi.fn(),
+  roomTypeFindMany: vi.fn(),
   maintenanceUpdateMany: vi.fn(),
   hotelMembershipFindMany: vi.fn(),
   wastageCreate: vi.fn(),
@@ -37,6 +39,7 @@ vi.mock("@/lib/authz", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     hotelMembership: { findFirst: mocks.hotelMembershipFindFirst, findMany: mocks.hotelMembershipFindMany },
+    room: { findMany: mocks.roomFindMany },
     housekeepingTask: { findFirst: mocks.housekeepingFindFirst, findMany: mocks.housekeepingFindMany, updateMany: mocks.housekeepingUpdateMany },
     maintenanceTicket: { findFirst: mocks.maintenanceFindFirst, findMany: mocks.maintenanceFindMany, updateMany: mocks.maintenanceUpdateMany },
     wastage: { create: mocks.wastageCreate, findMany: mocks.wastageFindMany },
@@ -55,7 +58,7 @@ import { GET as listWastage, POST as recordWastage } from "@/app/api/wastage/rou
 const routeParams = (id: string) => ({ params: Promise.resolve({ id }) });
 const jsonRequest = (url: string, body: unknown) => new Request(url, {
   method: "PUT",
-  headers: { "Content-Type": "application/json", "Idempotency-Key": "test-key" },
+  headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
 
@@ -72,6 +75,8 @@ beforeEach(() => {
   mocks.housekeepingFindMany.mockResolvedValue([{ id: "task-a", status: "NEEDS_CLEANING", priority: "normal", roomId: "room-a", room: { number: "A-1", roomType: { name: "A room" } }, assigneeId: "staff-b", updatedAt: new Date() }]);
   mocks.housekeepingUpdateMany.mockResolvedValue({ count: 1 });
   mocks.maintenanceFindFirst.mockResolvedValue({ id: "ticket-a", hotelId: "hotel-a", roomId: null });
+  mocks.roomFindMany.mockResolvedValue([{ id: "room-a", number: "A-1", roomTypeId: "type-a", isActive: true }]);
+  mocks.roomTypeFindMany.mockResolvedValue([{ id: "type-a", name: "A room" }]);
   mocks.maintenanceFindMany.mockResolvedValue([{ id: "ticket-a", title: "Repair", description: null, priority: "normal", status: "OPEN", cost: null, roomId: null, room: null, assigneeId: "staff-b", updatedAt: new Date() }]);
   mocks.hotelMembershipFindMany.mockResolvedValue([{ userId: "staff-a", user: { name: "Staff A" } }]);
   mocks.maintenanceUpdateMany.mockResolvedValue({ count: 1 });
@@ -85,21 +90,24 @@ beforeEach(() => {
     if (Array.isArray(operation)) return Promise.all(operation);
     return operation({
       $queryRaw: async () => [],
+      auditLog: { create: async () => ({}) },
       inventoryRequest: { findUnique: async () => null, create: async () => ({}) },
-      hotelMembership: { findFirst: mocks.hotelMembershipFindFirst },
+      hotelMembership: { findFirst: mocks.hotelMembershipFindFirst, findMany: mocks.hotelMembershipFindMany },
+      room: { findMany: mocks.roomFindMany, findUnique: async () => ({ status: "DIRTY", isActive: true }) },
+      roomType: { findMany: mocks.roomTypeFindMany },
       inventoryItem: { updateMany: mocks.inventoryItemUpdateMany, findUnique: mocks.inventoryItemFindUnique, findUniqueOrThrow: async () => ({ id: "item-a", currentStock: new (await import("@prisma/client")).Prisma.Decimal(4) }) },
       wastage: { create: mocks.wastageCreate },
       stockMovement: { create: mocks.stockMovementCreate },
-      housekeepingTask: { updateMany: mocks.housekeepingUpdateMany, findFirst: mocks.housekeepingFindFirst },
-      maintenanceTicket: { updateMany: mocks.maintenanceUpdateMany, findFirst: mocks.maintenanceFindFirst },
+      housekeepingTask: { updateMany: mocks.housekeepingUpdateMany, findFirst: mocks.housekeepingFindFirst, findMany: mocks.housekeepingFindMany },
+      maintenanceTicket: { updateMany: mocks.maintenanceUpdateMany, findFirst: mocks.maintenanceFindFirst, findMany: mocks.maintenanceFindMany },
     });
   });
 });
 
 describe("hotel-local staff assignment validation", () => {
   it("does not serialize foreign assignee identities from task and ticket listings", async () => {
-    const housekeepingResponse = await listHousekeeping();
-    const maintenanceResponse = await listMaintenance();
+    const housekeepingResponse = await listHousekeeping(new Request("https://hotel.test/api/housekeeping"));
+    const maintenanceResponse = await listMaintenance(new Request("https://hotel.test/api/maintenance"));
     const housekeepingRows = await housekeepingResponse.json();
     const maintenanceRows = await maintenanceResponse.json();
 
@@ -174,7 +182,7 @@ describe("hotel-local staff assignment validation", () => {
     });
     expect(JSON.stringify(payload)).not.toContain("Staff B");
     expect(mocks.wastageFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { hotelId: "hotel-a" },
+      where: { hotelId: "hotel-a", inventoryItem: { is: { hotelId: "hotel-a" } } },
     }));
   });
 

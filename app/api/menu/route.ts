@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
-import { parseMoneyDecimal } from "@/lib/billing";
-import { computeAvailablePortions } from "@/lib/inventory";
-import { sortMenuCategories } from "@/lib/menu-categories";
+import { loadMenuSnapshot, InvalidMenuPriceError } from "@/lib/menu-snapshot";
+import { parseMenuPrice } from "@/lib/menu-price";
 
 export async function GET() {
   const tenant = await getTenantFromRoute("read");
@@ -15,38 +14,13 @@ export async function GET() {
   const blocked = await requireModule(tenant.hotelId, "RESTAURANT_POS", "read");
   if (blocked) return blocked;
 
-  const categories = await prisma.menuCategory.findMany({
-    where: { hotelId: tenant.hotelId },
-    relationLoadStrategy: "join",
-    include: {
-      items: {
-        where: { isActive: true },
-        include: { recipe: { include: { ingredients: { include: { inventoryItem: true } } } } },
-      },
-    },
-  });
-
-  return NextResponse.json(
-    sortMenuCategories(categories).map((c) => ({
-      id: c.id,
-      name: c.name,
-      items: c.items.map((i) => {
-        if (!i.recipe) {
-          // No recipe defined yet for this item -- treat as always available.
-          return { id: i.id, name: i.name, price: Number(i.price), availablePortions: null };
-        }
-        const ingredients = i.recipe.ingredients.map((ri) => ({
-          inventoryItemId: ri.inventoryItemId,
-          name: ri.inventoryItem.name,
-          unit: ri.inventoryItem.unit,
-          quantityPerBatch: String(ri.quantity),
-          currentStock: String(ri.inventoryItem.currentStock),
-        }));
-        const { portions } = computeAvailablePortions(ingredients, i.recipe.portions);
-        return { id: i.id, name: i.name, price: Number(i.price), availablePortions: portions };
-      }),
-    }))
-  );
+  try {
+    const result = await loadMenuSnapshot(tenant.hotelId);
+    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof InvalidMenuPriceError) return NextResponse.json({ error: "Menu prices are inconsistent. Contact an administrator before taking orders." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
 }
 
 export async function POST(req: Request) {
@@ -59,25 +33,36 @@ export async function POST(req: Request) {
   const blocked = await requireModule(tenant.hotelId, "RESTAURANT_POS");
   if (blocked) return blocked;
 
-  const body = await req.json();
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const categoryId = body.categoryId;
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+  const payload = body as Record<string, unknown>;
+  const name = typeof payload.name === "string" ? payload.name.trim() : "";
+  const price = parseMenuPrice(payload.price);
+  const categoryId = typeof payload.categoryId === "string" ? payload.categoryId.trim() : "";
 
   if (!name) return NextResponse.json({ error: "Item name is required." }, { status: 400 });
   if (!categoryId) return NextResponse.json({ error: "Choose a category." }, { status: 400 });
-
-  let price: string;
-  try {
-    price = parseMoneyDecimal(body.price, "Price", { allowZero: true }).toFixed(2);
-  } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Enter a valid price." },
-      { status: 400 }
-    );
+  if (price === null) {
+    return NextResponse.json({ error: "Enter a valid price with at most two decimal places." }, { status: 400 });
   }
 
+  // Check ownership at the application boundary as well as relying on the
+  // composite foreign key. Do not use a client-supplied tenant to find it.
+  const category = await prisma.menuCategory.findUnique({
+    where: { id_hotelId: { id: categoryId, hotelId: tenant.hotelId } },
+    select: { id: true },
+  });
+  if (!category) return NextResponse.json({ error: "Menu category not found." }, { status: 404 });
+
   const item = await prisma.menuItem.create({
-    data: { hotelId: tenant.hotelId, name, price, categoryId },
+    data: { hotelId: tenant.hotelId, name, price, categoryId: category.id },
   });
   return NextResponse.json({ id: item.id }, { status: 201 });
 }

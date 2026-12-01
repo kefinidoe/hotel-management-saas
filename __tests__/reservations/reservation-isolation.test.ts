@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { folioFinancialFingerprint } from "@/lib/folio-financial-snapshot";
 import { pricingModelStubs } from "../fixtures/pricing-prisma-double";
 
 export const HotelRole = {
@@ -146,6 +147,7 @@ interface TestDB {
   payments: Map<string, any>;
   paymentMethods: Map<string, any>;
   housekeepingTasks: Map<string, any>;
+  maintenanceTickets: Map<string, any>;
   auditEvents: Array<Record<string, unknown>>;
   locks: string[];
 }
@@ -163,6 +165,7 @@ function createFreshTestDB(): TestDB {
     payments: new Map(),
     paymentMethods: new Map(),
     housekeepingTasks: new Map(),
+    maintenanceTickets: new Map(),
     auditEvents: [],
     locks: [],
   };
@@ -224,6 +227,15 @@ function createFreshTestDB(): TestDB {
 
 let db: TestDB;
 
+function fingerprint(id: string) {
+  const folio = db.folios.get(id);
+  return folioFinancialFingerprint({ ...folio,
+    items: Array.from(db.folioItems.values()).filter((item) => item.folioId === id).map((item) => ({ type: "OTHER_SERVICE", description: "fixture", quantity: 1, unitPrice: item.total, taxRate: 0, ...item })),
+    payments: Array.from(db.payments.values()).filter((payment) => payment.folioId === id).map((payment) => ({ reversalOfId: null, reference: null, paymentMethodId: "fixture", ...payment })),
+  });
+}
+
+
 vi.doMock("@/lib/prisma", () => ({
   prisma: {
     // A real client always exposes the pricing models. Without them the pricing
@@ -235,10 +247,21 @@ vi.doMock("@/lib/prisma", () => ({
       const tx = {
         ...pricingModelStubs(),
         auditLog: { create: async ({ data }: any) => { db.auditEvents.push(data); return data; } },
-        hotel: { findUnique: async ({ where }: any) => db.hotels.has(where.id) ? { useModularPricing: false } : null },
+        hotel: { findMany: async () => [], findUnique: async ({ where }: any) => db.hotels.has(where.id) ? { useModularPricing: false, useCustomRateRules: false, currency: "KES" } : null },
         $queryRaw: async (query: any, ...values: any[]) => {
           const parts = Array.isArray(query) ? query : [query];
           const rendered = parts.map((p: any, i: number) => `${p}${values[i] !== undefined ? values[i] : ""}`).join("");
+          // Simulated integrity result; native checkout fixture exercises actual SQL.
+          if (rendered.includes("AS invalid")) return [{ invalid: false }];
+          if (rendered.includes("UNION ALL")) {
+            const [reservationId, hotelId] = values;
+            const foreignFolio = [...db.folios.values()].find(f => f.reservationId === reservationId && f.hotelId !== hotelId);
+            const foreignPayment = [...db.payments.values()].find(p => {
+              const folio = db.folios.get(p.folioId);
+              return folio?.reservationId === reservationId && folio.hotelId === hotelId && p.hotelId !== hotelId;
+            });
+            return foreignFolio || foreignPayment ? [{ id: (foreignFolio ?? foreignPayment).id }] : [];
+          }
           db.locks.push(rendered);
           return [{ locked: "1" }];
         },
@@ -263,10 +286,11 @@ vi.doMock("@/lib/prisma", () => ({
                   .filter((f) => f.reservationId === res.id && f.hotelId === where.id_hotelId.hotelId)
                   .map((f) => ({
                     ...f,
-                    items: Array.from(db.folioItems.values()).filter((fi) => fi.folioId === f.id),
-                    payments: Array.from(db.payments.values()).filter((p) => p.folioId === f.id),
+                    items: Array.from(db.folioItems.values()).filter((fi) => fi.folioId === f.id).map((fi) => ({ type: "OTHER_SERVICE", description: "fixture", quantity: 1, unitPrice: fi.total, taxRate: 0, ...fi })),
+                    payments: Array.from(db.payments.values()).filter((p) => p.folioId === f.id).map((p) => ({ reversalOfId: null, reference: null, paymentMethodId: "fixture", ...p })),
                   }));
-                return { ...res, rooms, folios };
+                const guest = db.guests.get(res.guestId);
+                return { ...res, rooms, folios, guest: { isArchived: guest?.isArchived ?? false } };
               }
               return null;
             }
@@ -302,7 +326,9 @@ vi.doMock("@/lib/prisma", () => ({
             return updated;
           },
         },
+        maintenanceTicket: { findFirst: async ({ where }: any) => [...db.maintenanceTickets.values()].find(ticket => ticket.hotelId === where.hotelId && ticket.roomId === where.roomId && ticket.status !== 'COMPLETED') ?? null },
         room: {
+          findMany: async ({ where }: any) => [...db.rooms.values()].filter(r => r.hotelId === where.hotelId && where.id.in.includes(r.id)),
           findUnique: async ({ where }: any) => {
             if (where?.id_hotelId) {
               const r = db.rooms.get(where.id_hotelId.id);
@@ -310,6 +336,12 @@ vi.doMock("@/lib/prisma", () => ({
               return null;
             }
             return db.rooms.get(where.id) ?? null;
+          },
+          updateMany: async ({ where, data }: any) => {
+            const room = db.rooms.get(where.id);
+            if (!room || room.hotelId !== where.hotelId || room.status !== where.status) return { count: 0 };
+            db.rooms.set(where.id, { ...room, ...data });
+            return { count: 1 };
           },
           update: async ({ where, data }: any) => {
             const id = where?.id_hotelId ? where.id_hotelId.id : where.id;
@@ -321,6 +353,7 @@ vi.doMock("@/lib/prisma", () => ({
           },
         },
         roomType: {
+          findMany: async () => [],
           findUnique: async ({ where }: any) => {
             if (where?.id_hotelId) {
               const rt = db.roomTypes.get(where.id_hotelId.id);
@@ -331,13 +364,8 @@ vi.doMock("@/lib/prisma", () => ({
           },
         },
         guest: {
-          findFirst: async ({ where }: any) => {
-            for (const g of db.guests.values()) {
-              if (where?.hotelId && g.hotelId !== where.hotelId) continue;
-              if (where?.phone && g.phone === where.phone) return g;
-            }
-            return null;
-          },
+          findMany: async ({ where, take }: any) => [...db.guests.values()]
+            .filter(g => g.hotelId === where.hotelId && (where.id?.in ? where.id.in.includes(g.id) : g.phone === where.phone)).slice(0, take),
           create: async ({ data }: any) => {
             const id = `guest-${Date.now()}`;
             const g = { id, ...data };
@@ -353,8 +381,10 @@ vi.doMock("@/lib/prisma", () => ({
           },
         },
         reservationRoom: {
+          findFirst: async ({ where }: any) => [...db.reservationRooms.values()].find(rr => { const res = db.reservations.get(rr.reservationId); return rr.roomId === where.roomId && res?.hotelId === where.reservation.hotelId && res.status === where.reservation.status && res.id !== where.reservation.id.not; }) ?? null,
           findMany: async ({ where }: any) => {
             return Array.from(db.reservationRooms.values()).filter((rr) => {
+              if (where?.reservationId?.in && !where.reservationId.in.includes(rr.reservationId)) return false;
               if (where?.roomId && rr.roomId !== where.roomId) return false;
               const res = db.reservations.get(rr.reservationId);
               if (!res) return false;
@@ -570,6 +600,38 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
       expect(data.error).toContain("Room not found in this hotel");
     });
 
+    it("rejects future reservations for an out-of-order room", async () => {
+      db.rooms.set("room-a-101", { ...db.rooms.get("room-a-101"), status: "OUT_OF_ORDER" });
+      const req = new Request("http://localhost:3000/api/reservations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestName: "Alice Smith", checkInDate: "2027-12-01", checkOutDate: "2027-12-03", roomId: "room-a-101", tariffId: "rt-a-standard", occupancy: "SINGLE", mealPlan: "BED_ONLY" }) });
+      const res = await createReservation(req);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/out of order/i);
+    });
+
+    it("does not update or book an archived guest matched by phone", async () => {
+      db.guests.set("archived-match", { id: "archived-match", hotelId: "hotel-a", fullName: "Historic Guest", phone: "+254700111222", email: "old@example.test", isArchived: true });
+      const before = db.reservations.size;
+      const response = await createReservation(new Request("http://localhost:3000/api/reservations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestName: "Historic Guest", guestPhone: "+254700111222", guestEmail: "new@example.test", checkInDate: "2027-12-01", checkOutDate: "2027-12-03", roomId: "room-a-101", tariffId: "rt-a-standard", occupancy: "SINGLE", mealPlan: "BED_ONLY" }) }));
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toMatch(/restore the guest/i);
+      expect(db.reservations.size).toBe(before);
+      expect(db.guests.get("archived-match")).toMatchObject({ isArchived: true, email: "old@example.test" });
+    });
+    it("does not book or update either guest when a phone is ambiguous", async () => {
+      db.guests.set("dup-a", { id: "dup-a", hotelId: "hotel-a", fullName: "First", phone: "+254700111222", email: "first@example.test", isArchived: false });
+      db.guests.set("dup-b", { id: "dup-b", hotelId: "hotel-a", fullName: "Second", phone: "+254700111222", isArchived: true });
+      const count = db.reservations.size;
+      const response = await createReservation(new Request("http://localhost:3000/api/reservations", { method: "POST", body: JSON.stringify({ guestName: "Guest", guestPhone: "+254700111222", guestEmail: "new@example.test", checkInDate: "2027-12-01", checkOutDate: "2027-12-03", roomId: "room-a-101", tariffId: "rt-a-standard", occupancy: "SINGLE", mealPlan: "BED_ONLY" }) }));
+      expect(response.status).toBe(409); expect((await response.json()).error).toMatch(/multiple guests/i);
+      expect(db.reservations.size).toBe(count); expect(db.guests.get("dup-a").email).toBe("first@example.test");
+    });
+    it("does not use an archived guest from another hotel with the same phone", async () => {
+      db.guests.set("foreign-archived", { id: "foreign-archived", hotelId: "hotel-b", fullName: "Foreign", phone: "+254700111222", isArchived: true });
+      const response = await createReservation(new Request("http://localhost:3000/api/reservations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ guestName: "New guest", guestPhone: "+254700111222", checkInDate: "2027-12-01", checkOutDate: "2027-12-03", roomId: "room-a-101", tariffId: "rt-a-standard", occupancy: "SINGLE", mealPlan: "BED_ONLY" }) }));
+      expect(response.status).toBe(201);
+      expect(db.reservations.get((await response.json()).id).guestId).not.toBe("foreign-archived");
+    });
+
     it("rejects reservation creation if tariff belongs to another hotel", async () => {
       const req = new Request("http://localhost:3000/api/reservations", {
         method: "POST",
@@ -712,6 +774,69 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
       expect(db.reservations.get("incoming").status).toBe("CONFIRMED");
     });
 
+    it.each(["DIRTY", "CLEANING", "OCCUPIED", "MAINTENANCE", "OUT_OF_ORDER"])("rejects a multi-room check-in if the second room is %s", async (status) => {
+      db.rooms.set("room-a-102", { ...db.rooms.get("room-a-101"), id: "room-a-102", number: "102", status });
+      db.reservations.set("multi-stay", { id: "multi-stay", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      db.reservationRooms.set("multi-one", { id: "multi-one", reservationId: "multi-stay", roomId: "room-a-101", rate: 3500 });
+      db.reservationRooms.set("multi-two", { id: "multi-two", reservationId: "multi-stay", roomId: "room-a-102", rate: 3500 });
+      await expect(executeCheckIn(mockCurrentTenant, { reservationId: "multi-stay" })).rejects.toThrow(/Room 102/);
+      expect(db.reservations.get("multi-stay").status).toBe("CONFIRMED");
+      expect(db.rooms.get("room-a-101").status).toBe("AVAILABLE");
+      expect(db.rooms.get("room-a-102").status).toBe(status);
+      expect([...db.folios.values()].filter(folio => folio.reservationId === "multi-stay")).toHaveLength(0);
+    });
+
+    it("rejects an inactive assigned room before creating a folio", async () => {
+      db.rooms.set("room-a-101", { ...db.rooms.get("room-a-101"), isActive: false });
+      db.reservations.set("inactive-stay", { id: "inactive-stay", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      db.reservationRooms.set("inactive-room", { id: "inactive-room", reservationId: "inactive-stay", roomId: "room-a-101", rate: 3500 });
+      await expect(executeCheckIn(mockCurrentTenant, { reservationId: "inactive-stay" })).rejects.toThrow(/no longer part/i);
+      expect(db.reservations.get("inactive-stay").status).toBe("CONFIRMED");
+      expect([...db.folios.values()].filter(folio => folio.reservationId === "inactive-stay")).toHaveLength(0);
+    });
+
+    it("rejects an assigned room from another hotel before creating a folio", async () => {
+      db.reservations.set("cross-room-stay", { id: "cross-room-stay", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      db.reservationRooms.set("cross-room", { id: "cross-room", reservationId: "cross-room-stay", roomId: "room-b-201", rate: 3500 });
+      await expect(executeCheckIn(mockCurrentTenant, { reservationId: "cross-room-stay" })).rejects.toThrow(/assigned room was not found in this hotel/i);
+      expect([...db.folios.values()].filter(folio => folio.reservationId === "cross-room-stay")).toHaveLength(0);
+    });
+
+    it("rejects a reservation with no assigned rooms", async () => {
+      db.reservations.set("roomless-stay", { id: "roomless-stay", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      await expect(executeCheckIn(mockCurrentTenant, { reservationId: "roomless-stay", newRoomId: "room-a-101" })).rejects.toThrow(/assign a room/i);
+      expect([...db.folios.values()].filter(folio => folio.reservationId === "roomless-stay")).toHaveLength(0);
+    });
+
+    it("rejects a seemingly available room assigned to another checked-in stay", async () => {
+      db.reservations.set("incoming-conflict", { id: "incoming-conflict", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      db.reservationRooms.set("incoming-conflict-room", { id: "incoming-conflict-room", reservationId: "incoming-conflict", roomId: "room-a-101", rate: 3500 });
+      db.reservations.set("other-active", { id: "other-active", hotelId: "hotel-a", status: "CHECKED_IN" });
+      db.reservationRooms.set("other-active-room", { id: "other-active-room", reservationId: "other-active", roomId: "room-a-101", rate: 3500 });
+      await expect(executeCheckIn(mockCurrentTenant, { reservationId: "incoming-conflict" })).rejects.toThrow(/another checked-in stay/i);
+      expect(db.reservations.get("incoming-conflict").status).toBe("CONFIRMED");
+    });
+
+    it("rejects a seemingly available room with an unresolved maintenance ticket", async () => {
+      db.reservations.set("repair-stay", { id: "repair-stay", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      db.reservationRooms.set("repair-room", { id: "repair-room", reservationId: "repair-stay", roomId: "room-a-101", rate: 3500 });
+      db.maintenanceTickets.set("repair", { id: "repair", hotelId: "hotel-a", roomId: "room-a-101", status: "OPEN" });
+      await expect(executeCheckIn(mockCurrentTenant, { reservationId: "repair-stay" })).rejects.toThrow(/unresolved maintenance/i);
+      expect(db.reservations.get("repair-stay").status).toBe("CONFIRMED");
+    });
+
+    it("checks in a reservation when every assigned room is usable", async () => {
+      db.rooms.set("room-a-102", { ...db.rooms.get("room-a-101"), id: "room-a-102", number: "102", status: "RESERVED" });
+      db.reservations.set("ready-multi", { id: "ready-multi", hotelId: "hotel-a", guestId: "guest-a-1", status: "CONFIRMED", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
+      db.reservationRooms.set("ready-one", { id: "ready-one", reservationId: "ready-multi", roomId: "room-a-101", rate: 3500 });
+      db.reservationRooms.set("ready-two", { id: "ready-two", reservationId: "ready-multi", roomId: "room-a-102", rate: 3500 });
+      const result = await executeCheckIn(mockCurrentTenant, { reservationId: "ready-multi" });
+      expect(result.required).toBe(7000);
+      expect(db.reservations.get("ready-multi").status).toBe("CHECKED_IN");
+      expect(db.rooms.get("room-a-101").status).toBe("OCCUPIED");
+      expect(db.rooms.get("room-a-102").status).toBe("OCCUPIED");
+    });
+
     it("permits reassigning check-in to a cleaned room with an overlapping checked-out stay", async () => {
       db.reservations.set("prior", { id: "prior", hotelId: "hotel-a", code: "PRIOR", status: "CHECKED_OUT", checkInDate: new Date("2026-11-17"), checkOutDate: new Date("2026-11-18") });
       db.reservationRooms.set("prior-room", { id: "prior-room", reservationId: "prior", roomId: "room-a-101", rate: 3500 });
@@ -777,7 +902,7 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
         db.folios.set("folio-early", { id: "folio-early", hotelId: "hotel-a", reservationId: prior.id, isClosed: false });
         db.folioItems.set("item-early", { id: "item-early", folioId: "folio-early", total: 3500 });
         db.payments.set("payment-early", { id: "payment-early", folioId: "folio-early", hotelId: "hotel-a", amount: 3500, status: "COMPLETED" });
-        await executeCheckOut(mockCurrentTenant, { reservationId: prior.id });
+        await executeCheckOut(mockCurrentTenant, { reservationId: prior.id, expectedFolioBalances: [{ folioId: "folio-early", balance: "0.00", fingerprint: fingerprint("folio-early") }] });
         expect(db.reservations.get(prior.id).status).toBe("CHECKED_OUT");
         expect(db.rooms.get("room-a-101").status).toBe("DIRTY");
         // Model housekeeping finishing; this fix must not bypass the cleaning guard.
@@ -794,6 +919,77 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
         expect(db.reservations.get(newStay.id).status).toBe("CHECKED_IN");
         expect(db.reservations.get(prior.id).status).toBe("CHECKED_OUT");
       } finally { vi.useRealTimers(); }
+    });
+
+    it("does not omit a second open folio's unpaid balance", async () => {
+      const reservation = { id: "res-multiple-folios", hotelId: "hotel-a", guestId: "guest-a-1", checkInDate: new Date("2026-11-10"), checkOutDate: new Date("2026-11-12"), status: "CHECKED_IN" };
+      db.reservations.set(reservation.id, reservation);
+      db.rooms.get("room-a-101").status = "OCCUPIED";
+      db.reservationRooms.set("rr-multiple-folios", { id: "rr-multiple-folios", reservationId: reservation.id, roomId: "room-a-101", rate: 3500 });
+      db.folios.set("folio-one", { id: "folio-one", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.folios.set("folio-two", { id: "folio-two", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.folioItems.set("item-unpaid-second", { id: "item-unpaid-second", folioId: "folio-two", total: 7000 });
+
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id })).rejects.toThrow("is still due before checkout");
+      expect(db.reservations.get(reservation.id).status).toBe("CHECKED_IN");
+      expect(db.folios.get("folio-one").isClosed).toBe(false);
+      expect(db.folios.get("folio-two").isClosed).toBe(false);
+      expect(db.rooms.get("room-a-101").status).toBe("OCCUPIED");
+      expect(db.housekeepingTasks.size).toBe(0);
+      db.payments.set("second-payment", { id: "second-payment", folioId: "folio-two", hotelId: "hotel-a", amount: 7000, status: "COMPLETED" });
+      const result = await executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, expectedFolioBalances: [{ folioId: "folio-one", balance: "0.00", fingerprint: fingerprint("folio-one") }, { folioId: "folio-two", balance: "0.00", fingerprint: fingerprint("folio-two") }] });
+      expect(result).toMatchObject({ required: 7000, paid: 7000, balance: 0, folioIds: expect.arrayContaining(["folio-one", "folio-two"]) });
+      expect(db.folios.get("folio-one").isClosed).toBe(true);
+      expect(db.folios.get("folio-two").isClosed).toBe(true);
+      expect(db.reservations.get(reservation.id).status).toBe("CHECKED_OUT");
+      expect(db.rooms.get("room-a-101").status).toBe("DIRTY");
+      expect(db.housekeepingTasks.size).toBe(1);
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id })).rejects.toThrow("Only a checked-in reservation");
+      expect(db.housekeepingTasks.size).toBe(1);
+    });
+
+    it("audits an authorized multi-folio outstanding balance and does not net a credit against debt", async () => {
+      const reservation = { id: "res-multi-override", hotelId: "hotel-a", guestId: "guest-a-1", checkInDate: new Date("2026-11-10"), checkOutDate: new Date("2026-11-12"), status: "CHECKED_IN" };
+      db.reservations.set(reservation.id, reservation);
+      db.folios.set("multi-a", { id: "multi-a", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.folios.set("multi-b", { id: "multi-b", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.folioItems.set("multi-a-item", { id: "multi-a-item", folioId: "multi-a", total: 50 });
+      db.folioItems.set("multi-b-item", { id: "multi-b-item", folioId: "multi-b", total: 100 });
+      db.payments.set("multi-a-credit", { id: "multi-a-credit", hotelId: "hotel-a", folioId: "multi-a", amount: 100, status: "COMPLETED" });
+      mockCurrentTenant.role = HotelRole.HOTEL_MANAGER;
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason: "Invoice approved" })).rejects.toThrow("credit");
+      db.payments.get("multi-a-credit").amount = 50;
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason: "Invoice approved" })).rejects.toThrow("Review all folio balances");
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason: "Invoice approved", expectedFolioBalances: [{ folioId: "multi-a", balance: "0.00", fingerprint: fingerprint("multi-a") }, { folioId: "multi-b", balance: "99.00", fingerprint: fingerprint("multi-b") }] })).rejects.toThrow("Folio balances changed");
+      const result = await executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason: "Invoice approved", expectedFolioBalances: [{ folioId: "multi-a", balance: "0.00", fingerprint: fingerprint("multi-a") }, { folioId: "multi-b", balance: "100.00", fingerprint: fingerprint("multi-b") }] });
+      expect(result.balance).toBe(100);
+      expect(db.auditEvents).toEqual(expect.arrayContaining([expect.objectContaining({ action: "CHECK_OUT_WITH_BALANCE", metadata: expect.objectContaining({ balance: 100, overrideReason: "Invoice approved", folioBalances: expect.arrayContaining([{ folioId: "multi-a", balance: "0.00", wasClosed: false }, { folioId: "multi-b", balance: "100.00", wasClosed: false }]) }) })]));
+    });
+
+    it("does not ignore an outstanding balance on a closed folio", async () => {
+      const reservation = { id: "res-closed-debt", hotelId: "hotel-a", guestId: "guest-a-1", checkInDate: new Date("2026-11-10"), checkOutDate: new Date("2026-11-12"), status: "CHECKED_IN" };
+      db.reservations.set(reservation.id, reservation);
+      db.folios.set("folio-open-debt", { id: "folio-open-debt", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.folios.set("folio-closed-debt", { id: "folio-closed-debt", hotelId: "hotel-a", reservationId: reservation.id, isClosed: true });
+      db.folioItems.set("item-closed-debt", { id: "item-closed-debt", folioId: "folio-closed-debt", total: 250 });
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id })).rejects.toThrow("closed folio");
+      expect(db.reservations.get(reservation.id).status).toBe("CHECKED_IN");
+      expect(db.folios.get("folio-open-debt").isClosed).toBe(false);
+      db.payments.set("closed-overpayment", { id: "closed-overpayment", folioId: "folio-closed-debt", hotelId: "hotel-a", amount: 300, status: "COMPLETED" });
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id })).rejects.toThrow("closed folio");
+      db.payments.get("closed-overpayment").amount = 250;
+      await executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, expectedFolioBalances: [{ folioId: "folio-open-debt", balance: "0.00", fingerprint: fingerprint("folio-open-debt") }, { folioId: "folio-closed-debt", balance: "0.00", fingerprint: fingerprint("folio-closed-debt") }] });
+      expect(db.reservations.get(reservation.id).status).toBe("CHECKED_OUT");
+    });
+
+    it("does not silently close an open folio with guest credit", async () => {
+      const reservation = { id: "res-credit", hotelId: "hotel-a", guestId: "guest-a-1", checkInDate: new Date("2026-11-10"), checkOutDate: new Date("2026-11-12"), status: "CHECKED_IN" };
+      db.reservations.set(reservation.id, reservation);
+      db.folios.set("folio-credit", { id: "folio-credit", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.payments.set("credit-payment", { id: "credit-payment", folioId: "folio-credit", hotelId: "hotel-a", amount: 100, status: "COMPLETED" });
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason: "Credit" })).rejects.toThrow("credit");
+      expect(db.reservations.get(reservation.id).status).toBe("CHECKED_IN");
+      expect(db.folios.get("folio-credit").isClosed).toBe(false);
     });
 
     it("blocks checkout when balance is outstanding without manager override", async () => {
@@ -821,6 +1017,35 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
       ).rejects.toThrow("is still due before checkout");
     });
 
+    it("only allows management to override an unpaid balance and audits the exception", async () => {
+      const reservation = { id: "res-override", hotelId: "hotel-a", guestId: "guest-a-1", checkInDate: new Date("2026-11-10"), checkOutDate: new Date("2026-11-12"), status: "CHECKED_IN" };
+      db.reservations.set(reservation.id, reservation);
+      db.folios.set("folio-override", { id: "folio-override", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      db.folioItems.set("item-override", { id: "item-override", folioId: "folio-override", total: 100 });
+      mockCurrentTenant.role = HotelRole.RECEPTIONIST;
+      await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true })).rejects.toThrow("Only an Admin or Manager");
+      expect(db.folios.get("folio-override").isClosed).toBe(false);
+      mockCurrentTenant.role = HotelRole.HOTEL_MANAGER;
+      for (const overrideReason of [undefined, "    ", "no", "x".repeat(2001), 123]) {
+        await expect(executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason })).rejects.toThrow("reason");
+        expect(db.folios.get("folio-override").isClosed).toBe(false);
+      }
+      const options = { reservationId: reservation.id, allowOutstandingBalance: true, overrideReason: "Company will settle invoice" };
+      await expect(executeCheckOut(mockCurrentTenant, options)).rejects.toThrow("Review all folio balances");
+      await expect(executeCheckOut(mockCurrentTenant, { ...options, expectedFolioBalances: [{ folioId: "folio-override", balance: "99.00", fingerprint: fingerprint("folio-override") }] })).rejects.toThrow("Folio balances changed");
+      expect(db.folios.get("folio-override").isClosed).toBe(false);
+      await executeCheckOut(mockCurrentTenant, { ...options, expectedFolioBalances: [{ folioId: "folio-override", balance: "100.00", fingerprint: fingerprint("folio-override") }] });
+      expect(db.auditEvents).toEqual(expect.arrayContaining([expect.objectContaining({ action: "CHECK_OUT_WITH_BALANCE", entityId: reservation.id, userId: mockCurrentTenant.userId, metadata: expect.objectContaining({ balance: 100, overrideReason: "Company will settle invoice", acknowledgedFolioBalances: [{ folioId: "folio-override", balance: "100.00", fingerprint: expect.any(String) }] }) })]));
+    });
+
+    it("records an ordinary checkout when the override flag is supplied but no balance is due", async () => {
+      const reservation = { id: "res-paid-override", hotelId: "hotel-a", guestId: "guest-a-1", checkInDate: new Date("2026-11-10"), checkOutDate: new Date("2026-11-12"), status: "CHECKED_IN" };
+      db.reservations.set(reservation.id, reservation);
+      db.folios.set("folio-paid-override", { id: "folio-paid-override", hotelId: "hotel-a", reservationId: reservation.id, isClosed: false });
+      await executeCheckOut(mockCurrentTenant, { reservationId: reservation.id, allowOutstandingBalance: true, expectedFolioBalances: [{ folioId: "folio-paid-override", balance: "0.00", fingerprint: fingerprint("folio-paid-override") }] });
+      expect(db.auditEvents).toEqual(expect.arrayContaining([expect.objectContaining({ action: "CHECK_OUT", entityId: reservation.id })]));
+    });
+
     it("allows checkout and creates hotel-scoped housekeeping task upon successful checkout", async () => {
       const resA = {
         id: "res-a-paid",
@@ -839,6 +1064,7 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
 
       const result = await executeCheckOut(mockCurrentTenant, {
         reservationId: resA.id,
+        expectedFolioBalances: [{ folioId: folioA.id, balance: "0.00", fingerprint: fingerprint(folioA.id) }],
       });
 
       expect(result.balance).toBe(0);
@@ -992,8 +1218,7 @@ describe("Phase 4: Multi-Tenant Reservation & Stay Security Hardening", () => {
 
       // Verify lock key format
       expect(db.locks.length).toBeGreaterThan(0);
-      const lockCall = db.locks[db.locks.length - 1];
-      expect(lockCall).toContain("hotel-hotel-a-reservation-create");
+      expect(db.locks.some(lock => lock.includes("hotel-hotel-a-reservation-create"))).toBe(true);
     });
   });
 });

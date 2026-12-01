@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
-import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
+import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
+import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
 import { addDays, isoDay } from "@/lib/dates";
 import type { RoomStatus } from "@prisma/client";
 import {
@@ -94,6 +95,8 @@ export default function CreateReservationModal({
   defaultRoomId,
   defaultDate,
   currency,
+  hotelId,
+  actorId,
   canApplyDiscount,
   onClose,
   onCreated,
@@ -104,6 +107,8 @@ export default function CreateReservationModal({
   defaultRoomId: string;
   defaultDate: Date;
   currency: string;
+  hotelId: string;
+  actorId: string;
   canApplyDiscount: boolean;
   onClose: () => void;
   onCreated: (reservationId: string) => void;
@@ -112,6 +117,8 @@ export default function CreateReservationModal({
   // Captures the common hotel check-in details: guest identity, stay dates, and
   // room/occupancy/meal plan. Server quotes remain authoritative; a local
   // estimate is only a fallback and is never submitted as an approved price.
+  const { submit: submitDurable } = useDurableMutation();
+  const submitInFlight = useRef(false);
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [idNumber, setIdNumber] = useState("");
@@ -243,7 +250,7 @@ export default function CreateReservationModal({
       try {
         const data = await requestJson<QuoteResponse>("/api/reservations/quote", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId },
           body: JSON.stringify({
             roomId,
             mealPlanCode: modular ? modularMealPlan : undefined,
@@ -418,17 +425,16 @@ export default function CreateReservationModal({
     e.preventDefault();
     // The button is disabled in these cases; this is the belt-and-braces path for
     // a submit that arrives anyway (Enter key, assistive tech, stale markup).
+    if (submitInFlight.current) return;
     if (!canSubmit) {
       onError(problems[0] ?? "Complete the reservation details before submitting.");
       return;
     }
+    submitInFlight.current = true;
     setLoading(true);
     onError(null);
     try {
-      const data = await requestJson<{ id: string; code: string }>("/api/reservations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const response = await submitDurable("RESERVATION_CREATE", "/api/reservations", "POST", {
           guestName,
           guestPhone,
           idNumber,
@@ -450,13 +456,18 @@ export default function CreateReservationModal({
           children: Number(children) || 0,
           extraBeds: Number(extraBeds) || 0,
           discount: canApplyDiscount && discount ? Number(discount) : null,
-        }),
       });
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(responseErrorMessage(data, response.status).message);
+      }
+      if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "string" || !data.id.trim()) throw new Error("The reservation response was not confirmed. Use the recovery panel.");
       onCreated(data.id);
       onClose();
     } catch (submitError) {
       onError(apiErrorMessage(submitError, "Could not create reservation."));
     } finally {
+      submitInFlight.current = false;
       setLoading(false);
     }
   }

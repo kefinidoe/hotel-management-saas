@@ -30,7 +30,7 @@ function isSafeClientErrorText(value: unknown): value is string {
   return !/(?:\b(?:PrismaClient|PrismaKnownRequestError|SQLSTATE|ECONN(?:REFUSED|RESET|TIMEDOUT)|stack trace|query engine|database error|internal|debug|diagnostic|upstream|proxy|server error)\b|\bunique constraint\b|\bat\s+\S+.*\(|\/(?:app|home|usr|var)\/|\b(?:password|secret|api[_ -]?key|token)\s*[:=])/i.test(message);
 }
 
-function responseErrorMessage(payload: unknown, status: number): { message: string; code?: string } {
+export function responseErrorMessage(payload: unknown, status: number): { message: string; code?: string } {
   // Do not trust any response body from a 5xx. It may contain a stack trace,
   // database error, infrastructure detail, or other server-only information.
   if (status >= 500) return { message: GENERIC_SERVER_ERROR };

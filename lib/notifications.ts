@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { NotificationType } from "@prisma/client";
+import { Prisma, type NotificationType } from "@prisma/client";
 
 /**
  * Hotel-scoped in-app notifications.
@@ -48,8 +48,8 @@ export async function notify(notification: HotelNotification): Promise<boolean> 
 }
 
 /**
- * Raise (or keep) one unread stock alert per item that is at or below its
- * reorder level.
+ * Raise (or keep) an unread stock alert for each low-stock item name.
+ * This legacy title-based identity can conflate different items with the same name.
  *
  * Called after anything that changes stock - a purchase, a wastage record, a
  * manual adjustment or a restaurant sale - because a low-stock alert is only
@@ -57,50 +57,46 @@ export async function notify(notification: HotelNotification): Promise<boolean> 
  * alerts for the same item are left alone so a busy service does not fill the
  * bell with duplicates; once someone marks it read, the next drop re-raises it.
  */
+export async function reconcileLowStockAlerts(hotelId: string): Promise<number> {
+  return prisma.$transaction(async tx => {
+      // Participating synchronizations for one hotel must not both observe the
+      // same absence of an unread alert. Stock writers still commit separately.
+      const lockKey = JSON.stringify(["stock-alert-sync-v1", hotelId]);
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked`;
+      // Read raw numeric text in a single statement: Prisma can decode the
+      // PostgreSQL numeric NaN as zero, resulting in a false out-of-stock alert.
+      const rows = await tx.$queryRaw<Array<{id: string; name: string; unit: string; stock: string; reorder: string}>>`
+        SELECT id,name,unit,"currentStock"::text AS stock,"reorderLevel"::text AS reorder
+        FROM "InventoryItem" WHERE "hotelId"=${hotelId} AND "isActive"=true ORDER BY id
+      `;
+      const below: Array<{name: string; unit: string; stock: Prisma.Decimal; reorder: Prisma.Decimal}> = [];
+      for (const row of rows) {
+        const stock = new Prisma.Decimal(row.stock), reorder = new Prisma.Decimal(row.reorder);
+        if (!stock.isFinite() || !reorder.isFinite()) throw new Error("Non-finite inventory alert input");
+        if (reorder.gt(0) && stock.lte(reorder)) below.push({name:row.name,unit:row.unit,stock,reorder});
+      }
+      if (below.length === 0) return 0;
+      const existing = await tx.notification.findMany({
+        where: {hotelId,type:"STOCK_ALERT",isRead:false,title:{in:below.map(item=>`Low stock: ${item.name}`)}},
+        select: {title:true},
+      });
+      const seen = new Set(existing.map(n=>n.title));
+      const created: Array<{hotelId:string;type:"STOCK_ALERT";title:string;message:string}> = [];
+      for (const item of below) {
+        const title = `Low stock: ${item.name}`;
+        if (seen.has(title)) continue;
+        seen.add(title); // also deduplicate items with the same name in this batch
+        const message = item.stock.lte(0)
+          ? `${item.name} is out of stock (reorder level ${item.reorder.toString()} ${item.unit}).`
+          : `${item.name} is down to ${item.stock.toString()} ${item.unit}, at or below the reorder level of ${item.reorder.toString()} ${item.unit}.`;
+        created.push({hotelId,type:"STOCK_ALERT",title,message});
+      }
+      if (created.length) await tx.notification.createMany({data:created});
+      return created.length;
+    }, { isolationLevel: "ReadCommitted" });
+}
+
 export async function syncLowStockAlerts(hotelId: string): Promise<number> {
-  try {
-    const low = await prisma.inventoryItem.findMany({
-      where: {
-        hotelId,
-        isActive: true,
-        reorderLevel: { gt: 0 },
-      },
-      select: { id: true, name: true, unit: true, currentStock: true, reorderLevel: true },
-    });
-
-    const below = low.filter(
-      (item) => Number(item.currentStock) <= Number(item.reorderLevel)
-    );
-    if (below.length === 0) return 0;
-
-    const existing = await prisma.notification.findMany({
-      where: {
-        hotelId,
-        type: "STOCK_ALERT",
-        isRead: false,
-        title: { in: below.map((item) => `Low stock: ${item.name}`) },
-      },
-      select: { title: true },
-    });
-    const alreadyAlerted = new Set(existing.map((n) => n.title));
-
-    const created = below
-      .filter((item) => !alreadyAlerted.has(`Low stock: ${item.name}`))
-      .map((item) => ({
-        hotelId,
-        type: "STOCK_ALERT" as const,
-        title: `Low stock: ${item.name}`,
-        message:
-          Number(item.currentStock) <= 0
-            ? `${item.name} is out of stock (reorder level ${Number(item.reorderLevel)} ${item.unit}).`
-            : `${item.name} is down to ${Number(item.currentStock)} ${item.unit}, at or below the reorder level of ${Number(item.reorderLevel)} ${item.unit}.`,
-      }));
-
-    if (created.length === 0) return 0;
-    await prisma.notification.createMany({ data: created });
-    return created.length;
-  } catch (error) {
-    console.error("Failed to sync low-stock notifications:", error);
-    return 0;
-  }
+  try { return await reconcileLowStockAlerts(hotelId); }
+  catch (error) { console.error("Failed to sync low-stock notifications:", error); return 0; }
 }

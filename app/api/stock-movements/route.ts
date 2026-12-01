@@ -1,3 +1,4 @@
+import { assertHistoryFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
@@ -16,21 +17,27 @@ export async function GET(req: Request) {
   const requestedItemId = searchParams.get("itemId")?.trim();
   const hotelId = tenant.hotelId;
 
+  let movements;
+  try {
+    movements = await prisma.$transaction(async tx => {
   if (requestedItemId) {
-    const item = await prisma.inventoryItem.findFirst({
+    const item = await tx.inventoryItem.findFirst({
       where: { id: requestedItemId, hotelId },
       select: { id: true },
     });
-    if (!item) return NextResponse.json({ error: "Inventory item not found." }, { status: 404 });
+    if (!item) return null;
   }
 
-  const movements = await prisma.stockMovement.findMany({
+  const ids = await tx.stockMovement.findMany({ where: { hotelId, inventoryItem: { is: { hotelId } }, ...(requestedItemId ? { inventoryItemId: requestedItemId } : {}) }, select: { id: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200 });
+  await assertHistoryFinite(tx, hotelId, { movements: ids.map(row => row.id) });
+  const rows = await tx.stockMovement.findMany({
     where: {
       hotelId,
+      inventoryItem: { is: { hotelId } },
       ...(requestedItemId ? { inventoryItemId: requestedItemId } : {}),
     },
     include: {
-      inventoryItem: true,
+      inventoryItem: { select: { name: true, unit: true } },
       user: {
         select: {
           name: true,
@@ -42,9 +49,17 @@ export async function GET(req: Request) {
         },
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 200,
   });
+
+      return rows;
+    }, { isolationLevel: "RepeatableRead" });
+  } catch (error) {
+    if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Stock movement history contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
+  if (!movements) return NextResponse.json({ error: "Inventory item not found." }, { status: 404 });
 
   return NextResponse.json(
     movements.map((movement) => ({
@@ -61,6 +76,7 @@ export async function GET(req: Request) {
           ? movement.user.name
           : "Former staff",
       createdAt: movement.createdAt,
-    }))
+    })),
+    { headers: { "Cache-Control": "no-store" } }
   );
 }

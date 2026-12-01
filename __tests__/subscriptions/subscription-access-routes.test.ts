@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 
 const m = vi.hoisted(() => ({
-  tenant: vi.fn(), billing: vi.fn(), subscription: vi.fn(), module: vi.fn(), rooms: vi.fn(),
+  tenant: vi.fn(), billing: vi.fn(), subscription: vi.fn(), module: vi.fn(), rooms: vi.fn(), transaction: vi.fn(), query: vi.fn(),
   TenantAuthError: class extends Error { code: string; statusCode: number; clearCookie = false; constructor(code: string) { super(code); this.code = code; this.statusCode = 403; } },
 }));
 vi.mock("@/lib/tenant-context", () => ({ getTenantContext: m.tenant, getBillingTenantContext: m.billing, TenantAuthError: m.TenantAuthError, requireHotelRole: vi.fn(), requirePlatformRole: vi.fn() }));
 vi.mock("@/lib/entitlements", () => ({ getOrBootstrapSubscription: m.subscription, checkModuleEntitlement: m.module }));
-vi.mock("@/lib/prisma", () => ({ prisma: { room: { findMany: m.rooms } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { room: { findMany: m.rooms }, $transaction: m.transaction } }));
 import { GET, POST } from "@/app/api/rooms/route";
 import { DELETE } from "@/app/api/rooms/[id]/route";
 import { PATCH } from "@/app/api/notifications/route";
@@ -18,6 +18,8 @@ const req = (method: string) => new Request("https://example.test/api/rooms", { 
 const params = { params: Promise.resolve({ id: "room" }) };
 beforeEach(() => {
   vi.resetAllMocks(); m.tenant.mockResolvedValue(tenant); m.billing.mockResolvedValue(tenant);
+  m.query.mockResolvedValue([{ invalid: false }]);
+  m.transaction.mockImplementation(async (fn) => fn({ $queryRaw: m.query, room: { findMany: m.rooms } }));
   m.rooms.mockResolvedValue([]); m.module.mockImplementation(async (_id, _module, access) => ({ allowed: access === "read" }));
 });
 describe("subscription state route enforcement", () => {

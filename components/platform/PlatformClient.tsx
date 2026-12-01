@@ -1154,7 +1154,7 @@ export default function PlatformClient() {
                           <div className="flex flex-col gap-0.5">
                             {getPlanBadge(sub.subscription.planId)}
                             <span className="text-[11px] text-text-secondary font-mono mt-0.5">
-                              {formatPlatformPrice(sub.subscription.amountExact ?? sub.subscription.amount, sub.subscription.currency, sub.currency)} / {sub.subscription.billingInterval.toLowerCase()}
+                              {formatPlatformPrice(sub.subscription.amountExact, sub.subscription.currency, sub.currency)} / {sub.subscription.billingInterval.toLowerCase()}
                             </span>
                           </div>
                         </td>
@@ -1524,7 +1524,7 @@ export default function PlatformClient() {
                   Hotel: {managingSubHotel.hotelName} (/{managingSubHotel.hotelSlug}) &bull; Currency: {managingSubHotel.subscription.currency || managingSubHotel.currency || "KES"}
                 </p>
                 <p className="text-xs text-text-secondary mt-0.5">
-                  Current price: {formatPlatformPrice(managingSubHotel.subscription.amountExact ?? managingSubHotel.subscription.amount, managingSubHotel.subscription.currency, managingSubHotel.currency)} / {managingSubHotel.subscription.billingInterval.toLowerCase()}
+                  Current price: {formatPlatformPrice(managingSubHotel.subscription.amountExact, managingSubHotel.subscription.currency, managingSubHotel.currency)} / {managingSubHotel.subscription.billingInterval.toLowerCase()}
                 </p>
               </div>
               <button

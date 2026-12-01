@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { apiErrorMessage, requestJson } from "@/lib/client-api";
+import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
 
 /**
  * Pricing & Rates configuration.
@@ -141,20 +141,23 @@ function money(amount: number, currency: string) {
 }
 
 export default function PricingClient({ initialBundle }: { initialBundle: Bundle }) {
-  const [bundle, setBundle] = useState<Bundle>(initialBundle);
+  const [bundle, setBundle] = useState<Bundle | null>(initialBundle);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("rates");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const currency = bundle.currency;
-
   const reload = useCallback(async () => {
     try {
       const fresh = await requestJson<Bundle>("/api/pricing");
       setBundle(fresh);
+      setError(null);
+      return true;
     } catch (loadError) {
+      setBundle(null);
+      setNotice(null);
       setError(apiErrorMessage(loadError, "Could not refresh pricing."));
+      return false;
     }
   }, []);
 
@@ -169,11 +172,19 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
           headers: body ? { "Content-Type": "application/json" } : undefined,
           body: body ? JSON.stringify(body) : undefined,
         });
-        await reload();
+        if (!await reload()) {
+          setError("The change was saved, but current pricing could not be reloaded. Refresh before making another change.");
+          return false;
+        }
         setNotice(message);
         return true;
       } catch (saveError) {
-        setError(apiErrorMessage(saveError, "Could not save this setting."));
+        if (!(saveError instanceof ApiRequestError) || saveError.kind === "network" || saveError.kind === "invalid-response" || saveError.kind === "unauthorized" || saveError.kind === "forbidden" || (saveError.status !== undefined && saveError.status >= 500)) {
+          setBundle(null);
+          setError("The save outcome or current pricing is unavailable. Refresh pricing and review it before trying again.");
+        } else {
+          setError(apiErrorMessage(saveError, "Could not save this setting."));
+        }
         return false;
       } finally {
         setBusy(false);
@@ -181,6 +192,15 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
     },
     [reload]
   );
+
+  if (!bundle) return (
+    <div className="space-y-4">
+      <h1>Pricing &amp; Rates</h1>
+      <div className="card border-danger/40 text-sm text-danger" role="alert">{error || "Pricing is unavailable."}</div>
+      <button type="button" className="btn-secondary" disabled={busy} onClick={async () => { setBusy(true); try { await reload(); } finally { setBusy(false); } }}>Retry pricing</button>
+    </div>
+  );
+  const currency = bundle.currency;
 
   return (
     <div className="space-y-4">

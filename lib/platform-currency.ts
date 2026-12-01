@@ -1,30 +1,9 @@
-/**
- * Formats platform subscription decimal amounts without IEEE-754 float precision loss,
- * resolving billing currency with hotel-currency and KES fallbacks.
- */
-export function formatPlatformPrice(
-  amount: string | number | null | undefined,
-  currency?: string | null,
-  fallbackCurrency?: string | null
-): string {
-  const code = (currency || fallbackCurrency || "KES").trim().toUpperCase() || "KES";
-  if (amount === null || amount === undefined || amount === "") {
-    return `${code} 0`;
-  }
-
-  const raw = String(amount).trim();
-  const match = raw.match(/^(-?)(\d+)(?:\.(\d+))?$/);
-  if (!match) {
-    return `${code} ${raw}`;
-  }
-
-  const [, sign, intPartRaw, fracPartRaw = ""] = match;
-  const intNormalized = intPartRaw.replace(/^0+(?=\d)/, "");
-  const intFormatted = intNormalized.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const fracTrimmed = fracPartRaw.replace(/0+$/, "");
-  const formatted = fracTrimmed
-    ? `${sign}${intFormatted}.${fracTrimmed}`
-    : `${sign}${intFormatted}`;
-
-  return `${code} ${formatted}`;
+/** Format a stored decimal without silently inventing a zero. */
+export function formatPlatformPrice(amount: string | number | null | undefined, currency?: string | null, hotelCurrency?: string | null): string {
+  const code = (currency?.trim() || hotelCurrency?.trim() || "KES").toUpperCase();
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(amount ?? ""));
+  if (!match) return `${code} —`;
+  const integer = match[2].replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = (match[3] || "").replace(/0+$/, "");
+  return `${code} ${match[1]}${integer}${fraction ? `.${fraction}` : ""}`;
 }

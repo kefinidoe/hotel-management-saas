@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Adopt a database that has no Prisma migration ledger.
+ * ADOPTION DISABLED: the schema feature model and concurrency protocol are not
+ * verified. The historical description below is not a current safety claim;
+ * both planning and writes are refused before any database connection.
  *
  * The deployed SaaS database has no `public._prisma_migrations` table (see
  * docs/saas-migration-rehearsal.md), which means `prisma migrate deploy` would
@@ -38,6 +40,8 @@
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { assertDatabaseTarget, DatabaseTargetSafetyError } from "./database-target-safety.mjs";
 import { sanitiseForPgTools } from "./pg-url.mjs";
 import { queryJson, queryScalar, resolvePsql, psqlVersion, runPsql, PsqlError } from "./psql.mjs";
@@ -56,7 +60,9 @@ import {
 
 const USAGE = `Usage: node scripts/migrate-adopt.mjs [options]
 
-  --execute                     write baseline ledger rows (default: dry run)
+  Adoption is temporarily disabled: checkpoint and DDL-concurrency protections
+  are incomplete. No dry-run plan or write is safe to use yet.
+  --execute                     currently refused
   --approved-by <name>          required with --execute; recorded in the ledger logs
   --confirm-database <name>     required with --execute; must equal the connected database
   --apply-pending-with-psql     after baselining, apply remaining migrations with psql
@@ -149,16 +155,20 @@ function fetchLedger(url, psqlBin, ledgerExists) {
     psqlBin,
     sql: `SELECT coalesce(json_agg(row_to_json(rows))::text, '[]')
           FROM (
-            SELECT "migration_name", "checksum", "finished_at", "rolled_back_at",
-                   "applied_steps_count", "started_at"
-            FROM "_prisma_migrations"
-            ORDER BY "started_at", "migration_name"
+            SELECT "id", "migration_name", "checksum", "finished_at", "rolled_back_at",
+                   "applied_steps_count", "started_at", "logs"
+            FROM public."_prisma_migrations"
+            ORDER BY "id"
           ) rows;`,
   });
   return JSON.parse(raw || "[]");
 }
 
-function buildBaselineScript({ baseline, migrations, checkpoint, approvedBy }) {
+export function buildBaselineScript({ baseline, migrations, checkpoint, approvedBy, ledgerRows, features }) {
+  const plan = buildAdoptionPlan({ migrations, features, ledgerRows });
+  if (plan.problems.length || plan.checkpoint?.id !== checkpoint.id || JSON.stringify(plan.baseline) !== JSON.stringify(baseline)) {
+    throw new Error("Baseline inputs no longer match a valid adoption plan.");
+  }
   const byName = new Map(migrations.map((migration) => [migration.name, migration]));
   const values = baseline
     .map((name) => {
@@ -176,7 +186,7 @@ function buildBaselineScript({ baseline, migrations, checkpoint, approvedBy }) {
   const nameChecks = baseline
     .map(
       (name) =>
-        `      IF EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = ${quoteLiteral(name)}) THEN\n` +
+        `      IF EXISTS (SELECT 1 FROM public."_prisma_migrations" WHERE "migration_name" = ${quoteLiteral(name)}) THEN\n` +
         `        RAISE EXCEPTION 'Migration % was already recorded while baselining; aborting.', ${quoteLiteral(name)};\n` +
         "      END IF;"
     )
@@ -185,7 +195,24 @@ function buildBaselineScript({ baseline, migrations, checkpoint, approvedBy }) {
   return `BEGIN;
 SELECT pg_advisory_xact_lock(hashtext('hotel_saas_migration_baseline'));
 
-${PRISMA_LEDGER_DDL};
+${PRISMA_LEDGER_DDL.replace('"_prisma_migrations"', 'public."_prisma_migrations"')};
+LOCK TABLE public."_prisma_migrations" IN ACCESS EXCLUSIVE MODE;
+
+-- Every ledger field is compared, including failed attempts and unknown rows.
+DO $baseline_ledger_guard$
+BEGIN
+  IF (SELECT COALESCE(jsonb_agg(to_jsonb(rows) ORDER BY rows."id"), '[]'::jsonb)
+      FROM (SELECT "id", "migration_name", "checksum", "finished_at", "rolled_back_at",
+                   "applied_steps_count", "started_at", "logs"
+            FROM public."_prisma_migrations") rows) <> ${quoteLiteral(JSON.stringify(ledgerRows))}::jsonb THEN
+    RAISE EXCEPTION 'Migration ledger changed since planning; refusing to baseline.';
+  END IF;
+  IF (SELECT features::jsonb FROM (${buildFeatureQuery().replace(/;\s*$/, "")}) feature_snapshot)
+      <> ${quoteLiteral(JSON.stringify(features))}::jsonb THEN
+    RAISE EXCEPTION 'Schema feature snapshot changed since planning; refusing to baseline.';
+  END IF;
+END
+$baseline_ledger_guard$;
 
 -- Re-verify the schema inside the write transaction: the target must still be
 -- exactly the checkpoint that was detected before the connection was made.
@@ -205,7 +232,7 @@ ${nameChecks || "      NULL;"}
 END
 $baseline_duplicates$;
 
-INSERT INTO "_prisma_migrations"
+INSERT INTO public."_prisma_migrations"
   ("id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count")
 VALUES
 ${values};
@@ -222,7 +249,7 @@ function applyPendingMigration({ url, psqlBin, migration, approvedBy }) {
   const script = `BEGIN;
 ${sql}
 ;
-INSERT INTO "_prisma_migrations"
+INSERT INTO public."_prisma_migrations"
   ("id", "checksum", "finished_at", "migration_name", "logs", "rolled_back_at", "started_at", "applied_steps_count")
 VALUES
   (${quoteLiteral(randomUUID())}, ${quoteLiteral(migration.checksum)}, now(), ${quoteLiteral(migration.name)}, ` +
@@ -285,6 +312,16 @@ function main() {
   if (options.help) {
     process.stdout.write(USAGE);
     return 0;
+  }
+
+  // Fail closed before reading connection settings or connecting. The feature
+  // model does not distinguish later migrations, and a ledger lock cannot
+  // prevent non-cooperating DDL. Even a dry-run plan could recommend unsafe
+  // baseline or pending operations. No configuration overrides this guard.
+  const adoptionProtocolVerified = false;
+  if (!adoptionProtocolVerified) {
+    process.stderr.write("Migration adoption disabled: schema classification and DDL concurrency safety are not verified. No database was contacted.\n");
+    return 1;
   }
 
   const migrations = readMigrations();
@@ -412,8 +449,10 @@ function main() {
         const script = buildBaselineScript({
           baseline: plan.baseline,
           migrations,
-          checkpoint: plan.checkpoint,
+          checkpoint,
           approvedBy,
+          ledgerRows,
+          features: state.features,
         });
         runPsql({ url, psqlBin, input: script });
         report.execute.performed = true;
@@ -421,7 +460,7 @@ function main() {
         // Nothing to baseline, but a pending deploy still needs the ledger.
         // `prisma migrate deploy` creates this table itself; mirror that so an
         // empty database can be brought up entirely through this tool.
-        runPsql({ url, psqlBin, sql: PRISMA_LEDGER_DDL });
+        runPsql({ url, psqlBin, sql: PRISMA_LEDGER_DDL.replace('"_prisma_migrations"', 'public."_prisma_migrations"') });
         report.execute.performed = true;
       }
 
@@ -484,4 +523,4 @@ function main() {
   return 0;
 }
 
-process.exitCode = main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();

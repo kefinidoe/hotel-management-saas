@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import { assertReservationDetailNumbers } from "@/lib/reservation-detail-numeric-integrity";
+import { checkInventoryContext, validateIdempotencyKey } from "@/lib/financial-mutation-validation";
+import { mutationFingerprint } from "@/lib/inventory-idempotency";
 import { prisma } from "@/lib/prisma";
 import { AuditPersistenceError, recordAudit } from "@/lib/audit";
 import { rangesOverlap } from "@/lib/dates";
@@ -33,7 +36,7 @@ async function retryWriteConflict<T>(operation: () => Promise<T>): Promise<T> {
   throw new Error("Reservation update retry limit reached.");
 }
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const tenant = await getTenantFromRoute("read");
   if (tenant instanceof NextResponse) return tenant;
@@ -43,38 +46,71 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS", "read");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   const hotelId = tenant.hotelId;
 
-  const reservation = await prisma.reservation.findUnique({
-    where: { id_hotelId: { id, hotelId } },
-    include: {
-      guest: true,
-      rooms: { include: { room: true } },
-      folios: {
-        where: { hotelId },
-        include: {
-          items: true,
-          payments: { where: { status: "COMPLETED" } },
-        },
-      },
-      // Pricing and extension history: the frozen agreement (version 1 is what
-      // the guest booked), any explicit repricings, and every approved stay
-      // extension with who approved it. Read-only evidence.
-      priceSnapshots: { orderBy: { version: "asc" } },
-      priceChanges: { orderBy: { createdAt: "asc" } },
-      stayExtensions: {
-        orderBy: { createdAt: "asc" },
-        include: { approvedBy: { select: { id: true, name: true } } },
-      },
-    },
-  });
-
-  if (!reservation) {
-    return NextResponse.json({ error: "Reservation not found." }, { status: 404 });
+  try {
+    const detail = await prisma.$transaction(async tx => {
+      await assertReservationDetailNumbers(tx, hotelId, id);
+      const reservation = await tx.reservation.findUnique({ where: { id_hotelId: { id, hotelId } } });
+      if (!reservation) return null;
+      const [guest, links, folios, priceSnapshots, priceChanges, stayExtensions] = await Promise.all([
+        tx.guest.findUnique({ where: { id_hotelId: { id: reservation.guestId, hotelId } } }),
+        tx.reservationRoom.findMany({ where: { reservationId: id } }),
+        tx.folio.findMany({ where: { reservationId: id } }),
+        tx.reservationPriceSnapshot.findMany({ where: { reservationId: id }, orderBy: { version: "asc" } }),
+        tx.reservationPriceChange.findMany({ where: { reservationId: id }, orderBy: { createdAt: "asc" } }),
+        tx.reservationExtension.findMany({ where: { reservationId: id }, orderBy: { createdAt: "asc" } }),
+      ]);
+      if (!guest || links.length === 0 || links.some(link => link.hotelId !== hotelId) ||
+          new Set(links.map(link => link.roomId)).size !== links.length ||
+          folios.some(folio => folio.hotelId !== hotelId) ||
+          [...priceSnapshots, ...priceChanges, ...stayExtensions].some(row => row.hotelId !== hotelId) ||
+          stayExtensions.some(row => !folios.some(folio => folio.id === row.folioId))) {
+        throw new ReservationUpdateError("Reservation links are inconsistent. Review the records before viewing details.", 409);
+      }
+      const folioIds = folios.map(folio => folio.id);
+      const [rooms, folioGuests, items, payments] = await Promise.all([
+        tx.room.findMany({ where: { hotelId, id: { in: links.map(link => link.roomId) } } }),
+        tx.guest.findMany({ where: { hotelId, id: { in: folios.map(folio => folio.guestId) } }, select: { id: true } }),
+        tx.folioItem.findMany({ where: { folioId: { in: folioIds } } }),
+        tx.payment.findMany({ where: { folioId: { in: folioIds } } }),
+      ]);
+      const roomById = new Map(rooms.map(room => [room.id, room]));
+      const guestIds = new Set(folioGuests.map(row => row.id));
+      if (links.some(link => !roomById.has(link.roomId)) || folios.some(folio => !guestIds.has(folio.guestId)) || payments.some(payment => payment.hotelId !== hotelId)) {
+        throw new ReservationUpdateError("Reservation links are inconsistent. Review the records before viewing details.", 409);
+      }
+      const actorIds = [reservation.createdById, ...payments.map(row => row.cashierId), ...priceSnapshots.map(row => row.createdById), ...priceChanges.map(row => row.changedById), ...stayExtensions.map(row => row.approvedById)];
+      const [methods, memberships, reversals] = await Promise.all([
+        tx.paymentMethod.findMany({ where: { hotelId, id: { in: payments.map(payment => payment.paymentMethodId) } }, select: { id: true } }),
+        tx.hotelMembership.findMany({ where: { hotelId, userId: { in: actorIds } }, select: { userId: true } }),
+        tx.payment.findMany({ where: { hotelId, id: { in: payments.flatMap(payment => payment.reversalOfId ? [payment.reversalOfId] : []) } }, select: { id: true, folioId: true } }),
+      ]);
+      const approvers = await tx.user.findMany({ where: { id: { in: memberships.map(member => member.userId) } }, select: { id: true, name: true } });
+      const reversalById = new Map(reversals.map(payment => [payment.id, payment]));
+      if (payments.some(payment => payment.reversalOfId && reversalById.get(payment.reversalOfId)?.folioId !== payment.folioId)) throw new ReservationUpdateError("Reservation links are inconsistent. Review the records before viewing details.", 409);
+      const actorSet = new Set(memberships.map(member => member.userId));
+      const localActor = (actorId: string) => actorSet.has(actorId) ? actorId : null;
+      const methodIds = new Set(methods.map(method => method.id));
+      if (payments.some(payment => !methodIds.has(payment.paymentMethodId))) throw new ReservationUpdateError("Reservation links are inconsistent. Review the records before viewing details.", 409);
+      const approverById = new Map(approvers.map(user => [user.id, user]));
+      return { ...reservation, createdById: localActor(reservation.createdById), guest,
+        rooms: links.map(link => ({ ...link, room: roomById.get(link.roomId)! })),
+        folios: folios.map(folio => ({ ...folio, items: items.filter(item => item.folioId === folio.id), payments: payments.filter(payment => payment.folioId === folio.id && payment.status === "COMPLETED").map(payment => ({ ...payment, cashierId: localActor(payment.cashierId) })) })),
+        priceSnapshots: priceSnapshots.map(row => ({ ...row, createdById: localActor(row.createdById) })), priceChanges: priceChanges.map(row => ({ ...row, changedById: localActor(row.changedById) })),
+        stayExtensions: stayExtensions.map(extension => ({ ...extension, approvedById: approverById.has(extension.approvedById) ? extension.approvedById : null, approvedBy: approverById.get(extension.approvedById) ?? null })),
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    if (!detail) return NextResponse.json({ error: "Reservation not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(detail, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof ReservationUpdateError) return NextResponse.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    console.error("Reservation detail read failed:", error);
+    return NextResponse.json({ error: "Reservation details are unavailable. Try again later." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-
-  return NextResponse.json(reservation);
 }
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -87,6 +123,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   const hotelId = tenant.hotelId;
 
@@ -119,6 +157,38 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Reservation status is invalid." }, { status: 400 });
   }
 
+  const expected = body?.expected;
+  if (expected !== undefined && (!expected || typeof expected !== "object" || Array.isArray(expected) ||
+      !isReservationStatus(expected.status) || typeof expected.checkInDate !== "string" || typeof expected.checkOutDate !== "string" ||
+      !Number.isFinite(Date.parse(expected.checkInDate)) || !Number.isFinite(Date.parse(expected.checkOutDate)) ||
+      !Array.isArray(expected.roomIds) || expected.roomIds.length === 0 || expected.roomIds.length > 100 ||
+      !expected.roomIds.every((room: unknown) => typeof room === "string" && room.length > 0 && room.length <= 200) ||
+      new Set(expected.roomIds).size !== expected.roomIds.length)) {
+    return NextResponse.json({ error: "The reviewed reservation state is invalid. Refresh the calendar." }, { status: 400 });
+  }
+
+  const keyed = req.headers.has("idempotency-key") || req.headers.has("x-idempotency-key");
+  const requestKey = (req.headers.get("idempotency-key") || req.headers.get("x-idempotency-key") || "").trim();
+  if (keyed) {
+    const invalid = validateIdempotencyKey(requestKey, "inventory");
+    if (invalid) return invalid;
+    if (expected === undefined) return NextResponse.json({ error: "Reviewed reservation state is required for recovery." }, { status: 400 });
+  }
+  const fingerprint = keyed ? mutationFingerprint(tenant.userId, { id, body }) : "";
+  const keyWhere = { hotelId_operation_requestKey: { hotelId, operation: "RESERVATION_UPDATE", requestKey } };
+  function replay(previous: { fingerprint: string; statusCode: number; response: Prisma.JsonValue }) {
+    if (previous.fingerprint !== fingerprint) throw new ReservationUpdateError("Idempotency key was already used for a different request.", 409);
+    const value = previous.response;
+    if (previous.statusCode !== 200 || !value || typeof value !== "object" || Array.isArray(value) || value.id !== id ||
+        (hasStatusChange ? value.status !== body.status : typeof value.roomId !== "string" || typeof value.checkInDate !== "string" || typeof value.checkOutDate !== "string" ||
+          (body.roomId !== undefined && value.roomId !== String(body.roomId).trim()) ||
+          (body.checkInDate !== undefined && Date.parse(value.checkInDate) !== Date.parse(body.checkInDate)) ||
+          (body.checkOutDate !== undefined && Date.parse(value.checkOutDate) !== Date.parse(body.checkOutDate)))) {
+      throw new ReservationUpdateError("Stored reservation response is invalid. Keep the saved request and reconcile it.", 503);
+    }
+    return value;
+  }
+
   try {
     const result = await retryWriteConflict(() =>
       prisma.$transaction(
@@ -129,11 +199,34 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
             SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked
           `;
 
-          const reservation = await tx.reservation.findUnique({
-            where: { id_hotelId: { id, hotelId } },
-            include: { rooms: { include: { room: true } } },
-          });
+          if (keyed) {
+            const previous = await tx.inventoryRequest.findUnique({ where: keyWhere });
+            if (previous) return replay(previous);
+          }
+          async function save(response: Prisma.InputJsonObject) {
+            if (keyed) await tx.inventoryRequest.create({ data: { hotelId, operation: "RESERVATION_UPDATE", requestKey, fingerprint, response, statusCode: 200 } });
+            return response;
+          }
+
+          // Read the child scalars separately: composite relation joins can hide
+          // corrupt tenant links (or panic on missing required relations).
+          const reservation = await tx.reservation.findUnique({ where: { id_hotelId: { id, hotelId } } });
           if (!reservation) throw new ReservationUpdateError("Reservation not found.", 404);
+          const rooms = await tx.reservationRoom.findMany({ where: { reservationId: id } });
+          const ownedRooms = await tx.room.findMany({ where: { hotelId, id: { in: rooms.map(room => room.roomId) } }, select: { id: true } });
+          const ownedRoomIds = new Set(ownedRooms.map(room => room.id));
+          if (rooms.length === 0 || rooms.some(room => room.hotelId !== hotelId || !ownedRoomIds.has(room.roomId)) || new Set(rooms.map(room => room.roomId)).size !== rooms.length) {
+            throw new ReservationUpdateError("Reservation room links are inconsistent. Review the records before changing this reservation.", 409);
+          }
+          if (expected !== undefined) {
+            const savedRooms = rooms.map(room => room.roomId).sort();
+            const reviewedRooms = [...expected.roomIds].sort();
+            if (reservation.status !== expected.status || reservation.checkInDate.getTime() !== Date.parse(expected.checkInDate) ||
+                reservation.checkOutDate.getTime() !== Date.parse(expected.checkOutDate) ||
+                savedRooms.length !== reviewedRooms.length || savedRooms.some((room, index) => room !== reviewedRooms[index])) {
+              throw new ReservationUpdateError("The reservation changed since it was reviewed. Refresh the calendar and try again.", 409);
+            }
+          }
 
           if (hasStatusChange && isReservationStatus(body.status)) {
             if (!canTransitionReservation(reservation.status, body.status)) {
@@ -146,7 +239,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
               where: { id_hotelId: { id: reservation.id, hotelId } },
               data: { status: body.status },
             });
-            return { id: updated.id, status: updated.status };
+            return save({ id: updated.id, status: updated.status });
           }
 
           if (reservation.status !== "PENDING" && reservation.status !== "CONFIRMED") {
@@ -154,7 +247,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
               "Only a pending or confirmed reservation can be rescheduled. Manage an active stay from Front Desk."
             );
           }
-          if (reservation.rooms.length !== 1) {
+          if (rooms.length !== 1) {
             throw new ReservationUpdateError(
               "This reservation's room assignment requires manager review before rescheduling."
             );
@@ -170,7 +263,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
               : new Date(body.checkOutDate);
           const roomId =
             body.roomId === undefined
-              ? reservation.rooms[0].roomId
+              ? rooms[0].roomId
               : typeof body.roomId === "string"
               ? body.roomId.trim()
               : "";
@@ -193,35 +286,37 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           // Validate targetRoom belongs to THIS hotel
           const targetRoom = await tx.room.findUnique({
             where: { id_hotelId: { id: roomId, hotelId } },
-            select: { id: true, number: true, isActive: true },
+            select: { id: true, number: true, status: true, isActive: true },
           });
           if (!targetRoom) throw new ReservationUpdateError("Room not found in this hotel.", 404);
           if (!targetRoom.isActive) {
             throw new ReservationUpdateError("That room is no longer part of the active hotel inventory.");
           }
+          if (targetRoom.status === "OUT_OF_ORDER" && roomId !== rooms[0].roomId) {
+            throw new ReservationUpdateError(`Room ${targetRoom.number} is out of order. Choose another room.`, 409);
+          }
 
-          const existing = await tx.reservationRoom.findMany({
-            where: {
-              roomId,
-              reservation: {
-                hotelId,
-                id: { not: reservation.id },
-                status: { in: [...ROOM_BLOCKING_RESERVATION_STATUSES] },
-              },
-            },
-            include: { reservation: true },
+          // Include all links to the room, not just relation-join matches: an
+          // inconsistent assignment must not make occupied inventory look free.
+          const existingLinks = await tx.reservationRoom.findMany({
+            where: { roomId, reservationId: { not: reservation.id } },
+            select: { reservationId: true, hotelId: true },
           });
-          const conflict = existing.find((reservationRoom) =>
-            rangesOverlap(
-              checkIn,
-              checkOut,
-              reservationRoom.reservation.checkInDate,
-              reservationRoom.reservation.checkOutDate
-            )
+          const existingReservations = await tx.reservation.findMany({
+            where: { hotelId, id: { in: existingLinks.map(link => link.reservationId) } },
+            select: { id: true, status: true, checkInDate: true, checkOutDate: true, code: true },
+          });
+          const existingById = new Map(existingReservations.map(item => [item.id, item]));
+          if (existingLinks.some(link => link.hotelId !== hotelId || !existingById.has(link.reservationId))) {
+            throw new ReservationUpdateError("Room reservation links are inconsistent. Review the records before changing this reservation.", 409);
+          }
+          const conflict = existingReservations.find(item =>
+            (ROOM_BLOCKING_RESERVATION_STATUSES as readonly string[]).includes(item.status) &&
+            rangesOverlap(checkIn, checkOut, item.checkInDate, item.checkOutDate)
           );
           if (conflict) {
             throw new ReservationUpdateError(
-              `Room ${targetRoom.number} is already booked for part of those dates (${conflict.reservation.code}).`,
+              `Room ${targetRoom.number} is already booked for part of those dates (${conflict.code}).`,
               409
             );
           }
@@ -229,7 +324,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           const datesChanged =
             checkIn.getTime() !== reservation.checkInDate.getTime() ||
             checkOut.getTime() !== reservation.checkOutDate.getTime();
-          const roomChanged = roomId !== reservation.rooms[0].roomId;
+          const roomChanged = roomId !== rooms[0].roomId;
 
           await tx.reservation.update({
             where: { id_hotelId: { id: reservation.id, hotelId } },
@@ -237,7 +332,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           });
           if (roomChanged) {
             await tx.reservationRoom.update({
-              where: { id: reservation.rooms[0].id },
+              where: { id: rooms[0].id },
               data: { roomId },
             });
           }
@@ -266,7 +361,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
                   previousCheckOutDate: reservation.checkOutDate.toISOString(),
                   checkInDate: checkIn.toISOString(),
                   checkOutDate: checkOut.toISOString(),
-                  previousRoomId: reservation.rooms[0].roomId,
+                  previousRoomId: rooms[0].roomId,
                   roomId,
                 },
               },
@@ -275,14 +370,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
             );
           }
 
-          return {
+          return save({
             id: reservation.id,
             status: reservation.status,
             checkInDate: checkIn.toISOString(),
             checkOutDate: checkOut.toISOString(),
             roomId,
             pricingNeedsReview,
-          };
+          });
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -291,7 +386,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       )
     );
 
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof ReservationUpdateError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
@@ -307,7 +402,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const tenant = await getTenantFromRoute();
   if (tenant instanceof NextResponse) return tenant;
@@ -317,6 +412,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
 
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   const hotelId = tenant.hotelId;
 

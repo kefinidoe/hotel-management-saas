@@ -15,6 +15,7 @@ export const HotelRole = {
 export const MembershipStatus = {
   ACTIVE: "ACTIVE",
   SUSPENDED: "SUSPENDED",
+  INVITED: "INVITED",
 } as const;
 
 export const PlatformRole = {
@@ -77,7 +78,7 @@ vi.doMock("@prisma/client", () => ({
   HotelStatus,
   SubscriptionStatus,
   BillingInterval,
-  Prisma: {},
+  Prisma: { TransactionIsolationLevel: { RepeatableRead: "RepeatableRead" } },
 }));
 
 let mockTenantContext: any = null;
@@ -188,6 +189,7 @@ function resetDB(): DBState {
 
 vi.doMock("@/lib/prisma", () => ({
   prisma: {
+    auditLog: { findMany: async () => [] },
     hotel: { findUnique: async ({ where }: any) => where.id === "hotel-a" ? { id: "hotel-a", status: "ACTIVE" } : null },
     user: {
       findUnique: async ({ where }: any) => {
@@ -340,7 +342,7 @@ vi.doMock("@/lib/prisma", () => ({
         // The test double cannot exercise PostgreSQL advisory locks, but it does
         // execute the real quota check and its writes through this transaction client.
         $queryRaw: async () => [],
-        auditLog: { create: async ({ data }: any) => ({ ...data }) },
+        auditLog: { findMany: async () => [], create: async ({ data }: any) => ({ ...data }) },
         user: {
           create: async ({ data }: any) => {
             const id = data.id || `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -358,6 +360,9 @@ vi.doMock("@/lib/prisma", () => ({
           },
         },
         hotelMembership: {
+          findMany: async ({ where }: any) => Array.from(db.memberships.values())
+            .filter(m => (!where.hotelId || m.hotelId === where.hotelId) && (!where.status || m.status === where.status))
+            .map(m => ({ ...m, user: db.users.get(m.userId) })),
           findFirst: async ({ where }: any) => {
             const membership = db.memberships.get(where.id);
             return membership?.hotelId === where.hotelId ? membership : null;
@@ -658,6 +663,25 @@ describe("Phase 5: Multi-Tenant Staff Management", () => {
       expect(db.memberships.get("mem-a-recep").role).toBe("RECEPTIONIST");
     });
 
+    it("prevents administrators from suspending an owner even if another owner exists", async () => {
+      mockTenantContext = { hotelId: "hotel-a", userId: "user-admin", role: "HOTEL_ADMIN" };
+      db.memberships.set("owner-two", { id: "owner-two", hotelId: "hotel-a", userId: "user-two", role: "HOTEL_OWNER", status: "ACTIVE" });
+      for (const body of [{ status: "SUSPENDED" }, { isActive: false }, { status: "INVITED" }, { department: "Other" }]) {
+        const response = await patchStaffRoute(new Request("http://localhost:3000/api/staff/mem-a-owner", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id: "mem-a-owner" }) });
+        expect(response.status).toBe(403);
+      }
+      expect(db.memberships.get("mem-a-owner").status).toBe("ACTIVE");
+    });
+    it("does not let the only owner self-lock using INVITED", async () => {
+      const response = await patchStaffRoute(new Request("http://localhost:3000/api/staff/mem-a-owner", { method: "PATCH", body: JSON.stringify({ status: "INVITED" }) }), { params: Promise.resolve({ id: "mem-a-owner" }) });
+      expect(response.status).toBe(400);
+      expect(db.memberships.get("mem-a-owner").status).toBe("ACTIVE");
+    });
+    it("rejects stale hotel or actor context before changing membership", async () => {
+      const response = await patchStaffRoute(new Request("http://localhost:3000/api/staff/mem-a-recep", { method: "PATCH", headers: { "x-expected-hotel-id": "hotel-b" }, body: JSON.stringify({ role: "WAITER" }) }), { params: Promise.resolve({ id: "mem-a-recep" }) });
+      expect(response.status).toBe(409);
+      expect(db.memberships.get("mem-a-recep").role).toBe("RECEPTIONIST");
+    });
     it("prevents self-demotion or self-deactivation", async () => {
       const req = new Request("http://localhost:3000/api/staff/mem-a-owner", {
         method: "PATCH",

@@ -1,7 +1,9 @@
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
+import { hotelBusinessDay } from "@/lib/business-day";
 import { DurableMutationProvider } from "@/components/recovery/DurableMutationProvider";
 import { prisma } from "@/lib/prisma";
+import { assertInventoryItemsFinite, assertInventoryDailyTotalsFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
 import { getStockStatus } from "@/lib/inventory";
 import InventoryClient from "@/components/inventory/InventoryClient";
 import { requirePageRole } from "@/lib/page-auth";
@@ -12,31 +14,41 @@ export const dynamic = "force-dynamic";
 export default async function InventoryPage() {
   const tenant = await requirePageRole(ROLE_GROUPS.MANAGEMENT, "INVENTORY");
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const { instantStart: startOfToday, instantEnd: endOfToday } = hotelBusinessDay(tenant.hotel.timezone);
 
-  const [items, todaysMovements, todaysPurchases] = await Promise.all([
-    prisma.inventoryItem.findMany({
-      where: { hotelId: tenant.hotelId },
+  const readSnapshot = () => prisma.$transaction(async tx => {
+    await assertInventoryItemsFinite(tx, tenant.hotelId, false);
+    await assertInventoryDailyTotalsFinite(tx, tenant.hotelId, startOfToday, endOfToday);
+    return Promise.all([
+    tx.inventoryItem.findMany({
+      where: { hotelId: tenant.hotelId, isActive: true },
       orderBy: { name: "asc" },
     }),
-    prisma.stockMovement.findMany({
+    tx.stockMovement.findMany({
       where: {
         hotelId: tenant.hotelId,
         inventoryItem: { is: { hotelId: tenant.hotelId } },
-        createdAt: { gte: startOfToday },
+        createdAt: { gte: startOfToday, lt: endOfToday },
         type: { in: ["MEAL_SALE", "WASTAGE"] },
       },
       include: { inventoryItem: true },
     }),
-    prisma.purchase.findMany({
+    tx.purchase.findMany({
       where: {
         hotelId: tenant.hotelId,
         inventoryItem: { is: { hotelId: tenant.hotelId } },
-        purchaseDate: { gte: startOfToday },
+        purchaseDate: { gte: startOfToday, lt: endOfToday },
       },
     }),
-  ]);
+    ]);
+  }, { isolationLevel: "RepeatableRead" });
+  let snapshot: Awaited<ReturnType<typeof readSnapshot>>;
+  try { snapshot = await readSnapshot(); }
+  catch (error) {
+    if (error instanceof InvalidInventoryReadError) return <div role="alert"><h1>Inventory unavailable</h1><p>Inventory contains invalid numeric data. Contact an administrator for investigation before relying on stock or totals.</p></div>;
+    throw error;
+  }
+  const [items, todaysMovements, todaysPurchases] = snapshot;
 
   const initialItems = items.map((item) => {
     const currentStock = Number(item.currentStock);
@@ -92,5 +104,5 @@ export default async function InventoryPage() {
     todaysPurchases: todaysPurchasesValue,
   };
 
-  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><InventoryClient initialItems={initialItems} kpis={kpis} /></DurableMutationProvider>;
+  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><InventoryClient currency={tenant.hotel.currency} initialItems={initialItems} kpis={kpis} hotelId={tenant.hotelId} actorId={tenant.userId} /></DurableMutationProvider>;
 }

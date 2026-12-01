@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, FileSpreadsheet, FileText, RefreshCw } from "lucide-react";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
@@ -33,6 +33,8 @@ type BookingRow = {
   totalBilled: number;
   amountPaid: number;
   balance: number;
+  balanceDue: number;
+  creditBalance: number;
   folioCount: number;
   foliosClosed: boolean;
 };
@@ -163,10 +165,10 @@ function toInputDate(date: Date) {
 }
 
 function formatMoney(value: number) {
-  return `KSh ${value.toLocaleString("en-KE", {
+  return value.toLocaleString("en-KE", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  })}`;
+  });
 }
 
 function formatDate(value: string) {
@@ -472,25 +474,39 @@ export default function ReportsClient() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
   const [loading, setLoading] = useState(true);
+  const requestRef = useRef<{ generation: number; controller: AbortController | null }>({ generation: 0, controller: null });
 
   function load(selectedStart: string, selectedEnd: string) {
+    requestRef.current.controller?.abort();
+    const controller = new AbortController();
+    const generation = ++requestRef.current.generation;
+    requestRef.current.controller = controller;
     setError(null);
+    setExportError(null);
+    // Never allow a previous period to be exported while a new one is pending
+    // or after it fails. Abort alone is insufficient if a response is cached or
+    // a fetch implementation resolves despite cancellation.
+    setData(null);
     setLoading(true);
-    fetch(`/api/reports?start=${encodeURIComponent(selectedStart)}&end=${encodeURIComponent(selectedEnd)}`)
+    fetch(`/api/reports?start=${encodeURIComponent(selectedStart)}&end=${encodeURIComponent(selectedEnd)}`, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(body.error || "Could not load the report.");
         }
-        return response.json();
+        const result: unknown = await response.json();
+        if (!result || typeof result !== "object" || !("range" in result) || !result.range || typeof result.range !== "object" || !("startDate" in result.range) || !("endDate" in result.range) || result.range.startDate !== selectedStart || result.range.endDate !== selectedEnd) throw new Error("The report response does not match the selected date range.");
+        return result as ReportData;
       })
-      .then(setData)
-      .catch((loadError) => setError(loadError.message))
-      .finally(() => setLoading(false));
+      .then((result) => { if (requestRef.current.generation === generation) setData(result); })
+      .catch((loadError: unknown) => { if (requestRef.current.generation === generation && !controller.signal.aborted) setError(loadError instanceof Error ? loadError.message : "Could not load the report."); })
+      .finally(() => { if (requestRef.current.generation === generation) setLoading(false); });
   }
 
   useEffect(() => {
+    const requests = requestRef.current;
     load(start, end);
+    return () => { requests.generation++; requests.controller?.abort(); };
     // Load the default range only once. Date changes are applied explicitly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -616,6 +632,7 @@ export default function ReportsClient() {
         )}
       </div>
 
+      <p className="text-xs text-text-secondary mb-4" role="note">Amounts have no currency label because historical transaction currency is not reliably recorded. Totals do not establish that all entries use the same currency. Records with inconsistent hotel links may be excluded, so investigate incomplete history before relying on these reports.</p>
       <div className="flex flex-wrap items-end gap-3 mb-5">
         <div className="flex flex-wrap gap-2">
           <button onClick={() => applyPreset("week")} className="btn-secondary text-xs">
@@ -702,10 +719,10 @@ export default function ReportsClient() {
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
                 <StatCard label="Revenue Billed" value={formatMoney(data.billedTotal)} />
-                <StatCard label="Cash Collected" value={formatMoney(data.collectedTotal)} tone="success" />
+                <StatCard label="Net Payment Entries" value={formatMoney(data.collectedTotal)} tone="success" />
                 <StatCard label="Approved Expenses" value={formatMoney(data.expensesTotal)} tone="danger" />
                 <StatCard
-                  label="Net Cash Flow"
+                  label="Net Payments Less Approved Expenses"
                   value={formatMoney(data.netCashFlow)}
                   tone={data.netCashFlow >= 0 ? "success" : "danger"}
                 />
@@ -725,7 +742,7 @@ export default function ReportsClient() {
                   )}
                 </ChartCard>
 
-                <ChartCard title="Cash Collected by Method">
+                <ChartCard title="Net Payment Entries by Method">
                   {data.collected.length === 0 ? (
                     <EmptyChart message="No completed payments in this period." />
                   ) : (
@@ -742,7 +759,7 @@ export default function ReportsClient() {
                 <div className="card">
                   <h3 className="mb-3">Revenue Billed</h3>
                   <p className="text-xs text-text-muted mb-3">
-                    Charges posted in this period. This is different from cash collected.
+                    Charges posted in this period differ from net payment entries. Reversals are not proof of an external refund.
                   </p>
                   <div className="space-y-2">
                     {data.billed.map((item) => (
@@ -756,7 +773,7 @@ export default function ReportsClient() {
                 </div>
 
                 <div className="card">
-                  <h3 className="mb-3">Collected by Method</h3>
+                  <h3 className="mb-3">Net Payment Entries by Method</h3>
                   <div className="space-y-2">
                     {data.collected.map((item) => (
                       <div key={item.method} className="flex justify-between gap-3 text-sm">
@@ -787,15 +804,16 @@ export default function ReportsClient() {
           {activeTab === "bookings" && (
             <div className="space-y-6">
               <p className="text-xs text-text-muted">
-                Includes every stay that overlaps the selected dates. Spend and payment columns show the booking&apos;s complete folio history.
+                Includes every stay that overlaps the selected dates. Spend and payment columns show the booking&apos;s complete folio history. Debt and credit are summed separately per folio; net payments include reversals and do not prove disbursement. Booked and cancelled estimates use assigned room rates and stay length less discount, not frozen pricing, meals, taxes or separately priced extensions. Room types are current assignments, not historical tariff evidence.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
                 <StatCard label="Bookings" value={data.bookingSummary.totalBookings.toLocaleString()} />
-                <StatCard label="Booked Accommodation" value={formatMoney(data.bookingSummary.bookedAccommodation)} note="Excludes cancelled" />
-                <StatCard label="Cancelled Amount" value={formatMoney(data.bookingSummary.cancelledAccommodation ?? 0)} tone="danger" />
+                <StatCard label="Booked Room Estimate" value={formatMoney(data.bookingSummary.bookedAccommodation)} note="Excludes cancelled; not frozen price" />
+                <StatCard label="Cancelled Room Estimate" value={formatMoney(data.bookingSummary.cancelledAccommodation ?? 0)} tone="danger" />
                 <StatCard label="Total Guest Spend" value={formatMoney(data.bookingSummary.totalBilled)} />
-                <StatCard label="Amount Paid" value={formatMoney(data.bookingSummary.amountPaid)} tone="success" />
+                <StatCard label="Net Payments" value={formatMoney(data.bookingSummary.amountPaid)} tone="success" />
                 <StatCard label="Balance Due" value={formatMoney(data.bookingSummary.balanceDue)} tone="warning" />
+                <StatCard label="Guest Credit" value={formatMoney(data.bookingSummary.creditBalance)} />
               </div>
 
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -820,14 +838,15 @@ export default function ReportsClient() {
                           <th className="py-2 pr-4">Guest</th>
                           <th className="py-2 pr-4">Stay / Rooms</th>
                           <th className="py-2 pr-4">Status</th>
-                          <th className="py-2 pr-4 text-right">Booked</th>
-                          <th className="py-2 pr-4 text-right">Cancelled</th>
+                          <th className="py-2 pr-4 text-right">Booked Estimate</th>
+                          <th className="py-2 pr-4 text-right">Cancelled Estimate</th>
                           <th className="py-2 pr-4 text-right">Accommodation</th>
                           <th className="py-2 pr-4 text-right">Restaurant</th>
                           <th className="py-2 pr-4 text-right">Other</th>
                           <th className="py-2 pr-4 text-right">Total Spend</th>
-                          <th className="py-2 pr-4 text-right">Paid</th>
-                          <th className="py-2 text-right">Balance</th>
+                          <th className="py-2 pr-4 text-right">Net Payments</th>
+                          <th className="py-2 pr-4 text-right">Folio Debt</th>
+                          <th className="py-2 text-right">Folio Credit</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -861,9 +880,10 @@ export default function ReportsClient() {
                             <td className="py-3 pr-4 text-right">{formatMoney(booking.otherSpent)}</td>
                             <td className="py-3 pr-4 text-right font-medium">{formatMoney(booking.totalBilled)}</td>
                             <td className="py-3 pr-4 text-right text-success">{formatMoney(booking.amountPaid)}</td>
-                            <td className={`py-3 text-right font-medium ${booking.balance > 0 ? "text-danger" : ""}`}>
-                              {formatMoney(booking.balance)}
+                            <td className={`py-3 pr-4 text-right font-medium ${booking.balanceDue > 0 ? "text-danger" : ""}`}>
+                              {formatMoney(booking.balanceDue)}
                             </td>
+                            <td className="py-3 text-right">{formatMoney(booking.creditBalance)}</td>
                           </tr>
                         ))}
                       </tbody>

@@ -399,6 +399,8 @@ describe("charge-to-room retry and recovery (mocked cross-tab simulations; not b
       idempotencyKey: payNowAttempt.idempotencyKey,
       requestFingerprint: fingerprint,
       matchesFingerprint: true,
+      paymentMethodId: payNowAttempt.paymentMethodId,
+      reference: (payNowAttempt.reference ?? "").trim(),
       status: "COMPLETED",
       paymentId: "payment-1",
       folioId: "folio-1",
@@ -413,6 +415,9 @@ describe("charge-to-room retry and recovery (mocked cross-tab simulations; not b
     expect(isConfirmedPayNowStatusResponse({ ...status, requestFingerprint: "b".repeat(64) }, payNowAttempt, fingerprint)).toBe(false);
     expect(isConfirmedPayNowStatusResponse({ ...status, requestFingerprint: undefined }, payNowAttempt, fingerprint)).toBe(false);
     expect(isConfirmedPayNowStatusResponse({ ...status, matchesFingerprint: false }, payNowAttempt, fingerprint)).toBe(false);
+    expect(isConfirmedPayNowStatusResponse({ ...status, paymentMethodId: "other" }, payNowAttempt, fingerprint)).toBe(false);
+    expect(isConfirmedPayNowStatusResponse({ ...status, reference: "changed" }, payNowAttempt, fingerprint)).toBe(false);
+    expect(isConfirmedPayNowStatusResponse({ ...status, reference: undefined }, payNowAttempt, fingerprint)).toBe(false);
     for (const paymentStatus of ["PENDING", "FAILED", "REFUNDED", "CANCELLED", "UNKNOWN"]) {
       expect(isConfirmedPayNowStatusResponse({ ...status, status: paymentStatus }, payNowAttempt, fingerprint)).toBe(false);
     }

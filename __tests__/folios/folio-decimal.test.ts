@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folioTotalsExact } from "@/lib/billing";
+import { financialJsonTotals, FinancialPrecisionError, folioTotalsExact } from "@/lib/billing";
 
 describe("exact folio arithmetic", () => {
   it("sums fractional amounts and reversals without binary float arithmetic", () => {
@@ -8,5 +8,9 @@ describe("exact folio arithmetic", () => {
     expect(totals.paid.toString()).toBe("0.2");
     expect(totals.balance.toString()).toBe("1.105");
     expect(totals.balance.lt("1.106")).toBe(true);
+  });
+  it("rejects a total that cannot round trip through the JSON number contract", () => {
+    expect(() => financialJsonTotals(folioTotalsExact(["90071992547409.91"], []))).toThrow(FinancialPrecisionError);
+    expect(financialJsonTotals(folioTotalsExact(["100.01"], ["0.01"]))).toEqual({ required: 100.01, paid: 0.01, balance: 100 });
   });
 });

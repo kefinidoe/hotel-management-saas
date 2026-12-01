@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import {
   getBandForRoomCount,
   calculateBandPricing,
+  normaliseBillingCurrency,
   BandPricingCalculation,
   RoomBand,
   SaaSModule,
@@ -466,18 +467,9 @@ export async function getOrBootstrapSubscription(hotelId: string): Promise<Hotel
 
   let hotel: any;
   try {
-    if (typeof (prisma as any).hotel?.findUnique !== "function") {
-      throw new Error("Hotel storage unavailable");
-    }
-    hotel = await (prisma as any).hotel.findUnique({
-      where: { id: hotelId },
-      select: { id: true, status: true, createdAt: true, currency: true },
-    });
-    if (!hotel) throw new SubscriptionStatusUnavailableError("Hotel was not found while checking its subscription.");
-  } catch (error) {
-    if (error instanceof SubscriptionStatusUnavailableError) throw error;
-    throw new SubscriptionStatusUnavailableError("Hotel status could not be verified safely.");
-  }
+    hotel = await prisma.hotel.findUnique({ where: { id: hotelId }, select: { id: true, status: true, createdAt: true, currency: true } });
+  } catch { throw new SubscriptionStatusUnavailableError("Hotel lifecycle status is unavailable."); }
+  if (!hotel) throw new SubscriptionStatusUnavailableError("Hotel not found.");
 
   if (!sub) {
     let activeRoomsCount: number;
@@ -505,7 +497,9 @@ export async function getOrBootstrapSubscription(hotelId: string): Promise<Hotel
       hotel.status === HotelStatus.SUSPENDED ? SubscriptionStatus.SUSPENDED :
       hotel.status === HotelStatus.CANCELLED ? SubscriptionStatus.CANCELLED :
       SubscriptionStatus.TRIALING;
-    const currency = hotel.currency || "KES";
+    // Subscription schedule is KES/USD even when hotel operations use EUR,
+    // GBP, etc. Never attach a KES list price to another currency code.
+    const currency = normaliseBillingCurrency(hotel.currency);
     const amount = currency === "USD" ? targetBand.monthlyPriceUSD : targetBand.monthlyPriceKES;
     const createPayload = {
       hotelId,
@@ -543,12 +537,20 @@ export async function getOrBootstrapSubscription(hotelId: string): Promise<Hotel
   if (!sub || sub.hotelId !== hotelId || !knownPlan || !sub.id) {
     throw new SubscriptionStatusUnavailableError("Subscription record is incomplete or invalid.");
   }
-  const evaluation = evaluateSubscriptionStatus({
+  let evaluation = evaluateSubscriptionStatus({
     status: sub.status,
     hotelStatus: hotel.status,
     trialEndsAt: sub.trialEndsAt,
     currentPeriodEndsAt: sub.currentPeriodEndsAt,
   });
+  // During legacy divergence, the more restrictive hotel lifecycle wins; never
+  // let a live subscription bypass a hotel suspension or cancellation.
+  if (hotel.status === HotelStatus.SUSPENDED || hotel.status === HotelStatus.CANCELLED) {
+    evaluation = { effectiveStatus: hotel.status, isOperational: false, isOverdue: false, daysRemaining: null };
+  } else if (hotel.status === HotelStatus.TRIALING && (sub.status === SubscriptionStatus.ACTIVE || sub.status === SubscriptionStatus.PAST_DUE)) {
+    const trial = evaluateSubscriptionStatus({ status: SubscriptionStatus.TRIALING, trialEndsAt: sub.trialEndsAt });
+    if (!trial.isOperational || (sub.status === SubscriptionStatus.ACTIVE && evaluation.isOperational)) evaluation = trial;
+  }
   const trialStartsAt = sub.trialStartsAt ? new Date(sub.trialStartsAt) : null;
   const currentPeriodStartsAt = sub.currentPeriodStartsAt ? new Date(sub.currentPeriodStartsAt) : null;
   if (!trialStartsAt || !currentPeriodStartsAt || !Number.isFinite(trialStartsAt.getTime()) || !Number.isFinite(currentPeriodStartsAt.getTime())) {
@@ -573,7 +575,7 @@ export async function getOrBootstrapSubscription(hotelId: string): Promise<Hotel
     suspensionReason: sub.suspensionReason ?? null,
     billingInterval: sub.billingInterval || BillingInterval.MONTHLY,
     amount: typeof sub.amount === "number" ? sub.amount : Number(sub.amount) || 0,
-    currency: sub.currency || "KES",
+    currency: typeof sub.currency === "string" ? sub.currency : "",
   };
 }
 
@@ -916,6 +918,11 @@ export async function getBillableRoomBreakdown(hotelId: string): Promise<Billabl
  */
 export async function getHotelUsageAndSubscription(hotelId: string) {
   const sub = await getOrBootstrapSubscription(hotelId);
+  // Historical subscriptions with an unsupported currency cannot be safely
+  // relabelled or converted from the current hotel setting. Withhold quotes.
+  if (sub.currency !== "KES" && sub.currency !== "USD") {
+    throw new SubscriptionStatusUnavailableError("Subscription billing currency is unsupported; investigate before quoting.");
+  }
   const [breakdown, staffCount, reservationCount] = await Promise.all([
     getBillableRoomBreakdown(hotelId),
     prisma.hotelMembership.count({ where: { hotelId, status: "ACTIVE" } }),

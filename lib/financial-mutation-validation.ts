@@ -52,7 +52,7 @@ const paymentMoney = numberInput.refine(value => {
     return amount.isFinite() && amount.gt(0) && amount.decimalPlaces() <= 2 && amount.lte("99999999.99");
   } catch { return false; }
 }, "Enter a positive amount with at most two decimal places.");
-export const paymentSchema = z.strictObject({ folioId: id, paymentMethodId: id, amount: paymentMoney, reference: paymentReferenceSchema, idempotencyKey: z.string().optional(), cashierId: z.unknown().optional(), hotelId: z.unknown().optional(), status: z.unknown().optional() });
+export const paymentSchema = z.strictObject({ folioId: id, paymentMethodId: id, amount: paymentMoney, reference: paymentReferenceSchema, closedFolioSettlement: z.strictObject({ reason: z.string().trim().min(5).max(2000) }).optional(), idempotencyKey: z.string().optional(), cashierId: z.unknown().optional(), hotelId: z.unknown().optional(), status: z.unknown().optional() });
 export const chargeSchema = z.strictObject({ ...posCommon, folioId: id });
 export const payNowSchema = z.strictObject({ ...posCommon, paymentMethodId: id, customerName: optionalText, customerPhone: optionalText, reference: paymentReferenceSchema });
 export const expenseSchema = z.strictObject({ category: id, description: z.string().trim().min(1).max(2000), amount: money, paymentMethod: id, supplier: optionalText, reference: optionalText, status: z.enum(["PENDING_APPROVAL", "APPROVED", "REJECTED"]).optional() });

@@ -49,7 +49,8 @@ function client(
   rows: Rows = {},
   options: { hide?: string[]; fail?: Record<string, Error>; record?: { hotelIds: (string | undefined)[] } } = {}
 ) {
-  const source: Record<string, unknown> = {};
+  // Simulated integrity query; native PostgreSQL fixture validates SQL.
+  const source: Record<string, unknown> = { $queryRaw: async () => [{ invalid: false }] };
   for (const model of PRICING_MODEL_DELEGATES) {
     if (options.hide?.includes(model)) continue;
     source[model] = {

@@ -678,6 +678,20 @@ describe("Phase 6: Platform Administration & Hotel Lifecycle", () => {
   });
 
   describe("4. Hotel Lifecycle Transitions & Accountability", () => {
+    it.each(["FUTURE_STATUS"])("does not overwrite an unknown newer subscription status %s", async (status) => {
+      mockSession = { user: { id: "user-super-admin" } };
+      subscriptionStatuses.set("hotel-alpha", status);
+      const req = new Request("http://localhost/api/platform/hotels/hotel-alpha/status", {
+        method: "PATCH", body: JSON.stringify({ status: "ACTIVE", reason: "Review account" }),
+      });
+      const response = await updateHotelStatus(req, { params: Promise.resolve({ id: "hotel-alpha" }) });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: "SUBSCRIPTION_REVIEW_REQUIRED" });
+      expect(subscriptionStatuses.get("hotel-alpha")).toBe(status);
+      expect(hotels.get("hotel-alpha")?.status).toBe("ACTIVE");
+      expect(auditLogs).toHaveLength(0);
+    });
+
     it("suspends an ACTIVE hotel with explicit confirmation and reason, generating audit log", async () => {
       mockSession = { user: { id: "user-super-admin" } };
       const req = new Request("http://localhost/api/platform/hotels/hotel-alpha/status", {

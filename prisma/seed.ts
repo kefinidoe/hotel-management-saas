@@ -24,9 +24,9 @@ function getInitialDemoPassword(): string {
   if (isUnitTestRuntime()) return generatePassword(24);
 
   const password = process.env.SAAS_DEMO_INITIAL_PASSWORD;
-  if (typeof password !== "string" || password.length < 16 || password.length > 200) {
+  if (typeof password !== "string" || password.length < 16 || Buffer.byteLength(password, "utf8") > 72) {
     throw new Error(
-      "Set SAAS_DEMO_INITIAL_PASSWORD to a unique 16-200 character password in the local process environment; it will not be logged."
+      "Set SAAS_DEMO_INITIAL_PASSWORD to a unique password of at least 16 characters and at most 72 UTF-8 bytes in the local process environment; it will not be logged."
     );
   }
   return password;

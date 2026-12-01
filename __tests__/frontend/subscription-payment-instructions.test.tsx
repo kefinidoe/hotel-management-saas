@@ -36,6 +36,10 @@ describe("subscription manual payment instructions", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("/api/subscription");
     expect(screen.getAllByText("$10").length).toBeGreaterThan(0);
+    expect(screen.getByText(/price schedule and discounts have not been approved/i)).toBeTruthy();
+    expect(screen.queryByText(/Save .*%/)).toBeNull();
+    expect(screen.queryByText(/Configurable Room Bands/)).toBeNull();
+    expect(screen.getByText(/Stored amount shown for reference/)).toBeTruthy();
     expect(screen.getByText("Not specified")).toBeTruthy();
     expect(screen.queryByText(/Automatic Monthly Renewal/)).toBeNull();
     expect(screen.queryByText(/Live automated billing/)).toBeNull();

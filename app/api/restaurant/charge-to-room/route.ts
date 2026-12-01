@@ -1,3 +1,4 @@
+import { advanceFinancialRevisionForFolio } from "@/lib/financial-revision";
 import { validateIdempotencyKey, validateFinancialMutation, chargeSchema } from "@/lib/financial-mutation-validation";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -6,12 +7,16 @@ import { prisma } from "@/lib/prisma";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
 import {
+  bindRoomChargeActor,
+  matchesRoomChargeIdentity,
+  cartTotal,
   cartTotalExact,
   computeChargeToRoomFingerprint,
   readCartRequest,
   resolveCartLines,
 } from "@/lib/restaurant";
 import { deductRecipeStock } from "@/lib/recipe-stock";
+import { isRecipeLockConflict } from "@/lib/recipe-menu-lock";
 import { syncLowStockAlerts } from "@/lib/notifications";
 
 type ChargeToRoomResult = {
@@ -120,6 +125,7 @@ async function resolveConcurrentResult(
   folioId: string,
   idempotencyKey: string,
   requestFingerprint: string,
+  actorId: string,
 ): Promise<NextResponse> {
   try {
     const winner = await findCommittedOrder(hotelId, idempotencyKey);
@@ -128,7 +134,7 @@ async function resolveConcurrentResult(
         winner.hotelId !== hotelId ||
         winner.idempotencyOperation !== "CHARGE_TO_ROOM" ||
         winner.folioId !== folioId ||
-        winner.requestFingerprint !== requestFingerprint
+        !matchesRoomChargeIdentity(winner.requestFingerprint, actorId, requestFingerprint)
       ) {
         return NextResponse.json(
           {
@@ -163,9 +169,10 @@ export async function POST(req: Request) {
 
   // Consistency guard only; authorization is still exclusively session-derived.
   const expectedTenantId = req.headers.get("x-expected-hotel-id");
-  if (expectedTenantId && expectedTenantId !== tenant.hotelId) {
+  const expectedActorId = req.headers.get("x-expected-actor-id");
+  if ((expectedTenantId && expectedTenantId !== tenant.hotelId) || (expectedActorId && expectedActorId !== tenant.userId)) {
     return NextResponse.json(
-      { error: "The active hotel changed. Refresh the POS before retrying this saved attempt.", code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" },
+      { error: "The active hotel or user changed. Refresh the POS before retrying this saved attempt.", code: "TENANT_CONTEXT_MISMATCH", outcome: "UNKNOWN" },
       { status: 409 },
     );
   }
@@ -247,7 +254,7 @@ export async function POST(req: Request) {
               existingOrder.hotelId !== hotelId ||
               existingOrder.idempotencyOperation !== "CHARGE_TO_ROOM" ||
               existingOrder.folioId !== folioId ||
-              existingOrder.requestFingerprint !== requestFingerprint
+              !matchesRoomChargeIdentity(existingOrder.requestFingerprint, tenant.userId, requestFingerprint)
             ) throw new ChargeToRoomConflictError();
 
             const replay = asChargeToRoomResult(existingOrder, idempotencyKey, requestFingerprint, true);
@@ -272,7 +279,7 @@ export async function POST(req: Request) {
               total: total.toFixed(2),
               idempotencyOperation: "CHARGE_TO_ROOM",
               idempotencyKey,
-              requestFingerprint,
+              requestFingerprint: bindRoomChargeActor(tenant.userId, requestFingerprint),
             },
           });
 
@@ -304,6 +311,8 @@ export async function POST(req: Request) {
             });
           }
 
+          await advanceFinancialRevisionForFolio(tx, hotelId, folio.id);
+
           await deductRecipeStock(tx, lines, `Charged to ${folio.guest.fullName}`, tenant.userId, hotelId);
 
           return {
@@ -321,7 +330,8 @@ export async function POST(req: Request) {
           if (
             error instanceof ChargeToRoomRejectedError ||
             error instanceof ChargeToRoomConflictError ||
-            (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(error.code))
+            error instanceof Prisma.PrismaClientKnownRequestError ||
+            isRecipeLockConflict(error)
           ) throw error;
           throw new ChargeToRoomRejectedError(error instanceof Error ? error.message : "Could not complete the room charge.");
         }
@@ -357,15 +367,15 @@ export async function POST(req: Request) {
       ) {
         // Missing/ambiguous metadata cannot prove this wasn't the idempotency
         // index. Resolve the committed winner or retain an UNKNOWN outcome.
-        return resolveConcurrentResult(hotelId, folioId, idempotencyKey, requestFingerprint);
+        return resolveConcurrentResult(hotelId, folioId, idempotencyKey, requestFingerprint, tenant.userId);
       }
       return NextResponse.json(
         { error: "A unique database constraint rejected the room charge.", code: "DATABASE_UNIQUE_CONSTRAINT_CONFLICT", outcome: "NOT_COMMITTED" },
         { status: 409 },
       );
     }
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
-      return resolveConcurrentResult(hotelId, folioId, idempotencyKey, requestFingerprint);
+    if (isRecipeLockConflict(error)) {
+      return resolveConcurrentResult(hotelId, folioId, idempotencyKey, requestFingerprint, tenant.userId);
     }
 
     return NextResponse.json(

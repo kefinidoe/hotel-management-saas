@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useInventoryHistory } from "./useInventoryHistory";
 import { formatQty } from "@/lib/inventory";
 
 type Movement = {
@@ -24,16 +24,20 @@ const TYPE_LABEL: Record<string, string> = {
   OPENING_BALANCE: "Opening Balance",
 };
 
-export default function MovementsTab() {
-  const [movements, setMovements] = useState<Movement[] | null>(null);
+function isMovement(value: unknown): value is Movement {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return [row.id, row.itemName, row.unit, row.type, row.userName].every(v => typeof v === "string") && (row.reference === null || typeof row.reference === "string") && [row.quantity, row.beforeQty, row.afterQty].every(v => typeof v === "number" && Number.isFinite(v)) && typeof row.createdAt === "string" && Number.isFinite(Date.parse(row.createdAt));
+}
 
-  useEffect(() => {
-    fetch("/api/stock-movements")
-      .then((r) => r.json())
-      .then(setMovements);
-  }, []);
+export default function MovementsTab() {
+  const { rows: movements, error, loading, load } = useInventoryHistory("/api/stock-movements", isMovement);
 
   return (
+    <div>
+      <p className="text-xs text-text-secondary mb-3">Showing up to 200 movements.</p>
+      {loading && <p role="status" className="mb-3 text-sm">Loading movements...</p>}
+      {error && <p role="alert" className="mb-3 text-sm text-danger">{error} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
     <div className="card overflow-x-auto p-0">
       <table className="w-full text-sm">
         <thead>
@@ -75,6 +79,7 @@ export default function MovementsTab() {
           )}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

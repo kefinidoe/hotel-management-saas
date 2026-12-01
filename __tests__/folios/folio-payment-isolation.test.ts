@@ -107,6 +107,7 @@ vi.doMock("@/lib/authz", () => ({
     return null;
   },
   ROLE_GROUPS: {
+    MANAGEMENT: [HotelRole.HOTEL_OWNER, HotelRole.HOTEL_ADMIN, HotelRole.HOTEL_MANAGER, HotelRole.MANAGER],
     ACCOMMODATION_PAYMENTS: [
       HotelRole.HOTEL_OWNER,
       HotelRole.HOTEL_ADMIN,
@@ -192,9 +193,11 @@ function createFreshTestDB(): TestDB {
     id: "fi-a-1",
     folioId: "folio-a-open",
     type: "ROOM_CHARGE",
+    createdAt: new Date("2026-11-01T10:00:00Z"),
     description: "Room 101 - 2 nights",
     quantity: 2,
     unitPrice: 5000,
+    taxRate: 0,
     total: 10000,
   });
   db.folios.set("folio-a-closed", {
@@ -223,9 +226,11 @@ function createFreshTestDB(): TestDB {
     id: "fi-b-1",
     folioId: "folio-b-open",
     type: "ROOM_CHARGE",
+    createdAt: new Date("2026-11-01T10:00:00Z"),
     description: "Room 201 - 1 night",
     quantity: 1,
     unitPrice: 8000,
+    taxRate: 0,
     total: 8000,
   });
 
@@ -238,10 +243,11 @@ vi.doMock("@/lib/prisma", () => ({
   prisma: {
     $transaction: async (fn: any) => {
       const tx = {
-        auditLog: { create: async ({ data }: { data: Record<string, unknown> }) => { db.auditEvents.push(data); return data; } },
+        auditLog: { create: async ({ data }: { data: Record<string, unknown> }) => { db.auditEvents.push(data); return data; }, findMany: async ({ where }: any) => db.auditEvents.filter((event: any) => event.hotelId === where.hotelId && event.action === where.action && event.entity === where.entity && (!where.userId || event.userId === where.userId) && (typeof where.entityId === "string" ? where.entityId === event.entityId : where.entityId.in.includes(event.entityId))) },
         $queryRaw: async (query: any, ...values: any[]) => {
           const parts = Array.isArray(query) ? query : [query];
           const rendered = parts.map((p: any, i: number) => `${p}${values[i] !== undefined ? values[i] : ""}`).join("");
+          if (rendered.includes("AS invalid")) return [{ invalid: false }];
           db.locks.push(rendered);
           return [{ locked: "1" }];
         },
@@ -367,6 +373,7 @@ vi.doMock("@/lib/prisma", () => ({
       };
       return await fn(tx);
     },
+    auditLog: { findMany: async ({ where }: any) => db.auditEvents.filter((event: any) => event.hotelId === where.hotelId && event.action === where.action && event.entity === where.entity && (!where.userId || event.userId === where.userId) && (typeof where.entityId === "string" ? where.entityId === event.entityId : where.entityId.in.includes(event.entityId))) },
     folio: {
       findUnique: async ({ where }: any) => {
         const id = where?.id_hotelId ? where.id_hotelId.id : where.id;
@@ -459,6 +466,39 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       expect(data.balance).toBe(10000);
       expect(data.isClosed).toBe(false);
       expect(data.items.length).toBe(1);
+      expect(data.items[0]).toMatchObject({ type: "ROOM_CHARGE", createdAt: "2026-11-01T10:00:00.000Z" });
+    });
+
+    it("preserves a completed reversal's original-payment link in financial history", async () => {
+      const base = { hotelId: "hotel-a", folioId: "folio-a-open", paymentMethodId: "pm-a-cash", status: "COMPLETED", reference: null, createdAt: new Date("2026-11-01T10:00:00Z") };
+      db.payments.set("original", { ...base, id: "original", amount: 100, reversalOfId: null });
+      db.payments.set("reversal", { ...base, id: "reversal", amount: -100, reversalOfId: "original", reversalReason: "Incorrect receipt", cashierId: "manager-1" });
+      const res = await getFolioById(new Request("http://localhost:3000/api/folios/folio-a-open"), { params: Promise.resolve({ id: "folio-a-open" }) });
+      const data = await res.json();
+      expect(data.paid).toBe(0);
+      expect(data.payments).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: "original", amount: 100, reversalOfId: null }),
+        expect.objectContaining({ id: "reversal", amount: -100, reversalOfId: "original", reversalReason: "Incorrect receipt", recordedById: "manager-1" }),
+      ]));
+    });
+
+    it("shows settlement audit to management only and never includes another hotel's audit", async () => {
+      const base = { hotelId: "hotel-a", folioId: "folio-a-open", paymentMethodId: "pm-a-cash", status: "COMPLETED", reference: null, createdAt: new Date("2026-11-01T10:00:00Z") };
+      db.payments.set("payment-a", { ...base, id: "payment-a", amount: 40, cashierId: "manager" });
+      db.auditEvents.push({ id: "audit-a", hotelId: "hotel-a", entity: "Payment", entityId: "payment-a", userId: "manager", action: "CLOSED_FOLIO_DEBT_PAYMENT_RECORDED", metadata: { reason: "Late payment" }, createdAt: new Date("2026-11-01T11:00:00Z") });
+      db.auditEvents.push({ id: "audit-b", hotelId: "hotel-b", entity: "Payment", entityId: "payment-a", userId: "other", action: "CLOSED_FOLIO_DEBT_PAYMENT_RECORDED", metadata: { reason: "Foreign" }, createdAt: new Date("2026-11-01T11:00:00Z") });
+      const get = () => getFolioById(new Request("http://localhost:3000/api/folios/folio-a-open"), { params: Promise.resolve({ id: "folio-a-open" }) });
+      expect((await (await get()).json()).settlementAudit).toBeNull();
+      mockCurrentTenant.role = HotelRole.MANAGER;
+      expect((await (await get()).json()).settlementAudit).toEqual({ truncated: false, events: [{ id: "audit-a", paymentId: "payment-a", actorId: "manager", reason: "Late payment", createdAt: "2026-11-01T11:00:00.000Z" }] });
+    });
+
+    it("shows non-completed payment status in history without including it in the balance", async () => {
+      db.payments.set("pending", { id: "pending", hotelId: "hotel-a", folioId: "folio-a-open", paymentMethodId: "pm-a-cash", status: "PENDING", reference: null, createdAt: new Date("2026-11-01T10:00:00Z"), amount: 100, reversalOfId: null });
+      const res = await getFolioById(new Request("http://localhost:3000/api/folios/folio-a-open"), { params: Promise.resolve({ id: "folio-a-open" }) });
+      const data = await res.json();
+      expect(data.paid).toBe(0); expect(data.balance).toBe(10000);
+      expect(data.payments).toEqual([expect.objectContaining({ id: "pending", status: "PENDING" })]);
     });
 
     it("Rejects unauthenticated requests to read folios", async () => {
@@ -602,6 +642,8 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       expect(res.status).toBe(400);
       const data = await res.json();
       expect(data.error).toContain("cannot exceed the outstanding balance");
+      expect(data.error).not.toContain("KSh");
+      expect(data.error).toContain("currency must be verified");
       expect(db.payments.size).toBe(0);
     });
 
@@ -619,7 +661,40 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       const res = await createPayment(req);
       expect(res.status).toBe(400);
       const data = await res.json();
-      expect(data.error).toBe("Payments cannot be added to a closed folio.");
+      expect(data.error).toBe("Payments cannot be added to a closed folio without an authorized settlement.");
+      expect(db.payments.size).toBe(0);
+    });
+
+    it("settles closed-folio debt partially with a durable key, audit and no reopening", async () => {
+      mockCurrentTenant.role = HotelRole.MANAGER;
+      db.folioItems.set("closed-charge", { id: "closed-charge", folioId: "folio-a-closed", total: "100.00" });
+      const request = (key: string, amount: number, reason = "Late bank payment") => new Request("http://localhost:3000/api/payments", {
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ folioId: "folio-a-closed", paymentMethodId: "pm-a-cash", amount, closedFolioSettlement: { reason } }),
+      });
+      const first = await createPayment(request("settlement-key-1", 40));
+      expect(first.status).toBe(201); expect(await first.json()).toMatchObject({ balance: 60 });
+      const replay = await createPayment(request("settlement-key-1", 40));
+      expect(await replay.json()).toMatchObject({ isIdempotentReplay: true, balance: 60 });
+      expect((await createPayment(request("settlement-key-1", 40, "Different reason"))).status).toBe(409);
+      expect((await createPayment(request("settlement-key-2", 61))).status).toBe(400);
+      const final = await createPayment(request("settlement-key-3", 60));
+      expect(final.status).toBe(201); expect(await final.json()).toMatchObject({ balance: 0 });
+      expect(db.payments.size).toBe(2); expect(db.folios.get("folio-a-closed").isClosed).toBe(true);
+      expect(db.auditEvents).toHaveLength(2);
+      expect(db.auditEvents[0]).toMatchObject({ action: "CLOSED_FOLIO_DEBT_PAYMENT_RECORDED" });
+    });
+
+    it("limits settlement to managers and closed tenant-owned folios", async () => {
+      const request = (folioId: string) => new Request("http://localhost:3000/api/payments", {
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "settlement-key" },
+        body: JSON.stringify({ folioId, paymentMethodId: "pm-a-cash", amount: 1, closedFolioSettlement: { reason: "Late payment" } }),
+      });
+      expect((await createPayment(request("folio-a-closed"))).status).toBe(403);
+      mockCurrentTenant.role = HotelRole.MANAGER;
+      expect((await createPayment(request("folio-b-open"))).status).toBe(404);
+      expect((await createPayment(request("folio-a-open"))).status).toBe(409);
+      expect((await createPayment(request("folio-a-closed"))).status).toBe(400); // no debt
       expect(db.payments.size).toBe(0);
     });
 
@@ -651,6 +726,13 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       expect(methods.some((m: any) => m.id === "pm-a-mpesa")).toBe(true);
       // Hotel B's card must NOT be present
       expect(methods.some((m: any) => m.id === "pm-b-card")).toBe(false);
+    });
+
+    it("rejects stale payment-method context and avoids caching successful reads", async () => {
+      const mismatch = await getPaymentMethods(new Request("http://localhost:3000/api/payment-methods", { headers: { "x-expected-hotel-id": "hotel-b" } }));
+      expect(mismatch.status).toBe(409); expect(mismatch.headers.get("cache-control")).toBe("no-store");
+      const valid = await getPaymentMethods(new Request("http://localhost:3000/api/payment-methods", { headers: { "x-expected-hotel-id": "hotel-a", "x-expected-actor-id": "user-cashier-a" } }));
+      expect(valid.status).toBe(200); expect(valid.headers.get("cache-control")).toBe("no-store");
     });
 
     it("rejects a payment without an idempotency key", async () => {
@@ -760,6 +842,19 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       expect(db.payments.size).toBe(initialPaymentCount + 1);
     });
 
+    it.each(["PENDING", "FAILED", "REFUNDED"])("does not report a %s idempotency record as a completed payment", async (status) => {
+      const body = { folioId: "folio-a-open", paymentMethodId: "pm-a-cash", amount: 500 };
+      const req = () => new Request("http://localhost:3000/api/payments", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "payment-in-flight" }, body: JSON.stringify(body) });
+      const first = await createPayment(req());
+      expect(first.status).toBe(201);
+      const { id } = await first.json();
+      db.payments.set(id, { ...db.payments.get(id), status });
+      const replay = await createPayment(req());
+      expect(replay.status).toBe(409);
+      expect((await replay.json()).error).toMatch(/not completed/i);
+      expect(db.payments.size).toBe(1);
+    });
+
     it("Compares references when replaying legacy payments without a fingerprint", async () => {
       db.payments.set("pay-legacy-idem", {
         id: "pay-legacy-idem",
@@ -770,6 +865,7 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
         reference: "LEGACY-REF",
         idempotencyKey: "legacy-idem-key",
         requestFingerprint: null,
+        cashierId: "user-cashier-a",
         status: "COMPLETED",
       });
 
@@ -884,6 +980,24 @@ describe("Phase 4: Multi-Tenant Folio, Payment & Billing Security Hardening", ()
       } finally {
         db.simulateP2002OnPaymentCreate = false;
       }
+    });
+
+    it("rejects a P2002 winner with altered row fields despite a matching fingerprint", async () => {
+      db.simulateP2002OnPaymentCreate = true;
+      db.simulateP2002WinnerOverrides = { amount: 499 };
+      const req = new Request("http://localhost:3000/api/payments", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "altered-winner-key" }, body: JSON.stringify({ folioId: "folio-a-open", paymentMethodId: "pm-a-cash", amount: 500 }) });
+      expect((await createPayment(req)).status).toBe(409);
+      expect(db.payments.size).toBe(1);
+    });
+
+    it("does not report a non-completed mocked P2002 winner as a successful payment", async () => {
+      db.simulateP2002OnPaymentCreate = true;
+      db.simulateP2002WinnerOverrides = { status: "PENDING" };
+      const req = new Request("http://localhost:3000/api/payments", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "pending-winner-key" }, body: JSON.stringify({ folioId: "folio-a-open", paymentMethodId: "pm-a-cash", amount: 500 }) });
+      const res = await createPayment(req);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/not completed/i);
+      expect(db.payments.size).toBe(1);
     });
 
     it("Mocked P2002 race rejects a mismatched concurrent payload", async () => {

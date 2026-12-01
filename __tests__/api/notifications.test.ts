@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
   requireModule: vi.fn(),
   findMany: vi.fn(),
+  findFirst: vi.fn(),
   count: vi.fn(),
   updateMany: vi.fn(),
   auditFindMany: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     notification: {
       findMany: mocks.findMany,
+      findFirst: mocks.findFirst,
       count: mocks.count,
       updateMany: mocks.updateMany,
     },
@@ -59,6 +61,7 @@ beforeEach(() => {
   mocks.requireRole.mockReturnValue(null);
   mocks.requireModule.mockResolvedValue(null);
   mocks.findMany.mockResolvedValue([]);
+  mocks.findFirst.mockResolvedValue(null);
   mocks.count.mockResolvedValue(0);
   mocks.updateMany.mockResolvedValue({ count: 0 });
 });
@@ -93,7 +96,7 @@ describe("notifications API", () => {
   it("never counts another user's targeted notification", async () => {
     await listNotifications();
     expect(mocks.count).toHaveBeenCalledWith({
-      where: { hotelId: "hotel-a", OR: [{ userId: null }, { userId: "user-a" }], isRead: false },
+      where: { hotelId: "hotel-a", OR: [{ userId: null }, { userId: "user-a", isRead: false }] },
     });
   });
 
@@ -114,15 +117,22 @@ describe("notifications API", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ updated: 3 });
     expect(mocks.updateMany).toHaveBeenCalledWith({
-      where: { hotelId: "hotel-a", OR: [{ userId: null }, { userId: "user-a" }], isRead: false },
+      where: { hotelId: "hotel-a", userId: "user-a", isRead: false },
       data: { isRead: true },
     });
+  });
+
+  it("does not mark any notifications when mark-all includes an unavailable broadcast", async () => {
+    mocks.findFirst.mockResolvedValue({ id: "broadcast" });
+    const response = await markNotifications(request({ all: true }));
+    expect(response.status).toBe(503);
+    expect(mocks.updateMany).not.toHaveBeenCalled();
   });
 
   it("scopes a single mark-read to the active hotel", async () => {
     await markNotifications(request({ id: "n1" }));
     expect(mocks.updateMany).toHaveBeenCalledWith({
-      where: { hotelId: "hotel-a", OR: [{ userId: null }, { userId: "user-a" }], id: "n1" },
+      where: { hotelId: "hotel-a", userId: "user-a", id: "n1" },
       data: { isRead: true },
     });
   });

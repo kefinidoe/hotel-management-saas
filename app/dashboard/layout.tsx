@@ -32,6 +32,8 @@ export default async function DashboardLayout({
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar
           userName={context.hotel.name}
+          hotelId={context.hotelId}
+          actorId={context.userId}
           logoUrl={context.hotel.logoUrl}
           userRole={context.role}
           isPlatformAdmin={context.isPlatformAdmin}

@@ -24,8 +24,8 @@ import clsx from "clsx";
 import Decimal from "decimal.js";
 
 function formatCurrencyAmount(amount: number, currency: string) {
-  const code = (currency || "KES").toUpperCase();
-  const symbol = code === "USD" ? "$" : "KSh ";
+  const code = (currency || "UNVERIFIED").toUpperCase();
+  const symbol = code === "USD" ? "$" : code === "KES" ? "KSh " : code === "UNVERIFIED" ? "Currency unverified " : `${code} `;
   const formatted = new Decimal(String(amount || 0))
     .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
     .toNumber()
@@ -99,10 +99,9 @@ export default function SubscriptionClient() {
   const { hotel, subscription, billableBreakdown, pricingSchedule, roomBands } = data;
   const lifecycle = data.lifecycle ?? null;
   const billingHistory: any[] = Array.isArray(data.billingHistory) ? data.billingHistory : [];
-
-  const subscriptionCurrency = (subscription?.currency || hotel?.currency || "KES").toUpperCase();
-  const isUSD = subscriptionCurrency === "USD";
-  const currencySymbol = isUSD ? "$" : "KSh ";
+  const billingCurrency = String(subscription?.currency || hotel?.currency || "KES").toUpperCase();
+  const isUSD = billingCurrency === "USD";
+  const currencySymbol = isUSD ? "$" : billingCurrency === "KES" ? "KSh " : `${billingCurrency} `;
 
   const activeRooms = billableBreakdown?.billableActiveRooms ?? 0;
   const maxRoomsInCurrentBand = subscription?.limits?.maxRooms;
@@ -389,7 +388,7 @@ export default function SubscriptionClient() {
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider flex items-center gap-1.5">
               <DollarSign size={15} className="text-primary-500" />
-              Effective Subscription Rate
+              Recorded Subscription Amount
             </span>
             {!isScheduleApproved && (
               <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
@@ -407,7 +406,7 @@ export default function SubscriptionClient() {
             </div>
             {!isScheduleApproved && (
               <p className="text-[11px] text-amber-700 font-medium mt-0.5">
-                Baseline rate pending executive approval
+                Stored amount shown for reference, not an approved price quote
               </p>
             )}
             <p className="text-xs text-text-muted mt-1">
@@ -605,6 +604,11 @@ export default function SubscriptionClient() {
         </div>
       </section>
 
+
+      {!isScheduleApproved && <div role="note" className="card p-5 border border-amber-200 bg-amber-50 text-amber-900 text-sm">
+        The price schedule and discounts have not been approved. No room-band price estimates are shown. Contact platform billing for confirmed terms; the stored amount above is not a quote.
+      </div>}
+      {isScheduleApproved && <>
       {/* BILLING INTERVAL TOGGLE & ANNUAL SAVINGS BANNER */}
       <div className="bg-gradient-to-r from-primary-50 via-surface to-primary-50 border border-primary-200 rounded-card p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
         <div>
@@ -865,6 +869,8 @@ export default function SubscriptionClient() {
         </div>
       </div>
 
+      </>}
+
       {/* HOW TO REQUEST A ROOM BAND CHANGE */}
       <div className="card p-5 border border-border rounded-card bg-surface space-y-3 shadow-sm">
         <div className="flex items-center gap-2">
@@ -938,7 +944,7 @@ export default function SubscriptionClient() {
             <p className="text-amber-800 leading-relaxed">
               {pricingSchedule?.notes || "Configurable baseline pricing schedule pending final business approval. Final prices to be set before commercial launch."}{" "}
               {!isScheduleApproved
-                ? "Prices displayed across all room bands are indicative estimates pending approval. Confirm the amount and currency with Platform Billing Support before paying."
+                ? "Room-band price estimates are withheld pending approval. Confirm the amount and currency with Platform Billing Support before paying."
                 : "Confirm your amount and currency with Platform Billing Support before paying. Payments are verified and recorded manually."}
             </p>
           </div>

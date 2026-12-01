@@ -4,8 +4,11 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
-import { pendingInvitationIds, recordInvitationCreated } from "@/lib/invitations";
+import { recordInvitationCreated } from "@/lib/invitations";
+import { loadStaffSnapshot } from "@/lib/staff-snapshot";
 import { HotelRole, MembershipStatus } from "@prisma/client";
+import { mutationFingerprint } from "@/lib/inventory-idempotency";
+import { checkStaffRequestContext } from "@/lib/staff-request-context";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PERMITTED_HOTEL_ROLES = Object.values(HotelRole);
@@ -29,30 +32,7 @@ export async function GET() {
     tenant.role === HotelRole.MANAGER;
 
   try {
-    const memberships = await prisma.hotelMembership.findMany({
-      where: {
-        hotelId: tenant.hotelId,
-        ...(isManagement ? {} : { status: MembershipStatus.ACTIVE }),
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            isActive: true,
-            lastLoginAt: true,
-            createdAt: true,
-          },
-        },
-      },
-      orderBy: {
-        user: { name: "asc" },
-      },
-    });
-
-    const pending = await pendingInvitationIds(memberships.map((m) => m.id));
+    const { memberships, invitations } = await loadStaffSnapshot(tenant.hotelId, isManagement);
 
     const result = memberships.map((m) => ({
       id: m.id,
@@ -63,7 +43,9 @@ export async function GET() {
       role: m.role,
       department: isManagement ? m.department : undefined,
       status: m.status,
-      invitationPending: pending.has(m.id),
+      invitationPending: !!invitations.get(m.id) && !invitations.get(m.id)!.expired,
+      invitationExpired: invitations.get(m.id)?.expired ?? false,
+      invitationVersion: invitations.get(m.id)?.version ?? null,
       isActive: m.user.isActive && m.status === MembershipStatus.ACTIVE,
       lastLoginAt: isManagement && m.user.lastLoginAt ? m.user.lastLoginAt.toISOString() : null,
       createdAt: m.createdAt.toISOString(),
@@ -89,6 +71,8 @@ export async function POST(req: Request) {
 
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS");
   if (blocked) return blocked;
+  const mismatch = checkStaffRequestContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   // Parse only to identify the rate-limit bucket; invalid attempts are still counted.
   const body: any = await readMutationBody(req);
@@ -147,7 +131,21 @@ export async function POST(req: Request) {
     );
   }
 
+  const key = (req.headers.get("idempotency-key") || "").trim();
+  const inviteOnly = req.headers.get("x-staff-create-intent") === "invite-existing";
+  if (key && (key.length < 4 || key.length > 128 || !inviteOnly || password !== "" || req.headers.get("x-expected-hotel-id") !== tenant.hotelId || req.headers.get("x-expected-actor-id") !== tenant.userId)) return NextResponse.json({ error: "Existing-account recovery requires valid context and no password." }, { status: 400 });
+  if (inviteOnly && !key) return NextResponse.json({ error: "Existing-account invitation recovery requires a key." }, { status: 400 });
+  const fingerprint = key ? mutationFingerprint(tenant.userId, { name, email, phone, role: requestedRole, department }) : null;
+  const where = { hotelId_operation_requestKey: { hotelId: tenant.hotelId, operation: "STAFF_INVITATION_CREATE", requestKey: key } };
+  const findReplay = async (client: any) => {
+    const previous = await client.inventoryRequest.findUnique({ where });
+    if (!previous) return null;
+    const result = previous.response;
+    if (previous.fingerprint !== fingerprint || previous.statusCode !== 202 || !result || typeof result !== "object" || Array.isArray(result) || typeof result.id !== "string" || !result.id || typeof result.userId !== "string" || !result.userId || result.status !== "SUSPENDED" || result.invitationPending !== true || typeof result.invitationVersion !== "string" || !result.invitationVersion || result.role !== requestedRole) throw new Error("INVITATION_CREATE_REPLAY_CONFLICT");
+    return result;
+  };
   try {
+    if (key) { const replay = await findReplay(prisma); if (replay) return NextResponse.json(replay, { status: 202 }); }
     // Check if user account already exists globally
     const existingUser = await prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
@@ -187,6 +185,12 @@ export async function POST(req: Request) {
       // lib/invitations.ts. Seat limits are enforced at acceptance, because an
       // invitation does not occupy a seat.
       const newMembership = await prisma.$transaction(async (tx) => {
+        if (key) {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${JSON.stringify([tenant.hotelId, "STAFF_INVITATION_CREATE", key])}))::text AS locked`;
+          const replay = await findReplay(tx); if (replay) return replay;
+          const active = await tx.user.findUnique({ where: { id: existingUser.id }, select: { isActive: true } });
+          if (!active?.isActive) throw new Error("INVITATION_ACCOUNT_CHANGED");
+        }
         const membership = await tx.hotelMembership.create({
           data: {
             userId: existingUser.id, hotelId: tenant.hotelId,
@@ -195,32 +199,21 @@ export async function POST(req: Request) {
           },
           include: { user: { select: { id: true, name: true, email: true, phone: true } } },
         });
-        await recordInvitationCreated({
+        const invitationVersion = await recordInvitationCreated({
           hotelId: tenant.hotelId, membershipId: membership.id,
           invitedUserId: existingUser.id, role: membership.role,
           invitedByUserId: tenant.userId, client: tx,
         });
-        return membership;
+        const response = { id: membership.id, userId: membership.user.id, name: membership.user.name, email: membership.user.email, phone: membership.user.phone,
+          role: membership.role, department: membership.department, status: membership.status, invitationPending: true, invitationVersion,
+          message: "Invitation recorded. The account holder can accept it from their workspace list; no email delivery is confirmed." };
+        if (key && fingerprint) await tx.inventoryRequest.create({ data: { hotelId: tenant.hotelId, operation: "STAFF_INVITATION_CREATE", requestKey: key, fingerprint, statusCode: 202, response } });
+        return response;
       });
-
-      return NextResponse.json(
-        {
-          id: newMembership.id,
-          userId: newMembership.user.id,
-          name: newMembership.user.name,
-          email: newMembership.user.email,
-          phone: newMembership.user.phone,
-          role: newMembership.role,
-          department: newMembership.department,
-          status: newMembership.status,
-          invitationPending: true,
-          message:
-            "Invitation sent. The account holder must accept it before this hotel appears in their workspace.",
-        },
-        { status: 202 }
-      );
+      return NextResponse.json(newMembership, { status: 202 });
     }
 
+    if (inviteOnly) return NextResponse.json({ error: "No existing active account matched. Verify the address before inviting." }, { status: 404 });
     // A brand-new account needs an initial password. An existing account is only
     // invited, so this field is ignored for it — requiring it would push one
     // administrator into choosing a password for somebody else's account.
@@ -281,6 +274,7 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error: any) {
+    if (error?.message === "INVITATION_CREATE_REPLAY_CONFLICT" || error?.message === "INVITATION_ACCOUNT_CHANGED" || error?.code === "P2002" || error?.code === "P2034") return NextResponse.json({ error: "Invitation state or recovery key changed. Refresh and verify before retrying." }, { status: 409 });
     if (error?.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || error?.code === "USAGE_LIMIT_UNAVAILABLE") {
       return NextResponse.json({ error: error.code, message: error.message }, { status: 503 });
     }

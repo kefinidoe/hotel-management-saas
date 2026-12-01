@@ -15,7 +15,10 @@ import { priceStay } from "@/lib/pricing/engine";
 import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import type { PriceBreakdown } from "@/lib/pricing/types";
 import { z } from "zod";
+import { mutationFingerprint } from "@/lib/inventory-idempotency";
+import { checkInventoryContext, validateIdempotencyKey } from "@/lib/financial-mutation-validation";
 import { priceCustomReservation, CustomPricingError } from "@/lib/pricing/custom-server";
+import { assertModularPricingNumbers } from "@/lib/pricing/numeric-integrity";
 import { priceModularStay } from "@/lib/pricing/modular";
 import { UNIVERSAL_MEAL_PLANS, type UniversalMealPlan } from "@/lib/pricing";
 
@@ -31,6 +34,16 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function checkedReservationReplay(previous: { fingerprint: string; statusCode: number; response: Prisma.JsonValue }, fingerprint: string) {
+  if (previous.fingerprint !== fingerprint) throw new ReservationError("This request key belongs to a different reservation or user.", 409);
+  const response = previous.response;
+  if (previous.statusCode !== 201 || !response || typeof response !== "object" || Array.isArray(response) ||
+      typeof response.id !== "string" || !response.id.trim() || typeof response.code !== "string" || !response.code.trim()) {
+    throw new ReservationError("The saved reservation result cannot be verified. Reconcile it before trying again.", 409);
+  }
+  return response;
+}
+
 export async function GET(req: Request) {
   const tenant = await getTenantFromRoute("read");
   if (tenant instanceof NextResponse) return tenant;
@@ -40,43 +53,67 @@ export async function GET(req: Request) {
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS", "read");
   if (blocked) return blocked;
 
+  const contextMismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (contextMismatch) return contextMismatch;
   const hotelId = tenant.hotelId;
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from");
   const to = searchParams.get("to");
 
-  const reservations = await prisma.reservation.findMany({
-    where: {
-      hotelId,
-      ...(from && to
-        ? {
-            AND: [
-              { checkInDate: { lt: new Date(to) } },
-              { checkOutDate: { gt: new Date(from) } },
-            ],
-          }
-        : {}),
-    },
-    include: { guest: true, rooms: { include: { room: true } } },
-    orderBy: { checkInDate: "asc" },
-  });
+  if ((from === null) !== (to === null)) return NextResponse.json({ error: "Both calendar dates are required." }, { status: 400 });
+  const fromDate = from === null ? null : new Date(from);
+  const toDate = to === null ? null : new Date(to);
+  if ((fromDate && !Number.isFinite(fromDate.getTime())) || (toDate && !Number.isFinite(toDate.getTime())) || (fromDate && toDate && fromDate >= toDate)) {
+    return NextResponse.json({ error: "Enter a valid calendar date range." }, { status: 400 });
+  }
 
-  return NextResponse.json(
-    reservations.map((reservation) => ({
-      id: reservation.id,
-      code: reservation.code,
-      status: reservation.status,
-      checkInDate: reservation.checkInDate.toISOString(),
-      checkOutDate: reservation.checkOutDate.toISOString(),
-      guestName: reservation.guest.fullName,
-      guestPhone: reservation.guest.phone,
-      rooms: reservation.rooms.map((reservationRoom) => ({
-        roomId: reservationRoom.roomId,
-        roomNumber: reservationRoom.room.number,
-        rate: Number(reservationRoom.rate),
-      })),
-    }))
-  );
+  // Resolve scalar links inside one snapshot. A malformed link must not expose
+  // a foreign tenant or make the calendar look safely unoccupied.
+  let snapshot;
+  try {
+  snapshot = await prisma.$transaction(async tx => {
+    const reservations = await tx.reservation.findMany({
+      where: { hotelId, ...(fromDate && toDate ? { checkInDate: { lt: toDate }, checkOutDate: { gt: fromDate } } : {}) },
+      select: { id: true, code: true, status: true, checkInDate: true, checkOutDate: true, guestId: true },
+      orderBy: { checkInDate: "asc" },
+    });
+    const ids = reservations.map(r => r.id);
+    if (ids.length > 0) {
+      const check = await tx.$queryRaw<Array<{ invalid: boolean }>>`
+        SELECT EXISTS (SELECT 1 FROM "ReservationRoom" rr WHERE rr."reservationId" IN (${Prisma.join(ids)}) AND rr.rate::text IN ('NaN','Infinity','-Infinity')) AS invalid
+      `;
+      if (check.length !== 1 || check[0].invalid !== false) throw new Error("Invalid calendar rate.");
+    }
+    const [guests, links] = await Promise.all([
+      tx.guest.findMany({ where: { hotelId, id: { in: reservations.map(r => r.guestId) } }, select: { id: true, fullName: true, phone: true } }),
+      // Include malformed child hotel IDs for selected parents, so a partial
+      // assignment cannot be silently presented as a complete calendar.
+      tx.reservationRoom.findMany({ where: { reservationId: { in: ids } }, select: { reservationId: true, hotelId: true, roomId: true, rate: true } }),
+    ]);
+    const rooms = await tx.room.findMany({ where: { hotelId, id: { in: links.map(l => l.roomId) } }, select: { id: true, number: true } });
+    const guestById = new Map(guests.map(g => [g.id, g]));
+    const roomById = new Map(rooms.map(r => [r.id, r]));
+    const grouped = new Map<string, typeof links>();
+    for (const link of links) { const group = grouped.get(link.reservationId) ?? []; group.push(link); grouped.set(link.reservationId, group); }
+    const result = [];
+    for (const reservation of reservations) {
+      const guest = guestById.get(reservation.guestId), assignments = grouped.get(reservation.id) ?? [];
+      if (!guest || !guest.fullName.trim() || assignments.length === 0 || assignments.some(link => link.hotelId !== hotelId || !roomById.has(link.roomId)) || new Set(assignments.map(link => link.roomId)).size !== assignments.length) return null;
+      result.push({
+        id: reservation.id, code: reservation.code, status: reservation.status,
+        checkInDate: reservation.checkInDate.toISOString(), checkOutDate: reservation.checkOutDate.toISOString(),
+        guestName: guest.fullName, guestPhone: guest.phone,
+        rooms: assignments.map(link => ({ roomId: link.roomId, roomNumber: roomById.get(link.roomId)!.number, rate: Number(link.rate) })),
+      });
+    }
+    return result;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  } catch (error) {
+    console.error("Reservation calendar snapshot unavailable:", error);
+    return NextResponse.json({ error: "Reservation calendar financial information is unavailable. Review the records before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!snapshot) return NextResponse.json({ error: "Reservation links are inconsistent. The calendar is unavailable until the records are reviewed." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(snapshot, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {
@@ -99,6 +136,27 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
+  const requestKey = (req.headers.get("idempotency-key") || req.headers.get("x-idempotency-key") || "").trim();
+  const keyed = req.headers.has("idempotency-key") || req.headers.has("x-idempotency-key");
+  if (keyed) { const invalidKey = validateIdempotencyKey(requestKey, "inventory"); if (invalidKey) return invalidKey; }
+  const fingerprint = keyed ? mutationFingerprint(tenant.userId, body) : "";
+  const keyWhere = { hotelId_operation_requestKey: { hotelId, operation: "RESERVATION_CREATE", requestKey } };
+  if (keyed) {
+    try {
+      // A committed attempt must remain recoverable even if today's pricing
+      // configuration is unavailable or the hotel has changed pricing modes.
+      // A miss is checked again inside the locked write transaction below.
+      const previous = await prisma.inventoryRequest.findUnique({ where: keyWhere });
+      if (previous) return NextResponse.json(checkedReservationReplay(previous, fingerprint), { status: 201, headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      if (error instanceof ReservationError) return NextResponse.json({ error: error.message }, { status: error.status });
+      console.error("Reservation recovery lookup failed:", error);
+      return NextResponse.json({ error: "Reservation recovery is unavailable. Keep the saved request and try again later." }, { status: 503 });
+    }
+  }
+
   const guestName = text(body?.guestName);
   const guestPhone = text(body?.guestPhone);
   const guestEmail = text(body?.guestEmail);
@@ -116,10 +174,8 @@ export async function POST(req: Request) {
   // Which pricing model this hotel uses decides which fields are required. A
   // hotel that has configured occupancy rates sends occupancyTypeId; a hotel that
   // still sells at its room type's rate sends the legacy tariff fields.
-  // Pricing configuration is loaded before anything is written. If it cannot be
-  // read the request stops here with a 503: creating the reservation without it
-  // would price the stay from room type base rates and ignore every configured
-  // rule, i.e. store a charge nobody agreed to.
+  // The initial read validates request shape; the write transaction reloads
+  // configuration before computing a price so it cannot use this stale copy.
   const custom = tenant.hotel.useCustomRateRules === true;
   const modular = !custom && tenant.hotel.useModularPricing === true;
   if (custom) {
@@ -216,13 +272,26 @@ export async function POST(req: Request) {
           SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text AS locked
         `;
 
-        // The mode can change after tenant resolution. Compare under the same
-        // lock used by the mode update, rather than charging with stale policy.
-        const currentHotel = await tx.hotel.findUnique({ where: { id: hotelId }, select: { useModularPricing: true, useCustomRateRules: true } });
+        if (keyed) {
+          const previous = await tx.inventoryRequest.findUnique({ where: keyWhere });
+          if (previous) return checkedReservationReplay(previous, fingerprint);
+        }
+
+        // The serializable snapshot can be established while waiting for the
+        // advisory lock. A row lock detects a mode/currency update committed
+        // during that wait instead of reading the older snapshot as current.
+        await tx.$queryRaw`SELECT id FROM "Hotel" WHERE id = ${hotelId} FOR UPDATE`;
+        const currentHotel = await tx.hotel.findUnique({ where: { id: hotelId }, select: { useModularPricing: true, useCustomRateRules: true, currency: true } });
         if (!currentHotel) throw new ReservationError("Hotel not found.", 404);
         if ((currentHotel.useCustomRateRules === true) !== custom || (!custom && currentHotel.useModularPricing !== modular)) {
           throw new ReservationError("Pricing mode changed. Please retry the reservation.", 409);
         }
+
+        // Re-read configured pricing inside the write snapshot; the earlier
+        // read only validates request shape and must never approve a stale rate.
+        const currentConfig = !modular && !custom ? await loadPricingConfig(hotelId, currentHotel.currency, tx) : null;
+        const currentUsesConfigured = currentConfig?.settings.pricingModel === "ROOM_TYPE_OCCUPANCY" && currentConfig.settings.useOccupancyRates;
+        if (currentUsesConfigured !== usesConfiguredPricing) throw new ReservationError("Pricing mode changed. Refresh the quote and try again.", 409);
 
         // Validate that the room belongs to THIS tenant hotel.
         const room = await tx.room.findUnique({
@@ -235,6 +304,10 @@ export async function POST(req: Request) {
           throw new ReservationError("That room is no longer part of the active hotel inventory.");
         }
 
+        // Out-of-order rooms are not assignable, including for future stays.
+        if (room.status === "OUT_OF_ORDER") {
+          throw new ReservationError(`Room ${room.number} is out of order. Choose another room.`, 409);
+        }
         // A stay starting today needs a room that is fit to receive a guest.
         const startOf = (date: Date) =>
           new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -252,7 +325,7 @@ export async function POST(req: Request) {
 
         if (custom) {
           try {
-            priceSnapshot = await priceCustomReservation(tx, { hotelId, currency: tenant.hotel.currency, roomTypeId: room.roomTypeId, mealId: mealPlanId!, occupancyId: occupancyTypeId!, adults, children, checkIn, checkOut, discount });
+            priceSnapshot = await priceCustomReservation(tx, { hotelId, currency: currentHotel.currency, roomTypeId: room.roomTypeId, mealId: mealPlanId!, occupancyId: occupancyTypeId!, adults, children, checkIn, checkOut, discount });
           } catch (error) {
             if (error instanceof CustomPricingError) throw new ReservationError(error.message);
             throw error;
@@ -267,6 +340,7 @@ export async function POST(req: Request) {
           }
           rate = priceSnapshot.nightlyRate;
         } else if (modular) {
+          await assertModularPricingNumbers(tx, hotelId, room.roomTypeId, modularMealPlan);
           const roomType = await tx.roomType.findUnique({
             where: { id_hotelId: { id: room.roomTypeId, hotelId } },
             select: { id: true, name: true, baseRate: true, extraAdultFee: true, maxAdults: true, maxChildren: true },
@@ -275,7 +349,7 @@ export async function POST(req: Request) {
           const mealRows = await tx.hotelMealPricing.findMany({ where: { hotelId } });
           try {
             priceSnapshot = priceModularStay({
-              currency: tenant.hotel.currency,
+              currency: currentHotel.currency,
               roomType: { ...roomType, baseRate: String(roomType.baseRate), extraAdultFee: String(roomType.extraAdultFee) },
               mealPlan: modularMealPlan as UniversalMealPlan,
               mealRates: mealRows.map((row) => ({ ...row, adultSurcharge: String(row.adultSurcharge), childSurcharge: String(row.childSurcharge) })),
@@ -285,8 +359,8 @@ export async function POST(req: Request) {
             throw new ReservationError(error instanceof Error ? error.message : "Could not price this reservation.");
           }
           rate = priceSnapshot.nightlyRate;
-        } else if (usesConfiguredPricing && pricingConfig) {
-          const priced = priceStay(pricingConfig, {
+        } else if (currentUsesConfigured && currentConfig) {
+          const priced = priceStay(currentConfig, {
             roomTypeId: room.roomTypeId,
             occupancyTypeId,
             mealPlanId,
@@ -379,11 +453,18 @@ export async function POST(req: Request) {
         }
 
         // Guest lookup or creation scoped strictly to this hotel
-        const existingGuest = guestPhone
-          ? await tx.guest.findFirst({
-              where: { hotelId, phone: guestPhone },
-            })
-          : null;
+        const matches = guestPhone
+          ? await tx.guest.findMany({ where: { hotelId, phone: guestPhone }, take: 2 })
+          : [];
+        // Phone is not unique in the schema. Never attach a reservation or
+        // overwrite details on an arbitrary guest when historic duplicates exist.
+        if (matches.length > 1) {
+          throw new ReservationError("Multiple guests have this phone number. Ask a manager to review the guest records before booking.", 409);
+        }
+        const existingGuest = matches[0];
+        if (existingGuest?.isArchived) {
+          throw new ReservationError("This phone number belongs to an archived guest. Restore the guest before creating a reservation.", 409);
+        }
         const guest = existingGuest
           ? await tx.guest.update({
               where: { id_hotelId: { id: existingGuest.id, hotelId } },
@@ -453,16 +534,16 @@ export async function POST(req: Request) {
           });
         }
 
-        return {
+        const response = {
           id: reservation.id,
           code: reservation.code,
-          currency: pricingConfig?.currency ?? tenant.hotel.currency,
-          total: priceSnapshot
-            ? priceSnapshot.totals.grandTotal
-            : accommodationRequiredExact([rate], nights, discount).toNumber(),
+          currency: currentConfig?.currency ?? currentHotel.currency,
+          total: priceSnapshot ? priceSnapshot.totals.grandTotal : accommodationRequiredExact([rate], nights, discount).toNumber(),
           nightlyRate: rate,
           nights,
         };
+        if (keyed) await tx.inventoryRequest.create({ data: { hotelId, operation: "RESERVATION_CREATE", requestKey, fingerprint, statusCode: 201, response } });
+        return response;
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -472,12 +553,14 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "POST /api/reservations (transaction pricing)");
+    if (unavailable) return unavailable;
     if (error instanceof ReservationError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
-      (error.code === "P2002" || error.code === "P2034")
+      (error.code === "P2002" || error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))
     ) {
       return NextResponse.json(
         { error: "Another reservation was saved at the same time. Please try again." },

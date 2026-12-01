@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useInventoryHistory } from "./useInventoryHistory";
 import { Plus, X } from "lucide-react";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
@@ -21,6 +22,12 @@ type Purchase = {
   createdByName: string;
 };
 
+function isPurchase(value: unknown): value is Purchase {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return [row.id, row.itemName, row.unit, row.supplier, row.createdByName].every(v => typeof v === "string") && (row.invoiceNumber === null || typeof row.invoiceNumber === "string") && [row.quantity, row.unitCost, row.totalCost].every(v => typeof v === "number" && Number.isFinite(v)) && typeof row.purchaseDate === "string" && Number.isFinite(Date.parse(row.purchaseDate));
+}
+
 export default function PurchasesTab({
   inventoryItems,
   onChange,
@@ -28,15 +35,8 @@ export default function PurchasesTab({
   inventoryItems: InventoryItemRow[];
   onChange: () => void;
 }) {
-  const [purchases, setPurchases] = useState<Purchase[] | null>(null);
+  const { rows: purchases, error, loading, load } = useInventoryHistory("/api/purchases", isPurchase);
   const [formOpen, setFormOpen] = useState(false);
-
-  function load() {
-    fetch("/api/purchases")
-      .then((r) => r.json())
-      .then(setPurchases);
-  }
-  useEffect(load, []);
 
   return (
     <div>
@@ -46,6 +46,9 @@ export default function PurchasesTab({
         </button>
       </div>
 
+      <p className="text-xs text-text-secondary mb-3">Showing up to 100 purchases. Historical purchase currency is not recorded; amounts may combine currencies.</p>
+      {loading && <p role="status" className="mb-3 text-sm">Loading purchases...</p>}
+      {error && <p role="alert" className="mb-3 text-sm text-danger">{error} <button type="button" className="underline" onClick={() => void load()}>Retry</button></p>}
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead>
@@ -70,8 +73,8 @@ export default function PurchasesTab({
                 <td className="px-4 py-3">
                   {p.quantity.toLocaleString()} {p.unit}
                 </td>
-                <td className="px-4 py-3">KSh {p.unitCost.toLocaleString()}</td>
-                <td className="px-4 py-3 font-medium">KSh {p.totalCost.toLocaleString()}</td>
+                <td className="px-4 py-3">{p.unitCost.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
+                <td className="px-4 py-3 font-medium">{p.totalCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</td>
                 <td className="px-4 py-3 text-text-secondary">{p.createdByName}</td>
               </tr>
             ))}
@@ -199,11 +202,11 @@ function RecordPurchaseModal({
               <input type="number" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} required className="w-full rounded-control border border-border px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="text-xs text-text-secondary">Unit Cost (KSh)</label>
-              <input type="number" step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} required className="w-full rounded-control border border-border px-3 py-2 text-sm" />
+              <label className="text-xs text-text-secondary">Unit Cost (currency not recorded)</label>
+              <input type="number" step="0.0001" min="0" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} required className="w-full rounded-control border border-border px-3 py-2 text-sm" />
             </div>
           </div>
-          {totalCost > 0 && <p className="text-sm font-medium">Total: KSh {totalCost.toLocaleString()}</p>}
+          {totalCost > 0 && <p className="text-sm font-medium">Estimated total: {totalCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>}
 
           <div className="flex gap-2 pt-2">
             <button type="button" onClick={onClose} className="btn-secondary flex-1">

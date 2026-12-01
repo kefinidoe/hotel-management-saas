@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+import { createHmac } from 'node:crypto';
+
+process.env.NEXTAUTH_SECRET = 'session-test-secret';
+const stamp = (hash: string) => createHmac('sha256', process.env.NEXTAUTH_SECRET!).update('credential-stamp\0').update(hash).digest('hex');
 
 /**
  * Session revocation tests.
@@ -32,14 +36,14 @@ const session = () => ({
   expires: new Date(Date.now() + 3600_000).toISOString(),
 });
 
-const token = () => ({ id: 'user_1', name: 'A Staffer', email: 'staff@test.local' });
+const token = () => ({ credentialStamp: stamp('hash'), id: 'user_1', name: 'A Staffer', email: 'staff@test.local' });
 
 const readSession = () =>
   (authOptions.callbacks!.session as any)({ session: session(), token: token() });
 
 describe('session revocation', () => {
   it('returns a session for an active account', async () => {
-    findUnique.mockResolvedValueOnce({ id: 'user_1', name: 'A Staffer', email: 'staff@test.local', isActive: true });
+    findUnique.mockResolvedValueOnce({ id: 'user_1', name: 'A Staffer', email: 'staff@test.local', isActive: true, passwordHash: 'hash' });
     await expect(readSession()).resolves.toMatchObject({ user: { id: 'user_1' } });
   });
 
@@ -59,18 +63,23 @@ describe('session revocation', () => {
   });
 
   it('authoritatively syncs user details from the database on every session check', async () => {
-    findUnique.mockResolvedValueOnce({ id: 'user_1', name: 'Updated Staffer', email: 'staff@test.local', isActive: true });
+    findUnique.mockResolvedValueOnce({ id: 'user_1', name: 'Updated Staffer', email: 'staff@test.local', isActive: true, passwordHash: 'hash' });
     const s = await readSession();
     expect(s.user.name).toBe('Updated Staffer');
   });
 
-  it('keeps the session when the database is briefly unreachable', async () => {
+  it('blocks the session when account status cannot be verified', async () => {
     findUnique.mockImplementationOnce(() => {
       throw new Error('connection lost');
     });
     const s = await readSession();
-    expect(s).not.toBeNull();
-    expect(s.user.id).toBe('user_1');
+    expect(s).toBeNull();
+  });
+
+  it('rejects a session after a password change and old unbound sessions', async () => {
+    findUnique.mockResolvedValueOnce({ id: 'user_1', isActive: true, passwordHash: 'changed' });
+    await expect(readSession()).resolves.toBeNull();
+    await expect((authOptions.callbacks!.session as any)({ session: session(), token: { id: 'user_1' } })).resolves.toBeNull();
   });
 
   it('caps the session lifetime below the 30-day default', () => {

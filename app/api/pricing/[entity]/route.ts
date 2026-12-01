@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getTenantFromRoute, requireModule, requireRole, ROLE_GROUPS } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
+import { assertPricingEntityNumbers, markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
 import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import {
   PricingConfigError,
@@ -61,7 +62,9 @@ export async function POST(
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      await markHotelPricingWrite(tx, tenant.hotelId);
       const saved = await createEntity(entity, tenant.hotelId, body, tx);
+      await assertPricingEntityNumbers(tx, tenant.hotelId, entity, saved.id);
       await recordAudit({
         hotelId: tenant.hotelId,
         userId: tenant.userId,
@@ -101,7 +104,9 @@ export async function PATCH(
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
+      await markHotelPricingWrite(tx, tenant.hotelId);
       const saved = await updateEntity(entity, tenant.hotelId, id, body, tx);
+      await assertPricingEntityNumbers(tx, tenant.hotelId, entity, id);
       await recordAudit({
         hotelId: tenant.hotelId,
         userId: tenant.userId,
@@ -135,6 +140,7 @@ export async function DELETE(
 
   try {
     await prisma.$transaction(async (tx) => {
+      await markHotelPricingWrite(tx, tenant.hotelId);
       await deleteEntity(entity, tenant.hotelId, id, tx);
       await recordAudit({
         hotelId: tenant.hotelId,

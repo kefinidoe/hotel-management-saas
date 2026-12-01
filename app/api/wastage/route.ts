@@ -1,12 +1,15 @@
+import { assertHistoryFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
+import { hasFiniteStock } from "@/lib/stock-integrity";
 import { NextResponse } from "next/server";
 import { Prisma, type WastageReason } from "@prisma/client";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { syncLowStockAlerts } from "@/lib/notifications";
+import { assertInventoryReplayEvidence } from "@/lib/inventory-replay-evidence";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { findActiveHotelStaff } from "@/lib/hotel-staff";
-import { inventoryRequest } from "@/lib/inventory-idempotency";
+import { inventoryRequest, InvalidStockBalanceError } from "@/lib/inventory-idempotency";
 
 const WASTAGE_REASONS = new Set<WastageReason>([
   "SPOILAGE",
@@ -27,20 +30,32 @@ export async function GET() {
   const blocked = await requireModule(tenant.hotelId, "INVENTORY", "read");
   if (blocked) return blocked;
 
-  const [wastages, memberships] = await Promise.all([
-    prisma.wastage.findMany({
-      where: { hotelId: tenant.hotelId },
+  let result;
+  try {
+    result = await prisma.$transaction(async tx => {
+      const ids = await tx.wastage.findMany({ where: { hotelId: tenant.hotelId, inventoryItem: { is: { hotelId: tenant.hotelId } } }, select: { id: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 });
+      await assertHistoryFinite(tx, tenant.hotelId, { wastages: ids.map(row => row.id) });
+      const [wastages, memberships] = await Promise.all([
+    tx.wastage.findMany({
+      where: { hotelId: tenant.hotelId, inventoryItem: { is: { hotelId: tenant.hotelId } } },
       include: {
         inventoryItem: { select: { name: true, unit: true, costPerUnit: true } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 100,
     }),
-    prisma.hotelMembership.findMany({
+    tx.hotelMembership.findMany({
       where: { hotelId: tenant.hotelId, status: "ACTIVE", user: { isActive: true } },
       select: { userId: true, user: { select: { name: true } } },
     }),
-  ]);
+      ]);
+      return { wastages, memberships };
+    }, { isolationLevel: "RepeatableRead" });
+  } catch (error) {
+    if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Wastage history contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    throw error;
+  }
+  const { wastages, memberships } = result;
   const staffNamesByUserId = new Map(memberships.map((membership) => [membership.userId, membership.user.name]));
 
   return NextResponse.json(
@@ -54,10 +69,12 @@ export async function GET() {
       accountableName: wastage.accountableName ?? "Not recorded (legacy entry)",
       recordedByName: staffNamesByUserId.get(wastage.recordedById) ?? "Former hotel staff",
       createdAt: wastage.createdAt,
-      value: roundMoneyDecimal(
-        new Decimal(String(wastage.quantity)).mul(String(wastage.inventoryItem.costPerUnit))
-      ).toNumber(),
-    }))
+      // Cost is not recorded on the historical wastage row. This is an
+      // estimate at the item's current cost, not its value at the time of loss.
+      value: Number(new Prisma.Decimal(wastage.quantity).mul(wastage.inventoryItem.costPerUnit).toDecimalPlaces(2)),
+      valuationBasis: "CURRENT_ITEM_COST",
+    })),
+    { headers: { "Cache-Control": "no-store" } }
   );
 }
 
@@ -145,19 +162,24 @@ export async function POST(req: Request) {
     if (!accountableName || accountableName.length > 120) return { status: 400, body: { error: "Invalid accountable person name." } };
     const savedDepartment = department || accountableDepartment || null;
     const changed = await tx.inventoryItem.updateMany({
-      where: { id: inventoryItemId, hotelId: tenant.hotelId, currentStock: { gte: amount } },
+      where: { id: inventoryItemId, hotelId: tenant.hotelId, isActive: true, currentStock: { gte: amount } },
       data: { currentStock: { decrement: amount }, stockVersion: { increment: 1 } },
     });
     if (changed.count !== 1) {
       const item = await tx.inventoryItem.findUnique({
         where: { id_hotelId: { id: inventoryItemId, hotelId: tenant.hotelId } },
       });
-      return { body: { error: item ? "Insufficient stock for this wastage." : "Inventory item not found." }, status: item ? 400 : 404 };
+      if (!item) return { body: { error: "Inventory item not found." }, status: 404 };
+      if (!item.isActive) return { body: { error: "Inventory item is inactive. Refresh the inventory list." }, status: 409 };
+      return { body: { error: "Insufficient stock for this wastage." }, status: 400 };
     }
     const item = await tx.inventoryItem.findUniqueOrThrow({
       where: { id_hotelId: { id: inventoryItemId, hotelId: tenant.hotelId } },
     });
     const after = item.currentStock;
+    // PostgreSQL numeric NaN compares greater than finite quantities and can
+    // pass the conditional update. Reject it inside the same transaction.
+    if (!(await hasFiniteStock(tx, tenant.hotelId, item.id))) throw new InvalidStockBalanceError();
     const before = after.add(amount);
     const wastage = await tx.wastage.create({
       data: {
@@ -175,7 +197,7 @@ export async function POST(req: Request) {
       },
     });
     return { status: 201, body: { ...wastage, accountableName } };
-  });
+  }, { fingerprintVersion: "inventory-evidence-v1", expectedStatus: 201, validateReplay: (tx, saved) => assertInventoryReplayEvidence(tx, "WASTAGE", tenant.hotelId, tenant.userId, body, saved) });
 
   if (response.ok) await syncLowStockAlerts(tenant.hotelId);
   return response;

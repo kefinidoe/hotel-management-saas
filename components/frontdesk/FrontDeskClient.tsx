@@ -30,6 +30,7 @@ type ResRow = {
   roomId: string;
   roomNumbers: string;
   openFolioId: string | null;
+  folioSummaries?: { id: string; isClosed: boolean; required: number; paid: number; balance: number; financialFingerprint?: string }[];
   hasFolio: boolean;
   pricingLines: { label: string; amount: number }[];
   requiredAmount: number;
@@ -48,16 +49,38 @@ type Room = {
 };
 
 function money(value: number) {
-  return `KSh ${value.toLocaleString(undefined, {
+  return `${value.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
+function FolioSummaries({ reservation, onSelect }: { reservation: ResRow; onSelect: (id: string) => void }) {
+  const folios = reservation.folioSummaries ?? [];
+  if (folios.length === 0 || (folios.length === 1 && !folios[0].isClosed)) return null;
+  return (
+    <div className="mt-3 space-y-2" aria-label="Reservation folios">
+      <p className="text-xs font-semibold">All folios (shown separately)</p>
+      {folios.map((folio, index) => (
+        <div key={folio.id} className="rounded-control border border-border p-2 text-xs">
+          <p>Folio {index + 1} · {folio.isClosed ? "Closed" : "Open"}</p>
+          <p>Charges {money(folio.required)} · Paid {money(folio.paid)} · Balance {money(folio.balance)}</p>
+          <button type="button" className="mt-1 underline" onClick={() => onSelect(folio.id)}>
+            View folio {index + 1}
+          </button>
+        </div>
+      ))}
+      <p className="text-xs text-text-secondary">Review every folio before checkout; balances are rechecked by the server.</p>
+    </div>
+  );
+}
+
 export default function FrontDeskClient({
   activeTenantId,
+  activeUserId,
   currentUserRole,
   currency,
+  financialRevisionsEnabled = false,
   arrivals,
   departures,
   inHouse,
@@ -66,8 +89,10 @@ export default function FrontDeskClient({
   rooms,
 }: {
   activeTenantId: string;
+  activeUserId: string;
   currentUserRole: HotelRole;
   currency: string;
+  financialRevisionsEnabled?: boolean;
   arrivals: ResRow[];
   departures: ResRow[];
   inHouse: ResRow[];
@@ -98,6 +123,7 @@ export default function FrontDeskClient({
 
   return (
     <div>
+      <p className="mb-3 text-xs text-text-secondary">Historical folio and payment currency is not reliably recorded; amounts may combine currencies. Verify before accepting payment or checkout; no conversion is performed.</p>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-7">
         <div>
           <div className="flex items-center gap-3">
@@ -288,6 +314,7 @@ export default function FrontDeskClient({
                   </span>
                 </div>
 
+                {(r.folioSummaries?.length ?? 0) > 1 && <p className="mt-3 text-xs text-text-secondary">Summary below is for the first open folio only.</p>}
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-control bg-surface px-3 py-2 text-xs">
                   <div>
                     <p className="text-text-muted">Required</p>
@@ -304,6 +331,7 @@ export default function FrontDeskClient({
                     </p>
                   </div>
                 </div>
+                <FolioSummaries reservation={r} onSelect={(folioId) => setOpenFolio({ folioId, reservationId: r.id })} />
 
                 <button
                   onClick={() =>
@@ -356,6 +384,7 @@ export default function FrontDeskClient({
                   </span>
                 </div>
 
+                {(r.folioSummaries?.length ?? 0) > 1 && <p className="mt-3 text-xs text-text-secondary">Summary below is for the first open folio only.</p>}
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-control bg-surface px-3 py-2 text-xs">
                   <div>
                     <p className="text-text-muted">Required</p>
@@ -372,6 +401,7 @@ export default function FrontDeskClient({
                     </p>
                   </div>
                 </div>
+                <FolioSummaries reservation={r} onSelect={(folioId) => setOpenFolio({ folioId, reservationId: r.id })} />
 
                 <div className={`mt-4 grid gap-2 ${canManageStays ? "grid-cols-2" : "grid-cols-1"}`}>
                   <button
@@ -415,6 +445,8 @@ export default function FrontDeskClient({
           defaultRoomId={rooms[0].id}
           defaultDate={new Date()}
           currency={currency}
+          hotelId={activeTenantId}
+          actorId={activeUserId}
           canApplyDiscount={canOverrideBalance}
           onClose={() => setWalkInOpen(false)}
           onCreated={() => refresh()}
@@ -424,6 +456,7 @@ export default function FrontDeskClient({
 
       {checkInReservation && (
         <CheckInModal
+          currency={currency}
           reservation={checkInReservation}
           rooms={rooms.map((room) => ({ id: room.id, number: room.number, status: room.status }))}
           onClose={() => setCheckInReservation(null)}
@@ -437,6 +470,9 @@ export default function FrontDeskClient({
       {extendReservation && (
         <ExtendStayModal
           reservation={extendReservation}
+          hotelId={activeTenantId}
+          actorId={activeUserId}
+          currency={currency}
           onClose={() => setExtendReservation(null)}
           onExtended={(folioId) => {
             refresh();
@@ -459,13 +495,17 @@ export default function FrontDeskClient({
 
       {openFolio && (
         <FolioModal
-          key={`${activeTenantId}:${openFolio.folioId}`}
+          currency={currency}
+          key={`${activeTenantId}:${activeUserId}:${openFolio.folioId}`}
           activeTenantId={activeTenantId}
+          activeUserId={activeUserId}
           folioId={openFolio.folioId}
           reservationId={openFolio.reservationId}
+          financialRevisionsEnabled={financialRevisionsEnabled}
+          folioSummaries={[...departures, ...inHouse].find((reservation) => reservation.id === openFolio.reservationId)?.folioSummaries}
           canCheckout={canManageStays}
           canOverrideBalance={canOverrideBalance}
-          onClose={() => setOpenFolio(null)}
+          onClose={() => { setOpenFolio(null); refresh(); }}
           onDone={refresh}
         />
       )}

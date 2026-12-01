@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import Decimal from "decimal.js";
+import { assertConfiguredPricingNumbers, assertRoomTypeRatesNumbers } from "./numeric-integrity";
 import { parseMoney, parseMoneyDecimal, roundMoneyDecimal } from "@/lib/billing";
 import { assertPricingDelegates } from "./delegates";
 
@@ -128,6 +129,8 @@ async function assertOccupancy(hotelId: string, occupancyTypeId: string, client:
 export async function listPricingBundle(hotelId: string) {
   assertPricingClient("pricing configuration read");
 
+  return prisma.$transaction(async (client) => {
+  await assertConfiguredPricingNumbers(client, hotelId);
   const [
     hotel,
     settings,
@@ -141,21 +144,21 @@ export async function listPricingBundle(hotelId: string) {
     childRules,
     taxes,
   ] = await Promise.all([
-    prisma.hotel.findUnique({ where: { id: hotelId }, select: { currency: true, name: true } }),
-    prisma.hotelPricingSettings.findUnique({ where: { hotelId } }),
-    prisma.roomType.findMany({
+    client.hotel.findUnique({ where: { id: hotelId }, select: { currency: true, name: true } }),
+    client.hotelPricingSettings.findUnique({ where: { hotelId } }),
+    client.roomType.findMany({
       where: { hotelId },
       select: { id: true, name: true, baseRate: true, capacity: true, mealPlan: true },
       orderBy: { name: "asc" },
     }),
-    prisma.occupancyType.findMany({ where: { hotelId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    prisma.roomTypeOccupancy.findMany({ where: { hotelId } }),
-    prisma.mealPlanConfig.findMany({ where: { hotelId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    prisma.mealPlanRoomType.findMany({ where: { hotelId } }),
-    prisma.rateAdjustment.findMany({ where: { hotelId }, orderBy: [{ kind: "asc" }, { priority: "desc" }] }),
-    prisma.extraBedRule.findMany({ where: { hotelId } }),
-    prisma.childPricingRule.findMany({ where: { hotelId }, orderBy: { minAge: "asc" } }),
-    prisma.taxRule.findMany({ where: { hotelId }, orderBy: [{ sortOrder: "asc" }] }),
+    client.occupancyType.findMany({ where: { hotelId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    client.roomTypeOccupancy.findMany({ where: { hotelId } }),
+    client.mealPlanConfig.findMany({ where: { hotelId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    client.mealPlanRoomType.findMany({ where: { hotelId } }),
+    client.rateAdjustment.findMany({ where: { hotelId }, orderBy: [{ kind: "asc" }, { priority: "desc" }] }),
+    client.extraBedRule.findMany({ where: { hotelId } }),
+    client.childPricingRule.findMany({ where: { hotelId }, orderBy: { minAge: "asc" } }),
+    client.taxRule.findMany({ where: { hotelId }, orderBy: [{ sortOrder: "asc" }] }),
   ]);
 
   const toNumber = (value: unknown) => (value === null || value === undefined ? 0 : Number(value));
@@ -235,6 +238,7 @@ export async function listPricingBundle(hotelId: string) {
       updatedAt: row.updatedAt.toISOString(),
     })),
   };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
 // ---------------------------------------------------------------------------
@@ -392,6 +396,9 @@ export async function setRoomTypeRates(
 
   // Keep the hotel's headline price in step with its single-occupancy rate so the
   // Rooms page and reports stay meaningful for legacy readers.
+  // Inspect after explicit replacements/deletions so operators can repair a
+  // bad rate, but never copy a different corrupt active rate into the headline.
+  await assertRoomTypeRatesNumbers(client, hotelId, roomTypeId);
   const baseRow = await client.roomTypeOccupancy.findFirst({
     where: { hotelId, roomTypeId, isActive: true },
     orderBy: { occupancyType: { sortOrder: "asc" } },

@@ -10,18 +10,19 @@ const rate = z.union([
   z.number().finite().nonnegative(),
   z.string().trim().min(1).regex(/^\d+(?:\.\d{1,2})?$/).transform(Number),
 ]);
+const monetaryRate = rate.refine(value => value <= 99_999_999.99 && Math.abs(value * 100 - Math.round(value * 100)) < 0.00001, "Amount must fit currency precision and range.");
 const fields = {
   name: z.string().trim().min(1).max(200),
   description: optionalText,
-  baseRate: rate,
+  baseRate: monetaryRate,
   capacity: z.number().int().positive().max(1000).optional(),
   maxAdults: z.number().int().min(1).max(1000).optional(),
   maxChildren: z.number().int().min(0).max(1000).optional(),
-  extraAdultFee: rate.refine(value => value <= 99_999_999.99 && hasMaxDecimalPlaces(value, 2), "Amount must fit currency precision and range.").optional(),
+  extraAdultFee: monetaryRate.optional(),
   mealPlan: z.enum(MEAL_PLANS).nullable().optional(),
 };
 export const roomTypeCreateSchema = z.strictObject(fields);
-export const roomTypeUpdateSchema = z.strictObject({ ...fields, name: fields.name.optional(), baseRate: rate.optional() });
+export const roomTypeUpdateSchema = z.strictObject({ ...fields, name: fields.name.optional(), baseRate: monetaryRate.optional() });
 export const roomCreateSchema = z.strictObject({ number: id, roomTypeId: id, floor: optionalText });
 export const roomUpdateSchema = z.strictObject({
   number: id.optional(), roomTypeId: id.optional(), floor: optionalText,

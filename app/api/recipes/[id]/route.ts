@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { lockRecipeInventory } from "@/lib/recipe-inventory-lock";
+import { lockRecipeMenus } from "@/lib/recipe-menu-lock";
+import { checkInventoryContext } from "@/lib/financial-mutation-validation";
 
 type IngredientInput = { inventoryItemId: string; quantity: number };
 
@@ -43,6 +46,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const blocked = await requireModule(tenant.hotelId, "RESTAURANT_POS");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   let body: any;
   try {
@@ -71,9 +76,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   let ingredients: IngredientInput[] | undefined;
   if (hasIngredients) {
     ingredients = parseIngredients(body.ingredients) ?? undefined;
-    if (!ingredients) {
+    if (!ingredients || ingredients.length === 0) {
       return NextResponse.json(
-        { error: "Every ingredient needs an inventory item and a quantity greater than zero." },
+        { error: "Provide at least one ingredient with an inventory item and a quantity greater than zero." },
         { status: 400 }
       );
     }
@@ -85,7 +90,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       ...recipeTenantFilter(id, hotelId),
       ingredients: { every: { inventoryItem: { is: { hotelId } } } },
     },
-    select: { id: true },
+    select: { id: true, menuItemId: true },
   });
   if (!recipe) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
 
@@ -94,9 +99,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const updated = await prisma.$transaction(async (tx) => {
+    if (!(await lockRecipeMenus(tx, hotelId, [recipe.menuItemId], true))) return null;
+    if (ingredients && !(await lockRecipeInventory(tx, hotelId, ingredients.map((ingredient) => ingredient.inventoryItemId)))) return "inventory-changed" as const;
     const change = await tx.recipe.updateMany({
-      where: recipeTenantFilter(id, hotelId),
-      data: { ...(portions === undefined ? {} : { portions }) },
+      where: { ...recipeTenantFilter(id, hotelId), menuItemId: recipe.menuItemId },
+      // Prisma may treat an empty update as a no-op; always touch the row so
+      // ingredient-only edits obtain the recipe lock and report a match.
+      data: { updatedAt: new Date(), ...(portions === undefined ? {} : { portions }) },
     });
     if (change.count === 0) return null;
 
@@ -128,13 +137,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         },
       },
     });
-  });
+  }, { isolationLevel: "ReadCommitted" });
 
+  if (updated === "inventory-changed") return NextResponse.json({ error: "An ingredient is inactive or no longer available. Refresh inventory and retry." }, { status: 409 });
   if (!updated) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
   return NextResponse.json(updated);
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const tenant = await getTenantFromRoute();
   if (tenant instanceof NextResponse) return tenant;
@@ -144,10 +154,15 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
 
   const blocked = await requireModule(tenant.hotelId, "RESTAURANT_POS");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
-  const deleted = await prisma.recipe.deleteMany({
-    where: recipeTenantFilter(id, tenant.hotelId),
-  });
+  const recipe = await prisma.recipe.findFirst({ where: recipeTenantFilter(id, tenant.hotelId), select: { id: true, menuItemId: true } });
+  if (!recipe) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
+  const deleted = await prisma.$transaction(async (tx) => {
+    if (!(await lockRecipeMenus(tx, tenant.hotelId, [recipe.menuItemId], true))) return { count: 0 };
+    return tx.recipe.deleteMany({ where: { ...recipeTenantFilter(id, tenant.hotelId), menuItemId: recipe.menuItemId } });
+  }, { isolationLevel: "ReadCommitted" });
   if (deleted.count === 0) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
   return NextResponse.json({ ok: true });
 }

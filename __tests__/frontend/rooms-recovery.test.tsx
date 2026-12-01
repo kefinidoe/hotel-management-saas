@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import RoomsClient from "@/components/rooms/RoomsClient";
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const type = { id: "type-a", name: "Garden Suite", description: null, baseRate: 100, capacity: 2, mealPlan: "BED_ONLY" };
+const room = { id: "room-a", number: "201", floor: "8", status: "AVAILABLE", notes: null, roomTypeId: type.id, roomTypeName: type.name };
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+let fetchMock: ReturnType<typeof vi.fn>;
+beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); refresh.mockClear(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe("rooms UI result handling", () => {
+  it("shows actual room information without invented floor, category or amenity claims", () => {
+    render(<RoomsClient initialRooms={[room]} initialRoomTypes={[type]} canManage />);
+    expect(screen.getByText("Garden Suite")).toBeTruthy();
+    expect(screen.getByText("Floor 8")).toBeTruthy();
+    expect(screen.queryByText(/floors 1–4|Free Wi-Fi|Hot shower|Study table/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /201/ }));
+    expect(screen.getByText("Room type: Garden Suite")).toBeTruthy();
+    expect(screen.queryByText("Flexible Room")).toBeNull();
+  });
+  it("keeps a validation error inside the room dialog and permits correction", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "Room number already exists." }, 400));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Room" }));
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "101" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add Room" }).at(-1)!);
+    expect((await screen.findByRole("alert")).textContent).toContain("Room number already exists");
+    expect((screen.getAllByRole("button", { name: "Add Room" }).at(-1) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it.each(["network", "malformed"])("blocks another creation after %s outcome", async (kind) => {
+    if (kind === "network") fetchMock.mockRejectedValueOnce(new TypeError("disconnected"));
+    else fetchMock.mockResolvedValueOnce(json({ unexpected: true }, 201));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Room" }));
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "101" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add Room" }).at(-1)!);
+    expect((await screen.findByRole("alert")).textContent).toContain("outcome is uncertain");
+    expect((screen.getAllByRole("button", { name: "Add Room" }).at(-1) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce(); expect(refresh).toHaveBeenCalledOnce();
+  });
+  it("blocks a repeated status change after an uncertain response", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "failure" }, 503));
+    vi.stubGlobal("confirm", () => true);
+    render(<RoomsClient initialRooms={[room]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: /201/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Take out of order" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("outcome is uncertain");
+    expect((screen.getByRole("button", { name: "Take out of order" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+  it("blocks repeated room-type creation after an uncertain response", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("disconnected"));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    fireEvent.change(screen.getByPlaceholderText("Name (e.g. Deluxe)"), { target: { value: "Suite" } });
+    fireEvent.change(screen.getByPlaceholderText("Rate (currency unavailable)"), { target: { value: "100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Room Type" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("outcome is uncertain");
+    expect((screen.getByRole("button", { name: "Add Room Type" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce(); expect(refresh).toHaveBeenCalledOnce();
+  });
+  it("refreshes after a valid room creation", async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: "new-room" }, 201));
+    render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Room" }));
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "101" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add Room" }).at(-1)!);
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(screen.getAllByRole("button", { name: "Add Room" })).toHaveLength(1);
+  });
+});

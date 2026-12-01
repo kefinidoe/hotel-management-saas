@@ -16,9 +16,9 @@ import { PlatformRole, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { hasMaxDecimalPlaces } from "@/lib/billing";
 import { manualSubscriptionPaymentSchema } from "@/lib/manual-subscription-payment";
-import { activateManualSubscription, ManualPaymentConflictError, ManualSubscriptionNotFoundError, ManualActivationForbiddenError } from "@/lib/activate-manual-subscription";
-import { hotelStatusForSubscription } from "@/lib/platform-lifecycle";
-import { getBillingHistoryForHotel, issueSubscriptionInvoice } from "@/lib/subscription-invoices";
+import { activateManualSubscription, ManualPaymentConflictError, ManualSubscriptionNotFoundError, ManualActivationForbiddenError, ManualSubscriptionIntegrityError } from "@/lib/activate-manual-subscription";
+import { hotelStatusForSubscription, isKnownSubscriptionStatus } from "@/lib/platform-lifecycle";
+import { getBillingHistoryForHotel, issueSubscriptionInvoice, InvoiceIntegrityError, assertInvoiceRowsSafe } from "@/lib/subscription-invoices";
 
 class LifecycleChangedError extends Error {}
 class LifecycleForbiddenError extends Error {}
@@ -188,6 +188,7 @@ export async function PATCH(
       }
       if (error instanceof ManualSubscriptionNotFoundError) return NextResponse.json({ error: "NOT_FOUND", message: error.message }, { status: 404 });
       if (error instanceof ManualActivationForbiddenError) return NextResponse.json({ error: "FORBIDDEN", message: error.message }, { status: 403 });
+      if (error instanceof ManualSubscriptionIntegrityError) return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });
       console.error("Failed to activate manual subscription payment:", error);
       return NextResponse.json({ error: "SERVER_ERROR", message: "Failed to record manual payment." }, { status: 500 });
     }
@@ -233,6 +234,7 @@ export async function PATCH(
       });
       return NextResponse.json({ success: true, invoice });
     } catch (error) {
+      if (error instanceof InvoiceIntegrityError) return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });
       console.error("Failed to issue subscription invoice:", error);
       return NextResponse.json(
         { error: "SERVER_ERROR", message: "Failed to issue subscription invoice." },
@@ -256,6 +258,10 @@ export async function PATCH(
 
     try {
       const updated = await prisma.$transaction(async (tx) => {
+        // Lock before checking status so concurrent void/payment transitions
+        // cannot overwrite a paid invoice or produce duplicate audit records.
+        await tx.$queryRaw`SELECT id FROM "SubscriptionInvoice" WHERE id = ${parsed.data.invoiceId} AND "hotelId" = ${hotelId} FOR UPDATE`;
+        await assertInvoiceRowsSafe(tx, hotelId, parsed.data.invoiceId);
         const existing = await tx.subscriptionInvoice.findFirst({
           where: { id: parsed.data.invoiceId, hotelId },
         });
@@ -300,6 +306,9 @@ export async function PATCH(
         invoice: { id: updated.id, invoiceNumber: updated.invoiceNumber, status: updated.status },
       });
     } catch (error: any) {
+      if (error instanceof InvoiceIntegrityError) {
+        return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });
+      }
       if (error?.message === "INVOICE_NOT_FOUND") {
         return NextResponse.json({ error: "NOT_FOUND", message: "Invoice not found for this hotel." }, { status: 404 });
       }
@@ -346,6 +355,13 @@ export async function PATCH(
         { error: "NOT_FOUND", message: "Subscription record not found." },
         { status: 404 }
       );
+    }
+
+    if (!isKnownSubscriptionStatus(currentSub.status)) {
+      return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: "This subscription status belongs to an unsupported application version." }, { status: 409 });
+    }
+    if ((action === "CHANGE_PLAN" || action === "CHANGE_BAND" || action === "ADJUST_BILLING") && !["KES", "USD"].includes(currentSub.currency)) {
+      return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: "Billing currency must be reviewed before pricing changes." }, { status: 409 });
     }
 
     let updateData: any = {};

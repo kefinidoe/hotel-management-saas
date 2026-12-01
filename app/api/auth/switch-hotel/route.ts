@@ -34,6 +34,8 @@ export async function POST(req: Request) {
   }
 
   const userId = session.user.id;
+  const expectedActor = req.headers.get("x-expected-actor-id");
+  if (expectedActor && expectedActor !== userId) return NextResponse.json({ error: "ACCOUNT_CONTEXT_MISMATCH", message: "Your signed-in account changed. Reload the workspace list." }, { status: 409 });
 
   // 3. Body Parsing
   let body: any;
@@ -53,6 +55,9 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { isActive: true } });
+  if (!user?.isActive) return NextResponse.json({ error: "ACCOUNT_INACTIVE", message: "This account is no longer active." }, { status: 403 });
 
   // 4. Authoritative Database Membership Check
   const membership = await prisma.hotelMembership.findUnique({

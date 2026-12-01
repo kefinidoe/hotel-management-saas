@@ -1,4 +1,6 @@
-> **Safety notice:** Historical raw Prisma database commands below bypass the current guard. Do not run them. Use guarded scripts only, and obtain explicit approval before any database operation. `migrate diff` is disabled by the wrapper.
+> **STOP — adoption is disabled pending architectural repair.** The checkpoint model cannot distinguish migration #23 from #24–#33, migration #12 is ambiguous without ledger evidence, and the existing baseline transaction does not prevent non-cooperating DDL. Do not use adoption plans, `target-check` results, or the historical raw Prisma commands below to baseline or migrate a real database. The results and migration counts in this document are historical, not current verification. The adoption CLI refuses both plans and writes until these defects are repaired and verified.
+>
+> Historical raw Prisma database commands below bypass the current guard. `migrate diff` is disabled by the wrapper.
 
 # Database migration strategy (decision record)
 

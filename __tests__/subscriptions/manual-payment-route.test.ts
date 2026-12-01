@@ -47,15 +47,7 @@ beforeEach(() => {
   state.hotelFind.mockResolvedValue({ status: "ACTIVE" });
   state.hotelUpdate.mockResolvedValue({ status: "ACTIVE" });
   state.audit.mockResolvedValue({ id: "audit-1" });
-  state.transaction.mockImplementation(async (callback) =>
-    callback({
-      $queryRaw: state.query,
-      subscription: { findUnique: state.find, update: state.update },
-      subscriptionInvoice: { findFirst: state.invoiceFindFirst, create: state.invoiceCreate },
-      hotel: { findUnique: state.hotelFind, update: state.hotelUpdate },
-      auditLog: { create: state.audit },
-    })
-  );
+  state.transaction.mockImplementation(async (callback) => callback({ $queryRaw: state.query, hotel: { findUnique: state.hotelFind, update: state.hotelUpdate }, subscription: { findUnique: state.find, update: state.update }, subscriptionInvoice: { findFirst: state.invoiceFindFirst, create: state.invoiceCreate }, auditLog: { create: state.audit } }));
 });
 
 describe("manual payment subscription action", () => {
@@ -118,6 +110,13 @@ describe("manual payment subscription action", () => {
     expect(state.update).not.toHaveBeenCalled();
     expect(state.invoiceCreate).not.toHaveBeenCalled();
     expect(state.audit).not.toHaveBeenCalled();
+  });
+  it.each([{ currency: "EUR", status: "ACTIVE" }, { currency: "KES", status: "FUTURE_STATUS" }, { currency: null, status: "ACTIVE" }])("does not record or activate unsupported financial state %o", async ({ currency, status }) => {
+    state.find.mockResolvedValue({ id: "sub-a", hotelId: "hotel-a", status, currency, currentPeriodStartsAt: new Date(), currentPeriodEndsAt: new Date(), metadata: {} });
+    const response = await PATCH(request(input), params);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: "SUBSCRIPTION_REVIEW_REQUIRED" });
+    expect(state.hotelUpdate).not.toHaveBeenCalled(); expect(state.update).not.toHaveBeenCalled(); expect(state.audit).not.toHaveBeenCalled();
   });
   it("rejects invalid data before touching the database", async () => {
     const response = await PATCH(request({ ...input, amountPaid: 0 }), params);

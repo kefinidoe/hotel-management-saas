@@ -1,14 +1,17 @@
+import { Prisma } from "@prisma/client";
 import Decimal from "decimal.js";
-import type { Prisma } from "@prisma/client";
+import { DurableMutationProvider } from "@/components/recovery/DurableMutationProvider";
 import { prisma } from "@/lib/prisma";
 import FrontDeskClient from "@/components/frontdesk/FrontDeskClient";
 import { requirePageRole } from "@/lib/page-auth";
 import { ROLE_GROUPS } from "@/lib/permissions";
 import { isBookableToday } from "@/lib/room-status";
+import { financialChargeSelect, financialPaymentSelect, folioFinancialFingerprint } from "@/lib/folio-financial-snapshot";
+import { assertFrontDeskInputs } from "@/lib/frontdesk-financial-integrity";
+import { hotelBusinessDay } from "@/lib/business-day";
+import { assertRoomTypeNumbers } from "@/lib/pricing/numeric-integrity";
+import { financialRevisionsEnabled } from "@/lib/financial-revision";
 import {
-  accommodationRequiredExact,
-  folioTotalsExact,
-  roundMoneyDecimal,
   stayNights,
 } from "@/lib/billing";
 
@@ -18,19 +21,19 @@ function frontDeskInclude(hotelId: string) {
   return {
     guest: true,
     priceSnapshots: { where: { hotelId }, orderBy: { version: "desc" }, take: 1 },
-    // ReservationRoom itself has no hotelId, so constrain the related Room as
-    // well as the parent Reservation to avoid serializing an invalid cross-tenant link.
+    // Constrain related rooms as a second layer after the raw link check.
     rooms: {
       where: { room: { is: { hotelId } } },
       include: { room: true },
     },
     folios: {
       where: { hotelId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       include: {
-        items: { select: { description: true, total: true } },
+        items: { select: financialChargeSelect },
         payments: {
-          where: { hotelId, status: "COMPLETED" },
-          select: { amount: true },
+          where: { hotelId },
+          select: financialPaymentSelect,
         },
       },
     },
@@ -41,67 +44,64 @@ type FrontDeskReservation = Prisma.ReservationGetPayload<{
   include: ReturnType<typeof frontDeskInclude>;
 }>;
 
-function startOfToday() {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  return date;
+const BoardDecimal = Decimal.clone({ precision: 50 });
+function boardNumber(value: Decimal.Value) {
+  const exact = new BoardDecimal(value);
+  const number = exact.toNumber();
+  if (!exact.isFinite() || !Number.isFinite(number) || exact.abs().gte("1000000000000000") || exact.sd() > 15 || !new BoardDecimal(String(number)).equals(exact)) throw new Error("Front desk value exceeds display precision.");
+  return number;
 }
-
-function endOfToday() {
-  const date = startOfToday();
-  date.setDate(date.getDate() + 1);
-  return date;
+function boardTotals(items: readonly { total: unknown }[], payments: readonly { status: string; amount: unknown }[]) {
+  const required = items.reduce((sum, item) => { boardNumber(String(item.total)); return sum.plus(String(item.total)); }, new BoardDecimal(0));
+  const paid = payments.filter(p => p.status === "COMPLETED").reduce((sum, payment) => { boardNumber(String(payment.amount)); return sum.plus(String(payment.amount)); }, new BoardDecimal(0));
+  return { required: boardNumber(required), paid: boardNumber(paid), balance: boardNumber(required.minus(paid)) };
 }
 
 function serializeReservation(reservation: FrontDeskReservation) {
   const openFolio = reservation.folios.find((folio) => !folio.isClosed);
   const snapshot = reservation.priceSnapshots?.[0];
-  const nights = stayNights(reservation.checkInDate, reservation.checkOutDate);
-  const exactTotals = openFolio
-    ? folioTotalsExact(
-        openFolio.items.map((item) => String(item.total)),
-        openFolio.payments.map((payment) => String(payment.amount))
-      )
+  // A posted folio or frozen price is authoritative for this display and does
+  // not require reconstructing a whole-night legacy accommodation estimate.
+  const nights = !openFolio && !snapshot
+    ? stayNights(reservation.checkInDate, reservation.checkOutDate)
+    : null;
+  const rates = reservation.rooms.map(room => new BoardDecimal(String(room.rate)));
+  for (const rate of rates) if (boardNumber(rate) < 0) throw new Error("Invalid room rate.");
+  const nightly = rates.reduce((sum, rate) => sum.plus(rate), new BoardDecimal(0));
+  const totals = openFolio
+    ? boardTotals(openFolio.items, openFolio.payments)
     : (() => {
-        const required = snapshot
-          ? new Decimal(String(snapshot.grandTotal))
-          : accommodationRequiredExact(
-              reservation.rooms.map((room) => String(room.rate)),
-              nights,
-              String(reservation.discount ?? 0)
-            );
-        return { required, paid: new Decimal(0), balance: required };
+        const discount = new BoardDecimal(String(reservation.discount ?? 0));
+        if (discount.lt(0) || rates.length === 0) throw new Error("Invalid accommodation amount.");
+        const charge = nights === null ? null : nightly.times(nights);
+        if (charge !== null && discount.gt(charge)) throw new Error("Invalid accommodation amount.");
+        const required = snapshot ? boardNumber(String(snapshot.grandTotal)) : boardNumber(charge!.minus(discount));
+        return { required, paid: 0, balance: required };
       })();
-  const totals = {
-    required: exactTotals.required.toNumber(),
-    paid: exactTotals.paid.toNumber(),
-    balance: exactTotals.balance.toNumber(),
-  };
 
   const rawLines = snapshot?.breakdown && typeof snapshot.breakdown === "object" && !Array.isArray(snapshot.breakdown)
     ? snapshot.breakdown.lines : null;
-  const reservationDiscount = new Decimal(String(reservation.discount ?? 0));
-  const snapshotDiscount = new Decimal(String(snapshot?.discountTotal ?? 0));
+  if (!openFolio && Array.isArray(rawLines) && rawLines.some(line => !line || typeof line !== "object" || Array.isArray(line) || typeof line.label !== "string" || typeof line.amount !== "number" || !Number.isFinite(line.amount))) throw new Error("Invalid frozen pricing lines.");
   const pricingLines = openFolio
-    ? openFolio.items.map((item) => ({ label: item.description, amount: Number(item.total) }))
+    ? openFolio.items.map((item) => ({ label: item.description, amount: boardNumber(String(item.total)) }))
     : Array.isArray(rawLines)
       ? [
           ...rawLines.flatMap((line) => {
             if (!line || typeof line !== "object" || Array.isArray(line) || typeof line.label !== "string" || typeof line.amount !== "number" || !Number.isFinite(line.amount)) return [];
-            return [{ label: line.label, amount: line.amount }];
+            return [{ label: line.label, amount: boardNumber(line.amount) }];
           }),
           // Older custom/modular snapshots stored discountTotal but omitted its line.
-          ...(snapshotDiscount.gt(0) && !rawLines.some((line) =>
+          ...(new BoardDecimal(String(snapshot?.discountTotal ?? 0)).gt(0) && !rawLines.some((line) =>
             line && typeof line === "object" && !Array.isArray(line) && line.kind === "DISCOUNT"
-          ) ? [{ label: "Discount", amount: snapshotDiscount.neg().toNumber() }] : []),
+          ) ? [{ label: "Discount", amount: -boardNumber(String(snapshot!.discountTotal)) }] : []),
         ]
       : !snapshot
         ? [
             ...reservation.rooms.map((room) => ({
               label: `Room ${room.room.number} — ${nights} night(s)`,
-              amount: roundMoneyDecimal(new Decimal(String(room.rate)).mul(nights)).toNumber(),
+              amount: boardNumber(new BoardDecimal(String(room.rate)).times(nights!)),
             })),
-            ...(reservationDiscount.gt(0) ? [{ label: "Discount", amount: reservationDiscount.neg().toNumber() }] : []),
+            ...(Number(reservation.discount ?? 0) > 0 ? [{ label: "Discount", amount: -boardNumber(String(reservation.discount)) }] : []),
           ]
         : [];
 
@@ -114,24 +114,31 @@ function serializeReservation(reservation: FrontDeskReservation) {
     roomId: reservation.rooms[0]?.room.id ?? "",
     roomNumbers: reservation.rooms.map((room) => room.room.number).join(", "),
     openFolioId: openFolio?.id ?? null,
+    folioSummaries: reservation.folios.map((folio) => ({
+      id: folio.id,
+      isClosed: folio.isClosed,
+      financialFingerprint: folioFinancialFingerprint(folio),
+      ...boardTotals(folio.items, folio.payments),
+    })),
     hasFolio: reservation.folios.length > 0,
     pricingLines,
     requiredAmount: totals.required,
     paidAmount: totals.paid,
     balance: totals.balance,
-    nightlyRateTotal: roundMoneyDecimal(
-      reservation.rooms.reduce((sum, room) => sum.plus(String(room.rate)), new Decimal(0))
-    ).toNumber(),
+    nightlyRateTotal: boardNumber(nightly),
   };
 }
 
 export default async function FrontDeskPage() {
   const session = await requirePageRole(ROLE_GROUPS.FRONT_DESK, "RESERVATIONS");
-  const todayStart = startOfToday();
-  const todayEnd = endOfToday();
+  const { calendarStart: todayStart, calendarEnd: todayEnd } = hotelBusinessDay(session.hotel.timezone);
 
-  const [reservations, rooms, roomTypes] = await Promise.all([
-    prisma.reservation.findMany({
+  try {
+  const [reservations, rooms, roomTypes] = await prisma.$transaction(async (tx) => {
+    await assertFrontDeskInputs(tx, session.hotelId, todayStart, todayEnd);
+    await assertRoomTypeNumbers(tx, session.hotelId);
+    return Promise.all([
+    tx.reservation.findMany({
       relationLoadStrategy: "join",
       where: {
         hotelId: session.hotelId,
@@ -146,7 +153,7 @@ export default async function FrontDeskPage() {
       include: frontDeskInclude(session.hotelId),
       orderBy: { checkInDate: "asc" },
     }),
-    prisma.room.findMany({
+    tx.room.findMany({
       relationLoadStrategy: "join",
       // Retired rooms keep their history but are not part of the rooms a guest
       // can be given, so they never appear on the board.
@@ -154,12 +161,13 @@ export default async function FrontDeskPage() {
       include: { roomType: true },
       orderBy: { number: "asc" },
     }),
-    prisma.roomType.findMany({
+    tx.roomType.findMany({
       where: { hotelId: session.hotelId },
       orderBy: { name: "asc" },
       select: { id: true, name: true, baseRate: true, mealPlan: true, maxAdults: true, maxChildren: true, extraAdultFee: true },
     }),
-  ]);
+    ]);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
   const arrivals = reservations.filter(
     (reservation) =>
@@ -182,10 +190,13 @@ export default async function FrontDeskPage() {
     );
 
   return (
+    <DurableMutationProvider key={`${session.hotelId}:${session.userId}`} hotelId={session.hotelId} actorId={session.userId}>
     <FrontDeskClient
       activeTenantId={session.hotelId}
+      activeUserId={session.userId}
       currentUserRole={session.role}
       currency={session.hotel.currency}
+      financialRevisionsEnabled={financialRevisionsEnabled()}
       arrivals={arrivals.map(serializeReservation)}
       departures={departures.map(serializeReservation)}
       inHouse={inHouse.map(serializeReservation)}
@@ -201,5 +212,10 @@ export default async function FrontDeskPage() {
         baseRate: Number(room.roomType.baseRate),
       }))}
     />
+    </DurableMutationProvider>
   );
+  } catch (error) {
+    console.error("Front desk snapshot unavailable:", error);
+    return <div role="alert">Front desk financial information is unavailable. Review the reservation, folio and pricing records before continuing.</div>;
+  }
 }

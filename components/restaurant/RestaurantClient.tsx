@@ -46,6 +46,8 @@ export type CheckoutState =
 
 export interface PendingCheckoutSnapshot {
   hotelId: string;
+  /** Missing on older records; those are preserved for manual verification. */
+  actorId?: string;
   operation: "PAY_NOW" | "CHARGE_TO_ROOM";
   idempotencyKey: string;
   items: OrderLine[];
@@ -133,6 +135,7 @@ export function validatePendingSnapshot(raw: unknown): PendingCheckoutSnapshot |
 
   return {
     hotelId: obj.hotelId,
+    ...(typeof obj.actorId === "string" && obj.actorId.trim() === obj.actorId && obj.actorId ? { actorId: obj.actorId } : {}),
     operation,
     idempotencyKey: obj.idempotencyKey,
     items: obj.items as OrderLine[],
@@ -165,7 +168,7 @@ export function buildChargeToRoomRequest(attempt: PendingCheckoutSnapshot): {
 }
 
 export function samePendingRequest(left: PendingCheckoutSnapshot, right: PendingCheckoutSnapshot): boolean {
-  if (left.hotelId !== right.hotelId || left.operation !== right.operation || left.idempotencyKey !== right.idempotencyKey) return false;
+  if (left.hotelId !== right.hotelId || left.actorId !== right.actorId || left.operation !== right.operation || left.idempotencyKey !== right.idempotencyKey) return false;
   if (left.operation === "CHARGE_TO_ROOM" && right.operation === "CHARGE_TO_ROOM") {
     try {
       return JSON.stringify(buildChargeToRoomRequest(left).payload) ===
@@ -316,6 +319,8 @@ export function isConfirmedPayNowStatusResponse(
   folioId: string;
   guestName: string;
   method: string;
+  paymentMethodId: string;
+  reference: string;
   total: number;
 } {
   if (!value || typeof value !== "object") return false;
@@ -334,6 +339,8 @@ export function isConfirmedPayNowStatusResponse(
     typeof data.folioId === "string" && Boolean(data.folioId.trim()) &&
     typeof data.guestName === "string" && Boolean(data.guestName.trim()) &&
     typeof data.method === "string" && Boolean(data.method.trim()) &&
+    data.paymentMethodId === attempt.paymentMethodId?.trim() &&
+    data.reference === (attempt.reference ?? "").trim() &&
     typeof data.total === "number" && Number.isFinite(data.total) && data.total >= 0
   );
 }
@@ -369,15 +376,18 @@ function clearPendingAttemptStorageIfOwned(
   return cleared;
 }
 
-const money = (n: number) => `KSh ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const historicalAmount = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const currentMoney = (n: number, currency: string) => `${currency} ${historicalAmount(n)}`;
 
 function inputClass() {
   return "w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm shadow-sm transition-all placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400";
 }
 
 export default function RestaurantClient({
+  currency = "currency unavailable",
   menu,
   activeTenantId,
+  activeUserId,
   currentUserRole,
   initialFolios,
   initialMethods,
@@ -385,14 +395,17 @@ export default function RestaurantClient({
   initialTodayTotal,
 }: {
   menu: Category[];
+  currency?: string;
   /** Server-rendered from the authenticated active tenant context; never read from storage. */
   activeTenantId: string;
+  activeUserId: string;
   currentUserRole: HotelRole;
   initialFolios: OpenFolio[];
   initialMethods: PaymentMethod[];
   initialActivity: ActivityItem[];
   initialTodayTotal: number;
 }) {
+  const money = (n: number) => currentMoney(n, currency);
   const router = useRouter();
   const pendingStorageKey = tenantPOSStorageKey(activeTenantId);
   const canManageMenu = hasRole(currentUserRole, ROLE_GROUPS.MANAGEMENT);
@@ -410,6 +423,7 @@ export default function RestaurantClient({
 
   const [activity, setActivity] = useState<ActivityItem[]>(initialActivity);
   const [todayTotal, setTodayTotal] = useState(initialTodayTotal);
+  const [activityUnavailable, setActivityUnavailable] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -439,10 +453,19 @@ export default function RestaurantClient({
   }, [menu, activeCategory]);
 
   const loadActivity = useCallback(async () => {
-    const res = await fetch("/api/restaurant/activity");
-    const data = await res.json();
-    setActivity(data.items ?? []);
-    setTodayTotal(data.todayTotal ?? 0);
+    try {
+      const res = await fetch("/api/restaurant/activity", { cache: "no-store" });
+      if (!res.ok) throw new Error("Activity unavailable");
+      const data = await res.json();
+      if (!Array.isArray(data.items) || typeof data.todayTotal !== "number" || !Number.isFinite(data.todayTotal) || data.items.some((item: ActivityItem) => !item || typeof item.total !== "number" || !Number.isFinite(item.total))) throw new Error("Invalid activity response");
+      setActivity(data.items);
+      setTodayTotal(data.todayTotal);
+      setActivityUnavailable(false);
+    } catch {
+      // A committed checkout remains committed even when its follow-up read
+      // fails. Hide stale totals; do not mistake a 503 for an empty ledger.
+      setActivityUnavailable(true);
+    }
   }, []);
 
   const loadFolios = useCallback(async () => {
@@ -481,8 +504,11 @@ export default function RestaurantClient({
   const validateCurrentTenantSnapshot = useCallback((raw: unknown): PendingCheckoutSnapshot | null => {
     const attempt = validatePendingSnapshot(raw);
     if (attempt && attempt.hotelId !== activeTenantId) throw new CheckoutTenantMismatchError();
+    if (attempt && attempt.actorId !== activeUserId) {
+      throw new CheckoutOwnershipError("This saved checkout belongs to another user or has no recorded user. It was preserved; verify it with an administrator before submitting another charge.");
+    }
     return attempt;
-  }, [activeTenantId]);
+  }, [activeTenantId, activeUserId]);
 
   function assertNoLegacyAttempt(attempts: LockedAttemptStorage) {
     if (attempts.readRaw(POS_LEGACY_STORAGE_KEY) !== null) throw new LegacyCheckoutAttemptError();
@@ -518,7 +544,7 @@ export default function RestaurantClient({
           window.sessionStorage.getItem(pendingStorageKey);
         if (stored !== null) {
           try {
-            const validated = validatePendingSnapshot(JSON.parse(stored));
+            const validated = validateCurrentTenantSnapshot(JSON.parse(stored));
             if (!validated) throw new CheckoutOwnershipError("Stored checkout recovery data is malformed.");
             if (validated.hotelId !== activeTenantId) throw new CheckoutTenantMismatchError();
             adoptPendingSnapshot(validated);
@@ -530,7 +556,7 @@ export default function RestaurantClient({
               setError("Payment status is uncertain. Do not start another checkout until this attempt is verified.");
             }
           } catch (error) {
-            const message = error instanceof CheckoutTenantMismatchError
+            const message = error instanceof CheckoutTenantMismatchError || error instanceof CheckoutOwnershipError
               ? error.message
               : "Stored checkout recovery data could not be validated. It remains preserved; do not submit a new charge.";
             setRecoveryNotice(message);
@@ -572,10 +598,10 @@ export default function RestaurantClient({
           return;
         }
         const latest = validatePendingSnapshot(JSON.parse(raw));
-        if (!latest || latest.hotelId !== activeTenantId) {
+        if (!latest || latest.hotelId !== activeTenantId || latest.actorId !== activeUserId) {
           if (!pendingAttemptRef.current) {
             const message = latest
-              ? "A recovery record belongs to another hotel. It was preserved; switch back to its original hotel to continue recovery."
+              ? "A recovery record belongs to another hotel or user, or has no recorded user. It was preserved for administrator verification."
               : "Shared checkout recovery data is malformed. It was preserved; do not submit a new charge.";
             setRecoveryNotice(message);
             setCheckoutState("PENDING_VERIFICATION");
@@ -634,7 +660,7 @@ export default function RestaurantClient({
         bc.close();
       }
     };
-  }, [activeTenantId, pendingStorageKey, loadActivity, loadFolios]);
+  }, [activeTenantId, activeUserId, pendingStorageKey, loadActivity, loadFolios, validateCurrentTenantSnapshot]);
 
 
 
@@ -662,7 +688,7 @@ export default function RestaurantClient({
           fingerprint,
         });
         const res = await fetch(`/api/restaurant/payments/status?${query.toString()}`, {
-          headers: { "X-Expected-Hotel-Id": activeTenantId },
+          headers: { "X-Expected-Hotel-Id": activeTenantId, "X-Expected-Actor-Id": activeUserId },
           cache: "no-store",
         });
         let data: unknown = null;
@@ -699,7 +725,7 @@ export default function RestaurantClient({
         clearOrderInternal();
         loadActivity();
         loadFolios();
-        setSuccess(`Payment of ${money(result.data.total)} verified on server for ${result.data.guestName} via ${result.data.method}. (Reconciled)`);
+        setSuccess(`Payment of ${historicalAmount(result.data.total)} verified on server for ${result.data.guestName} via ${result.data.method}. (Reconciled)`);
         setCheckoutState("READY");
         try {
           if (typeof window !== "undefined" && "BroadcastChannel" in window) {
@@ -735,6 +761,7 @@ export default function RestaurantClient({
     }
   }, [
     activeTenantId,
+    activeUserId,
     pendingAttempt,
     pendingStorageKey,
     assertCurrentAuthenticatedTenant,
@@ -875,6 +902,7 @@ export default function RestaurantClient({
           activeSnapshot = operation === "CHARGE_TO_ROOM"
             ? {
                 hotelId: activeTenantId,
+                actorId: activeUserId,
                 operation,
                 idempotencyKey: key,
                 items: [...order],
@@ -885,6 +913,7 @@ export default function RestaurantClient({
               }
             : {
                 hotelId: activeTenantId,
+                actorId: activeUserId,
                 operation,
                 idempotencyKey: key,
                 items: [...order],
@@ -935,6 +964,7 @@ export default function RestaurantClient({
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
           "X-Expected-Hotel-Id": activeTenantId,
+          "X-Expected-Actor-Id": activeUserId,
         };
         headers["X-Idempotency-Key"] = activeSnapshot.idempotencyKey;
 
@@ -975,7 +1005,7 @@ export default function RestaurantClient({
               pendingAttemptRef.current = null;
         setRecoveryNotice(null);
               setPendingAttempt(null);
-              setSuccess(`${money(data.total)} charged to ${data.guestName}'s folio.`);
+              setSuccess(`${historicalAmount(data.total)} charged to ${data.guestName}'s folio.`);
               clearOrderInternal();
               loadActivity();
               loadFolios();
@@ -1035,7 +1065,7 @@ export default function RestaurantClient({
         setRecoveryNotice(null);
             setCheckoutState("CONFIRMED_SUCCESS");
             setPendingAttempt(null);
-            setSuccess(`${money(data?.total ?? subtotal)} received from ${data?.guestName ?? "guest"} via ${data?.method ?? "payment"}.${data?.isIdempotentReplay ? " (Verified & Replayed)" : ""}`);
+            setSuccess(`${historicalAmount(data?.total ?? subtotal)} received from ${data?.guestName ?? "guest"} via ${data?.method ?? "payment"}.${data?.isIdempotentReplay ? " (Verified & Replayed)" : ""}`);
             clearOrderInternal();
             loadActivity();
             loadFolios();
@@ -1122,11 +1152,12 @@ export default function RestaurantClient({
 
   return (
     <div>
+      <p className="mb-3 text-xs text-text-secondary">Menu and order prices are shown using the hotel currency at page load ({currency}); stored price currency is not independently recorded. Historical sales and payments may combine currencies; no conversion is performed. Verify before relying on activity totals.</p>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-7">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Restaurant POS</h1>
           <p className="text-text-secondary text-sm mt-1">
-            {money(todayTotal)} sold today. Build an order, then charge it to a room or take
+            {activityUnavailable ? "Today's total unavailable" : `${historicalAmount(todayTotal)} sold today`}. Build an order, then charge it to a room or take
             payment at the counter.
           </p>
         </div>
@@ -1449,8 +1480,9 @@ export default function RestaurantClient({
             <h2 className="flex items-center gap-2 mb-4 text-base font-bold">
               <UtensilsCrossed size={17} strokeWidth={1.8} /> Recent Restaurant Activity
             </h2>
+            {activityUnavailable && <div role="alert" className="text-sm text-red-700">Restaurant activity is unavailable. Do not rely on stale totals. <button type="button" onClick={() => { void loadActivity(); }} className="underline">Retry activity</button></div>}
             <div className="space-y-3">
-              {activity.map((a) => (
+              {!activityUnavailable && activity.map((a) => (
                 <div key={a.id} className="flex justify-between gap-3 text-sm">
                   <div className="min-w-0">
                     <p className="font-medium truncate">{a.description}</p>
@@ -1466,14 +1498,14 @@ export default function RestaurantClient({
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-medium">{money(a.total)}</p>
+                    <p className="font-medium">{historicalAmount(a.total)}</p>
                     <p className={clsx("text-xs", a.settled ? "text-success" : "text-accent-500")}>
                       {a.settled ? "Paid" : "On folio"}
                     </p>
                   </div>
                 </div>
               ))}
-              {activity.length === 0 && (
+              {!activityUnavailable && activity.length === 0 && (
                 <p className="text-sm text-text-secondary">No restaurant orders yet today.</p>
               )}
             </div>
@@ -1482,13 +1514,14 @@ export default function RestaurantClient({
       </div>
 
       {canManageMenu && manageOpen && (
-        <ManageMenuModal menu={menu} onClose={() => setManageOpen(false)} />
+        <ManageMenuModal currency={currency} menu={menu} onClose={() => setManageOpen(false)} />
       )}
     </div>
   );
 }
 
-function ManageMenuModal({ menu, onClose }: { menu: Category[]; onClose: () => void }) {
+function ManageMenuModal({ menu, onClose, currency }: { menu: Category[]; onClose: () => void; currency: string }) {
+  const money = (n: number) => currentMoney(n, currency);
   const router = useRouter();
   const [categoryId, setCategoryId] = useState(menu[0]?.id ?? "");
   useEffect(() => {
@@ -1623,7 +1656,7 @@ function ManageMenuModal({ menu, onClose }: { menu: Category[]; onClose: () => v
           />
           <input
             type="number"
-            placeholder="Price (KSh)"
+            placeholder={`Price (${currency})`}
             value={itemPrice}
             onChange={(e) => setItemPrice(e.target.value)}
             required

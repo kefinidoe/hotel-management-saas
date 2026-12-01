@@ -15,5 +15,5 @@ import { logPricingFailure } from "./delegates";
 export function pricingUnavailableResponse(error: unknown, context: string): NextResponse | null {
   if (!isPricingUnavailable(error)) return null;
   logPricingFailure(error, context);
-  return NextResponse.json(error.toResponseBody(), { status: error.status });
+  return NextResponse.json(error.toResponseBody(), { status: error.status, headers: { "Cache-Control": "no-store" } });
 }

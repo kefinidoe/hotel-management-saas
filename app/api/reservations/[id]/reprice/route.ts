@@ -1,3 +1,4 @@
+import { assertStayFinancialInputs, InvalidStayFinancialInputError } from "@/lib/stay-financial-integrity";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -132,6 +133,7 @@ export async function POST(
           throw new RepriceError("Reservation not found.", 404, "NOT_FOUND");
         }
 
+        await assertStayFinancialInputs(tx, hotelId, id);
         // Everything the price depends on is read *after* the locks are held.
         const reservation = (await tx.reservation.findUnique({
           where: { id_hotelId: { id, hotelId } },
@@ -192,7 +194,12 @@ export async function POST(
         if (current?.pricingModel === "MODULAR_PRICING" || current?.pricingModel === "CUSTOM_RATE_RULES") {
           throw new RepriceError("Modular and dynamic-rule reservations cannot yet be repriced. The agreed price remains unchanged.", 400, "MODULAR_REPRICE_UNAVAILABLE");
         }
-        const config = await loadPricingConfig(hotelId, tenant.hotel.currency, tx);
+        // Participating pricing writers lock/touch the Hotel row before their
+        // configuration changes. Hold a shared row lock while loading and
+        // freezing pricing so READ COMMITTED cannot mix their generations.
+        const pricingHotels = await tx.$queryRaw<Array<{ currency: string }>>`SELECT currency FROM "Hotel" WHERE id = ${hotelId} FOR SHARE`;
+        if (pricingHotels.length !== 1) throw new RepriceError("Hotel not found.", 404, "NOT_FOUND");
+        const config = await loadPricingConfig(hotelId, pricingHotels[0].currency, tx);
 
         const occupancyTypeId =
           requestedOccupancyId ||
@@ -373,6 +380,7 @@ export async function POST(
       breakdown: result.priced,
     });
   } catch (error) {
+    if (error instanceof InvalidStayFinancialInputError) return NextResponse.json({ error: "Reservation financial data is inconsistent. Review it before repricing.", code: "INVALID_STAY_FINANCIAL_INPUT" }, { status: 409, headers: { "Cache-Control": "no-store" } });
     // Repricing re-reads the configuration inside the locked transaction. If that
     // read fails, nothing was written and the caller gets a 503 rather than a
     // price computed from incomplete rules.

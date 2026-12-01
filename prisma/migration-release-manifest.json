@@ -138,6 +138,54 @@
     {
       "name": "20261117120000_subscription_lifecycle_and_invoices",
       "sha256": "87a4bb30ca85cd2f7b4312a18c93a04547e0bc146df28a76d69f6e9d495a93b0"
+    },
+    {
+      "name": "20261118120000_closed_folio_corrections",
+      "sha256": "9381253ba4cff50a732a3d3c795e7c1b9aece22ea5dbc572211aa5d642449309"
+    },
+    {
+      "name": "20261119120000_invoice_financial_integrity",
+      "sha256": "940f3bb005423913d86a852d48faa0320880bc8a97d39824a9a7931ec34588f9"
+    },
+    {
+      "name": "20261120120000_financial_numeric_guards",
+      "sha256": "fc1a4fd24256fee1d77bc01f9a6e8986d46ec1a5f28c10b66dd3ee6307bb5f64"
+    },
+    {
+      "name": "20261121120000_payment_reversal_integrity",
+      "sha256": "635c611ef49e3eb8a8f729a937e910a26a8ac43084cf5401ce10f0d1262578fa"
+    },
+    {
+      "name": "20261122120000_folio_correction_reversal_exclusion",
+      "sha256": "126c88a2e26e62a61b1425d91f07e29b84f2b698007fd313908c4cabc4e47b3e"
+    },
+    {
+      "name": "20261123120000_closed_adjustment_evidence",
+      "sha256": "05f999c095b59789b6a69c0c4ed3acd80006175ecfcf776dfc744b665fab602d"
+    },
+    {
+      "name": "20261124120000_correction_capacity_reservations",
+      "sha256": "d5a91084f2c38f67dfb3e8d4f05ba94f3c7f191db76cf36ee0be1f8213041f09"
+    },
+    {
+      "name": "20261125120000_closed_folio_immutability",
+      "sha256": "cb327b801b050d904bd4766fd179180906ef34f58ff0c9f151b4da3e7fb1a4fc"
+    },
+    {
+      "name": "20261126120000_closed_folio_insertion_control",
+      "sha256": "825b08b4edb8f1b02a4771e14053d43456aa73bba6eb10554c6a5621f4a2c9e8"
+    },
+    {
+      "name": "20261127120000_closed_folio_settlement_control",
+      "sha256": "f74d00e84f35648497818e4f248cb9fe077e0c4dec0f6c44b7fcf8b7f954e5ae"
+    },
+    {
+      "name": "20261128120000_closed_folio_correction_balance_control",
+      "sha256": "24c49c70875b5861873aa2b0a0bd41e0102bc04078293dfecedbece5d8ebae72"
+    },
+    {
+      "name": "20261129120000_checkout_evidence_control",
+      "sha256": "7a12a974d82477a0c3a089e7e99c4a814c7970e3e1a2c83da2b1e0dea33cc104"
     }
   ]
 }

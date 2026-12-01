@@ -1,3 +1,5 @@
+import { checkInventoryContext } from "@/lib/financial-mutation-validation";
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import Decimal from "decimal.js";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +10,7 @@ import { priceStay } from "@/lib/pricing/engine";
 import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import { z } from "zod";
 import { priceCustomReservation, CustomPricingError } from "@/lib/pricing/custom-server";
+import { assertModularPricingNumbers } from "@/lib/pricing/numeric-integrity";
 import { priceModularStay } from "@/lib/pricing/modular";
 import { UNIVERSAL_MEAL_PLANS, type UniversalMealPlan } from "@/lib/pricing";
 
@@ -27,6 +30,8 @@ export async function POST(req: Request) {
 
   const blocked = await requireModule(tenant.hotelId, "RESERVATIONS");
   if (blocked) return blocked;
+  const mismatch = checkInventoryContext(req, tenant.hotelId, tenant.userId);
+  if (mismatch) return mismatch;
 
   let body: Record<string, unknown>;
   try {
@@ -79,7 +84,7 @@ export async function POST(req: Request) {
 
   // The room is resolved through the tenant, so a room id from another hotel is
   // indistinguishable from one that does not exist.
-  const room = await prisma.room.findUnique({
+  let room = await prisma.room.findUnique({
     where: { id_hotelId: { id: roomId, hotelId: tenant.hotelId } },
     select: { id: true, number: true, roomTypeId: true, isActive: true },
   });
@@ -92,15 +97,21 @@ export async function POST(req: Request) {
     try {
       const result = await prisma.$transaction(async (tx) => {
         const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text`;
+        // Reject a snapshot established before a participating pricing writer
+        // committed while this quote was waiting for the advisory lock.
+        await tx.$queryRaw`SELECT id FROM "Hotel" WHERE id = ${tenant.hotelId} FOR UPDATE`;
         const hotel = await tx.hotel.findUnique({ where: { id: tenant.hotelId }, select: { useCustomRateRules: true, currency: true } });
         if (!hotel?.useCustomRateRules) throw new CustomPricingError("Pricing mode changed. Please retry.");
-        const currentRoom = await tx.room.findUnique({ where: { id_hotelId: { id: room.id, hotelId: tenant.hotelId } }, select: { roomTypeId: true, isActive: true } });
+        const currentRoom = await tx.room.findUnique({ where: { id_hotelId: { id: room!.id, hotelId: tenant.hotelId } }, select: { roomTypeId: true, isActive: true } });
         if (!currentRoom?.isActive) throw new CustomPricingError("Room is no longer available.");
         return priceCustomReservation(tx, { hotelId: tenant.hotelId, currency: hotel.currency, roomTypeId: currentRoom.roomTypeId, mealId: String(body.mealPlanId), occupancyId: String(body.occupancyTypeId), adults: Number(body.adults), children: Number(body.children), checkIn, checkOut, discount });
-      });
+      }, { isolationLevel: "RepeatableRead" });
       return NextResponse.json({ ...result, roomId: room.id, roomNumber: room.number, availableOccupancies: [], availableMealPlans: [] });
     } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Pricing changed concurrently. Refresh and try again." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+      const unavailable = pricingUnavailableResponse(error, "custom quote");
+      if (unavailable) return unavailable;
       if (error instanceof CustomPricingError) return NextResponse.json({ error: error.message }, { status: 400 });
       console.error("Dynamic pricing quote failed", error);
       return NextResponse.json({ error: "Could not price this stay." }, { status: 500 });
@@ -118,10 +129,16 @@ export async function POST(req: Request) {
     try {
       const result = await prisma.$transaction(async (tx) => {
         const lockKey = `hotel-${tenant.hotelId}-reservation-create`;
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))::text`;
+        // Reject a snapshot established before a participating pricing writer
+        // committed while this quote was waiting for the advisory lock.
+        await tx.$queryRaw`SELECT id FROM "Hotel" WHERE id = ${tenant.hotelId} FOR UPDATE`;
         const hotel = await tx.hotel.findUnique({ where: { id: tenant.hotelId }, select: { useModularPricing: true, useCustomRateRules: true, currency: true } });
         if (!hotel?.useModularPricing || hotel.useCustomRateRules) throw new Error("Pricing mode changed. Please retry.");
-        const type = await tx.roomType.findUnique({ where: { id_hotelId: { id: room.roomTypeId, hotelId: tenant.hotelId } }, select: { id: true, name: true, baseRate: true, extraAdultFee: true, maxAdults: true, maxChildren: true } });
+        const currentRoom = await tx.room.findUnique({ where: { id_hotelId: { id: room!.id, hotelId: tenant.hotelId } }, select: { roomTypeId: true, isActive: true } });
+        if (!currentRoom?.isActive) throw new Error("Room type not found.");
+        await assertModularPricingNumbers(tx, tenant.hotelId, currentRoom.roomTypeId, mealPlan);
+        const type = await tx.roomType.findUnique({ where: { id_hotelId: { id: currentRoom.roomTypeId, hotelId: tenant.hotelId } }, select: { id: true, name: true, baseRate: true, extraAdultFee: true, maxAdults: true, maxChildren: true } });
         if (!type) throw new Error("Room type not found.");
         const rows = await tx.hotelMealPricing.findMany({ where: { hotelId: tenant.hotelId } });
         return priceModularStay({
@@ -131,9 +148,12 @@ export async function POST(req: Request) {
           mealRates: rows.map((row) => ({ ...row, adultSurcharge: String(row.adultSurcharge), childSurcharge: String(row.childSurcharge) })),
           checkIn, checkOut, adults: Number(body.adults ?? 1), children: Number(body.children ?? 0), discount,
         });
-      });
+      }, { isolationLevel: "RepeatableRead" });
       return NextResponse.json({ ...result, roomId: room.id, roomNumber: room.number, availableOccupancies: [], availableMealPlans: [] });
     } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Pricing changed concurrently. Refresh and try again." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+      const unavailable = pricingUnavailableResponse(error, "modular quote");
+      if (unavailable) return unavailable;
       // Pricing validation failures are safe to expose; unexpected persistence
       // errors must not leak database diagnostics to the client.
       if (error instanceof Error && /^(Guest counts|Invalid |Meal plan is inactive|Meal plan pricing is not configured|Discount |The reservation|Check-in|The stay|Base rate|Extra adult fee|Adult meal surcharge|Child meal surcharge|Nightly rate|Pricing mode changed|Room type not found)/.test(error.message)) {
@@ -149,10 +169,20 @@ export async function POST(req: Request) {
   // engine will refuse (or charge differently) at booking time.
   let config: Awaited<ReturnType<typeof loadPricingConfig>>;
   try {
-    config = await loadPricingConfig(tenant.hotelId, tenant.hotel.currency);
+    const snapshot = await prisma.$transaction(async tx => {
+      const hotel = await tx.hotel.findUnique({ where: { id: tenant.hotelId }, select: { useCustomRateRules: true, useModularPricing: true } });
+      if (!hotel || hotel.useCustomRateRules || hotel.useModularPricing) throw new Error("Pricing mode changed. Refresh and try again.");
+      const currentRoom = await tx.room.findUnique({ where: { id_hotelId: { id: room!.id, hotelId: tenant.hotelId } }, select: { id: true, number: true, roomTypeId: true, isActive: true } });
+      if (!currentRoom?.isActive) throw new Error("Room is no longer available.");
+      const pricing = await loadPricingConfig(tenant.hotelId, tenant.hotel.currency, tx);
+      return { room: currentRoom, pricing };
+    }, { isolationLevel: "RepeatableRead" });
+    room = snapshot.room;
+    config = snapshot.pricing;
   } catch (error) {
     const unavailable = pricingUnavailableResponse(error, "POST /api/reservations/quote");
     if (unavailable) return unavailable;
+    if (error instanceof Error && ["Pricing mode changed. Refresh and try again.", "Room is no longer available."].includes(error.message)) return NextResponse.json({ error: error.message }, { status: 409 });
     throw error;
   }
 

@@ -206,7 +206,8 @@ model HotelMembership {
   department String?
   status     MembershipStatus @default(ACTIVE)
   createdAt  DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  updatedAt  DateTime         @updatedAt
+  notificationReceipts NotificationReceipt[]
 
   @@unique([userId, hotelId])
   @@index([hotelId, role])
@@ -918,10 +919,26 @@ model Notification {
   message   String
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
+  receipts  NotificationReceipt[]
 
+  @@unique([id, hotelId])
   @@index([hotelId, isRead])
   @@index([hotelId, userId, isRead])
   @@index([hotelId, createdAt])
+}
+
+// Used for broadcast read state; targeted notifications retain Notification.isRead.
+// Activation requires the reviewed additive proposal, never applied automatically.
+model NotificationReceipt {
+  notificationId String
+  hotelId        String
+  userId         String
+  readAt         DateTime @default(now())
+  notification   Notification @relation(fields: [notificationId, hotelId], references: [id, hotelId], onDelete: Cascade)
+  membership     HotelMembership @relation(fields: [userId, hotelId], references: [userId, hotelId], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([hotelId, userId])
 }
 
 model AuditLog {

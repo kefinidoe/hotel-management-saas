@@ -2,6 +2,9 @@ import { validateRoomStayMutation, roomTypeUpdateSchema, emptyMutationSchema } f
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
+import { Prisma } from "@prisma/client";
+import { assertRoomTypeNumbers, markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
+import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import { isMealPlan } from "@/lib/tariffs";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -17,15 +20,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const hotelId = tenant.hotelId;
 
-  const roomType = await prisma.roomType.findUnique({
-    where: { id_hotelId: { id, hotelId } },
-  });
-
-  if (!roomType) {
-    return NextResponse.json({ error: "Room type not found." }, { status: 404 });
+  try {
+    const roomType = await prisma.$transaction(async tx => {
+      await assertRoomTypeNumbers(tx, hotelId, id);
+      return tx.roomType.findUnique({ where: { id_hotelId: { id, hotelId } } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    if (!roomType) return NextResponse.json({ error: "Room type not found." }, { status: 404 });
+    return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "GET /api/room-types/[id]");
+    if (unavailable) return unavailable;
+    console.error("Could not read room type:", error);
+    return NextResponse.json({ error: "Could not read room type." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-
-  return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) });
 }
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -45,39 +52,39 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   const hotelId = tenant.hotelId;
 
-  const existing = await prisma.roomType.findUnique({
-    where: { id_hotelId: { id, hotelId } },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Room type not found." }, { status: 404 });
+  try {
+    const roomType = await prisma.$transaction(async tx => {
+      await markHotelPricingWrite(tx, hotelId);
+      const existing = await tx.roomType.findUnique({ where: { id_hotelId: { id, hotelId } }, select: { id: true } });
+      if (!existing) return null;
+      // Do not round-trip omitted numeric fields through Prisma: PostgreSQL NaN
+      // can be decoded as zero. Explicit values can repair corruption.
+      await tx.roomType.update({
+        where: { id_hotelId: { id, hotelId } },
+        data: {
+          ...(body.name !== undefined && { name: body.name.trim() }),
+          ...(body.description !== undefined && { description: body.description ? body.description.trim() : null }),
+          ...(body.baseRate !== undefined && { baseRate: Number(body.baseRate) }),
+          ...(body.capacity !== undefined && { capacity: body.capacity }),
+          ...(body.maxAdults !== undefined && { maxAdults: body.maxAdults }),
+          ...(body.maxChildren !== undefined && { maxChildren: body.maxChildren }),
+          ...(body.extraAdultFee !== undefined && { extraAdultFee: Number(body.extraAdultFee) }),
+          ...(body.mealPlan !== undefined && { mealPlan: isMealPlan(body.mealPlan) ? body.mealPlan : null }),
+        },
+        select: { id: true },
+      });
+      await assertRoomTypeNumbers(tx, hotelId, id);
+      return tx.roomType.findUnique({ where: { id_hotelId: { id, hotelId } } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (!roomType) return NextResponse.json({ error: "Room type not found." }, { status: 404 });
+    return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "PUT /api/room-types/[id]");
+    if (unavailable) return unavailable;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Room type changed concurrently. Refresh and try again." }, { status: 409, headers: { "Cache-Control": "no-store" } });
+    console.error("Could not update room type:", error);
+    return NextResponse.json({ error: "Could not update room type." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-
-
-  const name = typeof body?.name === "string" ? body.name.trim() : existing.name;
-  const baseRate = body?.baseRate !== undefined ? Number(body.baseRate) : Number(existing.baseRate);
-
-  if (isNaN(baseRate) || baseRate < 0) {
-    return NextResponse.json({ error: "Base rate must be a valid positive number." }, { status: 400 });
-  }
-
-  const mealPlan = body?.mealPlan !== undefined
-    ? (isMealPlan(body.mealPlan) ? body.mealPlan : null)
-    : existing.mealPlan;
-
-  const roomType = await prisma.roomType.update({
-    where: { id_hotelId: { id, hotelId } },
-    data: {
-      name,
-      description: body.description !== undefined ? (body.description ? String(body.description).trim() : null) : existing.description,
-      baseRate,
-      capacity: typeof body.capacity === "number" && body.capacity > 0 ? body.capacity : existing.capacity,
-      ...(body.maxAdults !== undefined && { maxAdults: body.maxAdults }),
-      ...(body.maxChildren !== undefined && { maxChildren: body.maxChildren }),
-      ...(body.extraAdultFee !== undefined && { extraAdultFee: body.extraAdultFee }),
-      mealPlan,
-    },
-  });
-  return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) });
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -96,36 +103,22 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
   const hotelId = tenant.hotelId;
 
-  const existing = await prisma.roomType.findUnique({
-    where: { id_hotelId: { id, hotelId } },
-    include: {
-      rooms: {
-        where: { hotelId },
-        take: 1,
-      },
-    },
-  });
-
-  if (!existing) {
-    return NextResponse.json({ error: "Room type not found." }, { status: 404 });
-  }
-
-  if (existing.rooms.length > 0) {
-    return NextResponse.json(
-      { error: "Can't delete a room type that still has rooms assigned to it." },
-      { status: 400 }
-    );
-  }
-
   try {
-    await prisma.roomType.delete({
-      where: { id_hotelId: { id, hotelId } },
-    });
+    const result = await prisma.$transaction(async tx => {
+      await markHotelPricingWrite(tx, hotelId);
+      const existing = await tx.roomType.findUnique({ where: { id_hotelId: { id, hotelId } }, include: { rooms: { where: { hotelId }, take: 1 } } });
+      if (!existing) return "not-found" as const;
+      if (existing.rooms.length > 0) return "in-use" as const;
+      await tx.roomType.delete({ where: { id_hotelId: { id, hotelId } } });
+      return "deleted" as const;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (result === "not-found") return NextResponse.json({ error: "Room type not found." }, { status: 404 });
+    if (result === "in-use") return NextResponse.json({ error: "Can't delete a room type that still has rooms assigned to it." }, { status: 400 });
     return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json(
-      { error: "Can't delete a room type that still has rooms assigned to it." },
-      { status: 400 }
-    );
+  } catch (error) {
+    const unavailable = pricingUnavailableResponse(error, "DELETE /api/room-types/[id]");
+    if (unavailable) return unavailable;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Pricing changed concurrently. Refresh and try again." }, { status: 409 });
+    return NextResponse.json({ error: "Can't delete a room type that is in use or unavailable." }, { status: 400 });
   }
 }

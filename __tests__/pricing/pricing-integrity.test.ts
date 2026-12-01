@@ -156,6 +156,10 @@ const findUnique =
 function shapeReservation(reservation: Row | null, include?: Row) {
   if (!reservation) return null;
   const copy: Row = { ...reservation };
+  if (include?.guest) {
+    const guest = db.guests.find((row) => row.id === reservation.guestId && row.hotelId === reservation.hotelId);
+    copy.guest = { isArchived: guest?.isArchived ?? false }; // fixture default mirrors the schema
+  }
   if (include?.rooms) {
     copy.rooms = db.reservationRooms
       .filter((row) => row.reservationId === reservation.id)
@@ -189,6 +193,7 @@ function client(): Row {
   const tx: Row = {
     hotel: { findUnique: findUnique(() => db.hotels), findMany: list(() => db.hotels) },
     roomType: { findUnique: findUnique(() => db.roomTypes), findMany: list(() => db.roomTypes) },
+    maintenanceTicket: { findFirst: async () => null },
     room: {
       findUnique: findUnique(() => db.rooms),
       update: async ({ where, data }: { where: Row; data: Row }) => {
@@ -210,7 +215,7 @@ function client(): Row {
       findMany: list(() => db.settings),
     },
     guest: {
-      findFirst: findUnique(() => db.guests),
+      findMany: list(() => db.guests),
       create: async ({ data }: { data: Row }) => {
         const guest = { id: `guest-${db.guests.length + 1}`, ...data };
         db.guests.push(guest);
@@ -251,6 +256,7 @@ function client(): Row {
       },
     },
     reservationRoom: {
+      findFirst: async () => null, // pricing fixture does not model competing checked-in stays
       findMany: list(() => db.reservationRooms),
       update: async ({ where, data }: { where: Row; data: Row }) => {
         const row = db.reservationRooms.find((entry) => matches(entry, where));
@@ -320,7 +326,7 @@ function client(): Row {
       },
     },
     paymentMethod: { findFirst: findUnique(() => db.paymentMethods) },
-    $queryRaw: async () => [{ id: "locked" }],
+    $queryRaw: async (parts: TemplateStringsArray) => parts.join("").includes("SELECT EXISTS") ? [{ invalid: false }] : parts.join("").includes('SELECT currency FROM "Hotel"') ? [{ currency: "KES" }] : [{ id: "locked" }], // Simulated integrity result, not native SQL.
   };
   tx.$transaction = async (fn: (t: Row) => Promise<unknown>) => {
     // Real rollback semantics: restore the whole state if the callback throws.

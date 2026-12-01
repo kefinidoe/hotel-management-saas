@@ -48,7 +48,8 @@ export async function POST(req: Request) {
         if (await paymentReferenceExists(tenant.hotelId, body.reference)) return NextResponse.json({ error: "This payment reference has already been recorded for this hotel." }, { status: 409 });
       } catch (lookupError) { console.error("Failed to inspect payment reference conflict:", lookupError); }
     }
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+    if (error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) {
       return NextResponse.json(
         { error: "This reservation changed while checking in. Refresh and try again." },
         { status: 409 }

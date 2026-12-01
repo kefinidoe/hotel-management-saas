@@ -71,6 +71,7 @@ vi.doMock("@/lib/prisma", () => {
     scoped(rows(), args?.where?.hotelId);
 
   const prismaDouble: Record<string, any> = {
+      $queryRaw: async (parts: TemplateStringsArray) => parts.join("").includes('UPDATE "Hotel"') ? [{ id: "hotel-a" }] : [{ invalid: false }], // simulated pricing integrity query
       hotel: {
         findUnique: async ({ where }: { where: { id: string } }) =>
           [hotelA, hotelB].find((hotel) => hotel.id === where.id) ?? null,

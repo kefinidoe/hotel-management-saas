@@ -3,15 +3,14 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { requireAuth } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { fitsBcryptPassword } from "@/lib/password";
 
 // Change YOUR OWN password. Any signed-in user, and it requires the current
 // password -- so a borrowed or stolen session alone isn't enough to lock the
 // real owner out of their account.
 //
-// NOTE: sessions are JWTs, so a session already open elsewhere stays valid until
-// it expires. This stops the OLD password being used to sign in again; it does
-// not kick out a session someone already holds. If you're rotating because you
-// suspect compromise, also deactivate and re-enable the account.
+// Sessions are bound to the current password hash and are invalidated on the
+// next session check after a successful password change.
 export async function POST(req: Request) {
   const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
@@ -32,6 +31,7 @@ export async function POST(req: Request) {
 
   const current = input && typeof input === "object" && "currentPassword" in input
     ? input.currentPassword : undefined;
+  if (typeof current === "string" && !fitsBcryptPassword(current)) return NextResponse.json({ error: "That current password cannot be verified safely. Contact an administrator for a password reset." }, { status: 400 });
   if (typeof current === "string" && current.length > 0 && current.length <= 200) {
     if (!(await bcrypt.compare(current, user.passwordHash))) {
       return NextResponse.json({ error: "That current password isn't right." }, { status: 400 });
@@ -52,10 +52,12 @@ export async function POST(req: Request) {
     );
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: await bcrypt.hash(newPassword, 10) },
+  const nextHash = await bcrypt.hash(newPassword, 10);
+  const changed = await prisma.user.updateMany({
+    where: { id: user.id, isActive: true, passwordHash: user.passwordHash },
+    data: { passwordHash: nextHash },
   });
+  if (changed.count !== 1) return NextResponse.json({ error: "The account or password changed. Sign in again before retrying." }, { status: 409 });
 
   return NextResponse.json({ ok: true });
 }

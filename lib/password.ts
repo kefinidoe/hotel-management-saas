@@ -10,6 +10,12 @@
 import { randomInt } from "crypto";
 
 export const MIN_PASSWORD_LENGTH = 8;
+// bcrypt uses only the first 72 UTF-8 bytes. Reject longer inputs rather than
+// accepting two different strings as the same credential.
+export const MAX_BCRYPT_PASSWORD_BYTES = 72;
+export function fitsBcryptPassword(password: string): boolean {
+  return Buffer.byteLength(password, "utf8") <= MAX_BCRYPT_PASSWORD_BYTES;
+}
 
 // Ambiguous characters (0/O, 1/l/I) are deliberately absent so a password
 // copied by hand from a terminal, or read out over the phone, doesn't go wrong.
@@ -43,8 +49,8 @@ export function passwordProblem(password: unknown): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) {
     return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
-  if (password.length > 200) {
-    return "That password is too long.";
+  if (!fitsBcryptPassword(password)) {
+    return "Password must be at most 72 UTF-8 bytes (some characters use more than one byte).";
   }
   return null;
 }

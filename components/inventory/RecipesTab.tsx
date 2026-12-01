@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { useInventoryHistory } from "./useInventoryHistory";
+import { requestJson } from "@/lib/client-api";
 import { Plus, Trash2 } from "lucide-react";
 import { formatQty } from "@/lib/inventory";
 import type { InventoryItemRow } from "./InventoryClient";
@@ -18,46 +20,56 @@ type Recipe = {
   profitMargin: number;
   availablePortions: number;
   limitingItem: string | null;
-  ingredients: { inventoryItemId: string; name: string; unit: string; quantityPerBatch: number }[];
+  ingredients: { inventoryItemId: string; name: string; unit: string; quantityPerBatch: number; isActive?: boolean }[];
 };
 
-export default function RecipesTab({ inventoryItems }: { inventoryItems: InventoryItemRow[] }) {
-  const [recipes, setRecipes] = useState<Recipe[] | null>(null);
+function isRecipe(value: unknown): value is Recipe {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const r = value as Record<string, unknown>;
+  return [r.id, r.menuItemId, r.name, r.category].every(v => typeof v === "string") &&
+    [r.sellingPrice, r.portionsPerBatch, r.costPerPortion, r.profit, r.profitMargin, r.availablePortions].every(v => typeof v === "number" && Number.isFinite(v)) &&
+    (r.limitingItem === null || typeof r.limitingItem === "string") && Array.isArray(r.ingredients) && r.ingredients.every((i: unknown) => {
+      if (!i || typeof i !== "object" || Array.isArray(i)) return false;
+      const a = i as Record<string, unknown>;
+      return [a.inventoryItemId, a.name, a.unit].every(v => typeof v === "string") && typeof a.quantityPerBatch === "number" && Number.isFinite(a.quantityPerBatch) && (a.isActive === undefined || typeof a.isActive === "boolean");
+    });
+}
+
+export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inventoryItems: InventoryItemRow[]; hotelId: string; actorId: string }) {
+  const { rows: recipes, loading, error, load } = useInventoryHistory<Recipe>("/api/recipes", isRecipe);
   const [createOpen, setCreateOpen] = useState(false);
-
-  function load() {
-    fetch("/api/recipes")
-      .then((r) => r.json())
-      .then(setRecipes);
-  }
-
-  useEffect(load, []);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const removalInFlight = useRef(false);
 
   async function deleteRecipe(id: string, name: string) {
-    if (!confirm(`Delete the recipe for "${name}"? This only removes the ingredient list -- past sales and stock history are untouched.`)) {
-      return;
-    }
-    const res = await fetch(`/api/recipes/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error ?? "Could not delete this recipe.");
-      return;
-    }
-    setRecipes((prev) => prev?.filter((r) => r.id !== id) ?? null);
+    if (removalInFlight.current || removing || removeError) return;
+    if (!confirm(`Delete the recipe for "${name}"? This only removes the ingredient list -- past sales and stock history are untouched.`)) return;
+    removalInFlight.current = true;
+    setRemoving(true);
+    try {
+      const result = await requestJson<{ ok?: unknown }>(`/api/recipes/${id}`, { method: "DELETE", headers: { "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId } });
+      if (result.ok !== true) throw new Error("Invalid response");
+      await load();
+    } catch {
+      setRemoveError("Removal was not confirmed. Refresh recipes and verify before retrying.");
+    } finally { removalInFlight.current = false; setRemoving(false); }
   }
 
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-text-secondary">
-          Every menu item’s ingredient list. Available portions are calculated live from current stock.
+          Ingredient lists and available portions reflect the latest loaded snapshot, not live stock. Costs use current inventory prices; currency provenance is not verified.
         </p>
         <button onClick={() => setCreateOpen(true)} className="btn-primary shrink-0">
           <Plus size={16} /> Create Recipe
         </button>
       </div>
 
-      {!recipes && <p className="text-sm text-text-secondary">Loading recipes...</p>}
+      {loading && <p role="status" className="text-sm text-text-secondary">Loading recipes...</p>}
+      {error && <p role="alert" className="text-sm text-danger">Could not load recipes. <button className="underline" onClick={() => void load()}>Retry</button></p>}
+      {removeError && <p role="alert" className="text-sm text-danger">{removeError} <button className="underline" onClick={() => { setRemoveError(null); void load(); }}>Refresh recipes</button></p>}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {recipes?.map((r) => {
@@ -80,6 +92,7 @@ export default function RecipesTab({ inventoryItems }: { inventoryItems: Invento
                   </span>
                   <button
                     onClick={() => deleteRecipe(r.id, r.name)}
+                    disabled={removing || !!removeError}
                     className="text-text-muted hover:text-danger"
                     title="Delete recipe"
                   >
@@ -91,15 +104,15 @@ export default function RecipesTab({ inventoryItems }: { inventoryItems: Invento
               <div className="grid grid-cols-3 gap-2 mt-4 text-center">
                 <div>
                   <p className="text-xs text-text-muted">Sell Price</p>
-                  <p className="text-sm font-semibold mt-0.5">KSh {r.sellingPrice.toLocaleString()}</p>
+                  <p className="text-sm font-semibold mt-0.5">{r.sellingPrice.toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-text-muted">Cost</p>
-                  <p className="text-sm font-semibold mt-0.5">KSh {r.costPerPortion.toLocaleString()}</p>
+                  <p className="text-sm font-semibold mt-0.5">{r.costPerPortion.toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-text-muted">Profit</p>
-                  <p className="text-sm font-semibold mt-0.5 text-success">KSh {r.profit.toLocaleString()}</p>
+                  <p className="text-sm font-semibold mt-0.5 text-success">{r.profit.toLocaleString()}</p>
                 </div>
               </div>
 
@@ -119,7 +132,7 @@ export default function RecipesTab({ inventoryItems }: { inventoryItems: Invento
               <div className="mt-4 pt-4 border-t border-border space-y-1">
                 {r.ingredients.map((ing) => (
                   <div key={ing.inventoryItemId} className="flex justify-between text-xs text-text-secondary">
-                    <span>{ing.name}</span>
+                    <span>{ing.name}{ing.isActive === false ? " (inactive)" : ""}</span>
                     <span>
                       {formatQty(ing.quantityPerBatch, ing.unit)} / {r.portionsPerBatch} portion
                       {r.portionsPerBatch > 1 ? "s" : ""}
@@ -140,10 +153,12 @@ export default function RecipesTab({ inventoryItems }: { inventoryItems: Invento
       {createOpen && (
         <CreateRecipeModal
           inventoryItems={inventoryItems}
+          hotelId={hotelId}
+          actorId={actorId}
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);
-            load();
+            void load();
           }}
         />
       )}

@@ -1,3 +1,4 @@
+import { markHotelPricingWrite } from "@/lib/pricing/numeric-integrity";
 import { NextResponse } from "next/server";
 import { getTenantFromRoute, requireModule, requireRole, ROLE_GROUPS } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
@@ -31,7 +32,7 @@ export async function GET() {
   if (tenant instanceof NextResponse) return tenant;
 
   try {
-    return NextResponse.json(await listPricingBundle(tenant.hotelId));
+    return NextResponse.json(await listPricingBundle(tenant.hotelId), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const unavailable = pricingUnavailableResponse(error, "GET /api/pricing");
     if (unavailable) return unavailable;
@@ -53,6 +54,7 @@ export async function PATCH(req: Request) {
 
   try {
     const settings = await prisma.$transaction(async (tx) => {
+      await markHotelPricingWrite(tx, tenant.hotelId);
       const saved = await updatePricingSettings(tenant.hotelId, body, tx);
       await recordAudit({
         hotelId: tenant.hotelId,
