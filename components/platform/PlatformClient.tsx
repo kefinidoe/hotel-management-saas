@@ -74,6 +74,9 @@ export default function PlatformClient() {
   const [recentHotels, setRecentHotels] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loadingOverview, setLoadingOverview] = useState(true);
+  const [overviewError, setOverviewError] = useState(false);
+  const [hotelsError, setHotelsError] = useState(false);
+  const [subscriptionsError, setSubscriptionsError] = useState(false);
 
   // Directory state
   const [hotels, setHotels] = useState<HotelSummary[]>([]);
@@ -139,11 +142,13 @@ export default function PlatformClient() {
       const res = await fetch("/api/platform/overview");
       if (!res.ok) throw new Error("Failed to load platform overview");
       const data = await res.json();
+      setOverviewError(false);
       setMetrics(data.metrics);
       setRecentHotels(data.recentHotels || []);
       setAuditLogs(data.recentAuditLogs || []);
     } catch (err: any) {
       console.error(err);
+      setOverviewError(true);
     } finally {
       setLoadingOverview(false);
     }
@@ -162,10 +167,12 @@ export default function PlatformClient() {
       const res = await fetch(`/api/platform/hotels?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load hotel directory");
       const data = await res.json();
+      setHotelsError(false);
       setHotels(data.hotels || []);
       setTotalPages(data.totalPages || 1);
     } catch (err: any) {
       console.error(err);
+      setHotelsError(true);
     } finally {
       setLoadingHotels(false);
     }
@@ -182,11 +189,13 @@ export default function PlatformClient() {
       const res = await fetch(`/api/platform/subscriptions?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load subscriptions");
       const data = await res.json();
+      setSubscriptionsError(false);
       setSubscriptions(data.subscriptions || []);
       setSubSummary(data.summary || null);
       setAvailablePlans(data.availablePlans || []);
     } catch (err: any) {
       console.error(err);
+      setSubscriptionsError(true);
     } finally {
       setLoadingSubs(false);
     }
@@ -571,13 +580,15 @@ export default function PlatformClient() {
         <div>
           <WorkspaceHeading section="Administration">Platform Administration</WorkspaceHeading>
           <p className="text-sm text-text-secondary mt-0.5">
-            Manage multi-tenant hotel workspaces, inspect system health, and control operational lifecycles.
+            Review hotel workspaces, subscriptions, and platform activity.
           </p>
         </div>
 
         {/* Tab Controls */}
-        <div className="flex max-w-full items-center overflow-x-auto rounded-control border border-border bg-surface p-1">
+        <nav aria-label="Platform administration sections" className="flex max-w-full items-center overflow-x-auto rounded-control border border-border bg-surface p-1">
           <button
+            type="button"
+            aria-pressed={tab === "overview"}
             onClick={() => setTab("overview")}
             className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "overview"
@@ -588,6 +599,8 @@ export default function PlatformClient() {
             Overview
           </button>
           <button
+            type="button"
+            aria-pressed={tab === "directory"}
             onClick={() => setTab("directory")}
             className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "directory"
@@ -598,6 +611,8 @@ export default function PlatformClient() {
             Hotel Directory
           </button>
           <button
+            type="button"
+            aria-pressed={tab === "subscriptions"}
             onClick={() => {
               setTab("subscriptions");
               loadSubscriptions();
@@ -611,6 +626,8 @@ export default function PlatformClient() {
             Subscriptions & Plans
           </button>
           <button
+            type="button"
+            aria-pressed={tab === "audit"}
             onClick={() => setTab("audit")}
             className={`whitespace-nowrap px-3.5 py-1.5 text-xs font-medium rounded-control transition-colors ${
               tab === "audit"
@@ -620,8 +637,27 @@ export default function PlatformClient() {
           >
             Audit Trail
           </button>
-        </div>
+        </nav>
       </div>
+
+      {(tab === "overview" || tab === "audit") && overviewError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span>Unable to refresh platform overview and audit activity. Any displayed data may be out of date.</span>
+          <button type="button" onClick={loadOverview} className="rounded-control border border-amber-300 px-3 py-2 font-semibold hover:bg-amber-100">Try again</button>
+        </div>
+      )}
+      {tab === "directory" && hotelsError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span>Unable to load the hotel directory. Any displayed results may be out of date or from a previous filter.</span>
+          <button type="button" onClick={loadHotels} className="rounded-control border border-amber-300 px-3 py-2 font-semibold hover:bg-amber-100">Try again</button>
+        </div>
+      )}
+      {tab === "subscriptions" && subscriptionsError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <span>Unable to load subscriptions. Any displayed results may be out of date or from a previous filter.</span>
+          <button type="button" onClick={loadSubscriptions} className="rounded-control border border-amber-300 px-3 py-2 font-semibold hover:bg-amber-100">Try again</button>
+        </div>
+      )}
 
       {/* TAB 1: OVERVIEW */}
       {tab === "overview" && (
@@ -723,11 +759,11 @@ export default function PlatformClient() {
               </div>
 
               {recentHotels.length === 0 ? (
-                <p className="text-sm text-text-secondary py-6 text-center">No hotels registered yet.</p>
+                <p className="text-sm text-text-secondary py-6 text-center">{loadingOverview ? "Loading recent hotels..." : overviewError ? "Recent hotels could not be loaded." : "No hotels registered yet."}</p>
               ) : (
                 <div className="divide-y divide-border">
                   {recentHotels.map((h, idx) => (
-                    <div key={`recent-hotel-${h.id || idx}`} className="py-3 flex items-center justify-between text-sm">
+                    <div key={`recent-hotel-${h.id || idx}`} className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                       <div>
                         <p className="font-medium text-text-primary">{h.name}</p>
                         <p className="text-xs text-text-secondary font-mono">
@@ -757,17 +793,17 @@ export default function PlatformClient() {
                   onClick={() => setTab("audit")}
                   className="text-xs font-medium text-primary-600 hover:underline"
                 >
-                  Full Audit Trail &rarr;
+                  View recent activity &rarr;
                 </button>
               </div>
 
               {auditLogs.length === 0 ? (
-                <p className="text-sm text-text-secondary py-6 text-center">No platform activity recorded.</p>
+                <p className="text-sm text-text-secondary py-6 text-center">{loadingOverview ? "Loading recent activity..." : overviewError ? "Recent activity could not be loaded." : "No recent activity found."}</p>
               ) : (
                 <div className="divide-y divide-border">
                   {auditLogs.slice(0, 6).map((log, idx) => (
                     <div key={`platform-log-${log.id || 'item'}-${idx}-${log.createdAt || idx}`} className="py-3 text-sm">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-800">
                           {log.action}
                         </span>
@@ -797,12 +833,14 @@ export default function PlatformClient() {
       {/* TAB 2: HOTEL DIRECTORY */}
       {tab === "directory" && (
         <div className="space-y-4">
+          <p className="text-sm text-text-secondary">Workspace lifecycle status is separate from subscription and billing status. Check Subscriptions &amp; Plans for billing details.</p>
           {/* Search & Filters */}
           <div className="bg-surface border border-border rounded-card p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
               <input
                 type="text"
+                aria-label="Search hotel directory by name or slug"
                 placeholder="Search hotel name or slug..."
                 value={search}
                 onChange={(e) => {
@@ -819,6 +857,7 @@ export default function PlatformClient() {
                 <span>Status:</span>
               </div>
               <select
+                aria-label="Filter hotels by lifecycle status"
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value);
@@ -838,6 +877,7 @@ export default function PlatformClient() {
                   loadHotels();
                   loadOverview();
                 }}
+                aria-label="Refresh hotel directory"
                 title="Refresh Directory"
                 className="p-2 border border-border rounded-control hover:bg-bg text-text-secondary transition-colors"
               >
@@ -849,7 +889,7 @@ export default function PlatformClient() {
           {/* Directory Table */}
           <div className="bg-surface border border-border rounded-card shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[850px] text-left text-sm">
                 <thead className="bg-bg border-b border-border text-xs text-text-secondary uppercase">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Hotel Workspace</th>
@@ -871,7 +911,7 @@ export default function PlatformClient() {
                   ) : hotels.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-text-secondary text-sm">
-                        No hotels found matching criteria.
+                        {hotelsError ? "Hotel directory could not be loaded." : "No hotels found matching criteria."}
                       </td>
                     </tr>
                   ) : (
@@ -958,6 +998,7 @@ export default function PlatformClient() {
       {/* TAB 3: SUBSCRIPTIONS & PLANS */}
       {tab === "subscriptions" && (
         <div className="space-y-6">
+          <p className="text-sm text-text-secondary">Subscription status is separate from workspace lifecycle status. Review the individual plan for details.</p>
           {/* Subscriptions Metric Cards */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             <div className="bg-surface border border-border rounded-card p-4 shadow-sm">
@@ -1061,6 +1102,7 @@ export default function PlatformClient() {
               <Search className="absolute left-3 top-2.5 text-text-secondary" size={16} />
               <input
                 type="text"
+                aria-label="Search subscriptions by hotel name or slug"
                 placeholder="Search hotel subscriptions by name or slug..."
                 value={subSearch}
                 onChange={(e) => setSubSearch(e.target.value)}
@@ -1074,6 +1116,7 @@ export default function PlatformClient() {
                 <span>Status:</span>
               </div>
               <select
+                aria-label="Filter subscriptions by status"
                 value={subStatusFilter}
                 onChange={(e) => setSubStatusFilter(e.target.value)}
                 className="text-xs rounded-control border border-border px-2.5 py-2 bg-surface text-text-primary focus:outline-none focus:ring-1 focus:ring-primary-500"
@@ -1090,6 +1133,7 @@ export default function PlatformClient() {
               </select>
 
               <select
+                aria-label="Filter subscriptions by plan"
                 value={subPlanFilter}
                 onChange={(e) => setSubPlanFilter(e.target.value)}
                 className="text-xs rounded-control border border-border px-2.5 py-2 bg-surface text-text-primary focus:outline-none focus:ring-1 focus:ring-primary-500"
@@ -1109,6 +1153,7 @@ export default function PlatformClient() {
               <button
                 onClick={loadSubscriptions}
                 className="p-2 border border-border rounded-control hover:bg-bg text-text-secondary"
+                aria-label="Refresh subscriptions"
                 title="Refresh subscriptions"
               >
                 <RefreshCw size={14} className={loadingSubs ? "animate-spin" : ""} />
@@ -1119,7 +1164,7 @@ export default function PlatformClient() {
           {/* Subscriptions Table */}
           <div className="bg-surface border border-border rounded-card overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[850px] text-left text-sm">
                 <thead className="bg-bg border-b border-border text-xs text-text-secondary uppercase">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Hotel Workspace</th>
@@ -1141,7 +1186,7 @@ export default function PlatformClient() {
                   ) : subscriptions.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-text-secondary text-sm">
-                        No hotel subscriptions found matching filter criteria.
+                        {subscriptionsError ? "Subscriptions could not be loaded." : "No hotel subscriptions found matching filter criteria."}
                       </td>
                     </tr>
                   ) : (
@@ -1249,13 +1294,14 @@ export default function PlatformClient() {
         <div className="bg-surface border border-border rounded-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-semibold text-text-primary text-base">Administrative Audit Trail</h3>
+              <h3 className="font-semibold text-text-primary text-base">Recent Audit Activity</h3>
               <p className="text-xs text-text-secondary">
-                Accountability records of platform actions, lifecycle modifications, and target hotels.
+                Up to 10 recent audit events, including their target hotels and actors. This is not the complete audit history.
               </p>
             </div>
             <button
               onClick={loadOverview}
+              aria-label="Refresh audit activity"
               className="p-1.5 border border-border rounded-control hover:bg-bg text-text-secondary"
             >
               <RefreshCw size={14} className={loadingOverview ? "animate-spin" : ""} />
@@ -1263,7 +1309,7 @@ export default function PlatformClient() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[850px] text-left text-sm">
               <thead className="bg-bg border-b border-border text-xs text-text-secondary uppercase">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Timestamp</th>
@@ -1277,7 +1323,7 @@ export default function PlatformClient() {
                 {auditLogs.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-text-secondary">
-                      No administrative audit logs found.
+                      {loadingOverview ? "Loading audit activity..." : overviewError ? "Audit activity could not be loaded." : "No recent audit activity found."}
                     </td>
                   </tr>
                 ) : (
@@ -1297,7 +1343,7 @@ export default function PlatformClient() {
                         {log.userName}
                         {log.userEmail && <span className="text-text-secondary block">{log.userEmail}</span>}
                       </td>
-                      <td className="py-3 px-4 text-text-secondary max-w-xs truncate">
+                      <td className="py-3 px-4 text-text-secondary min-w-[12rem] max-w-xs break-words">
                         {log.metadata ? (
                           <span>
                             {log.metadata.previousStatus && (
