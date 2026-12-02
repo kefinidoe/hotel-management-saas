@@ -22,8 +22,8 @@ export async function GET() {
   try {
     // A workspace must not disappear or appear twice when an invitation is
     // resolved between the active-membership and pending-invitation reads.
-    const { memberships, pendingInvitations } = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: session.user.id }, select: { isActive: true } });
+    const { memberships, pendingInvitations, platformRole } = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: session.user.id }, select: { isActive: true, platformRole: true } });
       if (!user?.isActive) throw new Error("ACCOUNT_INACTIVE");
       const memberships = await tx.hotelMembership.findMany({
         where: {
@@ -35,11 +35,12 @@ export async function GET() {
         orderBy: { hotel: { name: "asc" } },
       });
       const pendingInvitations = await listPendingInvitations(session.user.id, tx);
-      return { memberships, pendingInvitations };
+      return { memberships, pendingInvitations, platformRole: user.platformRole };
     }, { isolationLevel: "RepeatableRead" });
 
     return NextResponse.json({
       actorId: session.user.id,
+      platformRole,
       memberships: memberships.map((m) => ({
         id: m.id,
         hotelId: m.hotelId,

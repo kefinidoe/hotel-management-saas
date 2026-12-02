@@ -340,12 +340,12 @@ async function setDateField(session, labelText, isoDate) {
 }
 
 /**
- * /select-hotel renders each workspace as a clickable card with an "Enter"
- * button — not a link — so name-based clicking has to target the card itself.
+ * /select-hotel renders each workspace with an Enter button. Find the
+ * button within the card containing the matching workspace heading.
  */
 async function workspaceNames(session) {
   return session.page.evaluate(() =>
-    [...document.querySelectorAll("div.cursor-pointer")]
+    [...document.querySelectorAll("div.group")]
       .map((card) => (card.querySelector("h3")?.textContent || "").trim())
       .filter(Boolean)
   );
@@ -353,11 +353,13 @@ async function workspaceNames(session) {
 
 async function enterWorkspace(session, name) {
   const clicked = await session.page.evaluate((value) => {
-    const card = [...document.querySelectorAll("div.cursor-pointer")].find((element) =>
+    const card = [...document.querySelectorAll("div.group")].find((element) =>
       (element.querySelector("h3")?.textContent || "").trim() === value
     );
     if (!card) return false;
-    card.click();
+    const button = card.querySelector("button");
+    if (!button || button.disabled) return false;
+    button.click();
     return true;
   }, name);
   if (!clicked) {
@@ -651,7 +653,7 @@ async function run() {
       );
       await session.page.waitForFunction(
         (name) =>
-          [...document.querySelectorAll("div.cursor-pointer")].some(
+          [...document.querySelectorAll("div.group")].some(
             (card) => (card.querySelector("h3")?.textContent || "").trim() === name
           ),
         { timeout: 25_000 },
@@ -670,12 +672,12 @@ async function run() {
     "the invitee switches into Hotel A and back to Hotel B",
     using(ownerB, async (session) => {
       await session.page.goto(`${BASE}/select-hotel`, { waitUntil: "networkidle0" });
-      await waitForText(session, "Select Hotel Workspace");
+      await waitForText(session, "Choose where to work");
       await enterWorkspace(session, fixtures.hotelA);
       await waitForUrl(session, "/dashboard");
       await waitForText(session, fixtures.hotelA);
       await session.page.goto(`${BASE}/select-hotel`, { waitUntil: "networkidle0" });
-      await waitForText(session, "Select Hotel Workspace");
+      await waitForText(session, "Choose where to work");
       await enterWorkspace(session, fixtures.hotelB);
       await waitForUrl(session, "/dashboard");
       await waitForText(session, fixtures.hotelB);

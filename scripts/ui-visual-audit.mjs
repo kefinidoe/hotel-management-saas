@@ -37,7 +37,12 @@ try {
   await page.goto(`${base}/login`, {waitUntil:'networkidle2'});
   await page.type('input[type=email]',email); await page.type('input[type=password]',password);
   await Promise.all([page.waitForNavigation({waitUntil:'networkidle2',timeout:30000}), page.click('button[type=submit]')]);
-  if (new URL(page.url()).pathname !== '/dashboard') throw Error(`Login did not reach dashboard: ${page.url()}`);
+  await page.waitForFunction(() => location.pathname === '/select-hotel', {timeout:30000});
+  await page.waitForSelector('a[href="/platform"]', {timeout:30000});
+  const enter = await page.waitForSelector('button.btn-secondary', {timeout:30000});
+  if (!enter) throw Error('Hotel workspace choice missing');
+  await enter.click();
+  await page.waitForFunction(() => location.pathname === '/dashboard', {timeout:30000});
   const routes = ['/dashboard','/dashboard/front-desk','/dashboard/reservations','/dashboard/rooms','/dashboard/guests','/dashboard/housekeeping','/dashboard/maintenance','/dashboard/restaurant','/dashboard/inventory','/dashboard/expenses','/dashboard/reports','/dashboard/staff','/dashboard/subscription','/dashboard/settings','/dashboard/settings/pricing','/dashboard/settings/meals','/dashboard/settings/branding','/dashboard/audit','/platform'];
   const screens = [['desktop',1440,900],['tablet',768,1024],['mobile',375,812]];
   const out = path.resolve(root,'ui-audit'); mkdirSync(out,{recursive:true});
@@ -94,4 +99,4 @@ try {
   writeFileSync(path.join(out,'results.json'),JSON.stringify(results,null,2));
   const failures=results.filter(r=>r.issues.length);
   if(failures.length) throw Error(`${failures.length} visual audit screens need review; see results.json`);
-} finally { if(browser) await browser.close(); server.kill('SIGTERM'); await db.end(); if(serverLog) writeFileSync(path.join(root,'ui-server.log'),serverLog); }
+} catch (error) { console.error('Visual audit failed:', error instanceof Error ? error.message : 'Unknown error'); throw error; } finally { if(browser) await browser.close(); server.kill('SIGTERM'); await db.end(); if(serverLog) writeFileSync(path.join(root,'ui-server.log'),serverLog); }

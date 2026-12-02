@@ -41,7 +41,7 @@ export default function LoginPage() {
         );
         return;
       }
-      router.push("/dashboard");
+      router.push("/access");
       router.refresh();
     } catch {
       setError("Could not reach the sign-in service. Please try again when it is available.");

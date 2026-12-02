@@ -39,6 +39,7 @@ function readDecision(actorId: string): SavedDecision | null {
 export default function SelectHotelPage() {
   const router = useRouter();
   const [actorId, setActorId] = useState<string | null>(null);
+  const [platformRole, setPlatformRole] = useState<string | null>(null);
   const [pendingDecision, setPendingDecision] = useState<SavedDecision | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [memberships, setMemberships] = useState<MembershipItem[]>([]);
@@ -68,6 +69,7 @@ export default function SelectHotelPage() {
           !data.pendingInvitations.every((row: any) => validRow(row) && typeof row.invitedAt === "string" && typeof row.invitationVersion === "string" && row.invitationVersion.length > 0)) throw new Error("Invalid snapshot");
       if (version !== requestVersion.current) return;
       setActorId(data.actorId);
+      setPlatformRole(["PLATFORM_SUPER_ADMIN", "PLATFORM_SUPPORT", "PLATFORM_BILLING"].includes(data.platformRole) ? data.platformRole : null);
       try { setPendingDecision(readDecision(data.actorId)); setRecoveryError(null); }
       catch (e) { setPendingDecision(null); setRecoveryError(e instanceof Error ? e.message : "Invitation recovery unavailable."); }
       setMemberships(data.memberships); setInvitations(data.pendingInvitations);
@@ -184,14 +186,15 @@ export default function SelectHotelPage() {
           <div className="flex items-center gap-3">
             <HotelFlowBrand iconOnly iconClassName="h-10 w-10 rounded-lg" />
             <div>
-              <h1 className="text-xl font-bold text-text-primary">Select Hotel Workspace</h1>
+              <h1 className="text-xl font-bold text-text-primary">Choose where to work</h1>
               <p className="text-text-secondary text-xs">
-                Choose the property workspace you wish to manage.
+                Choose a hotel workspace or platform administration if available.
               </p>
             </div>
           </div>
           <button
             onClick={() => signOut({ callbackUrl: "/login" })}
+            aria-label="Sign out"
             title="Sign out"
             className="text-text-muted hover:text-danger p-1 rounded-md"
           >
@@ -212,6 +215,19 @@ export default function SelectHotelPage() {
         </div>}
 
         {!loading && !snapshotAvailable && <button type="button" onClick={() => void loadMemberships()} className="btn-secondary mb-4">Retry workspace list</button>}
+
+        {!loading && snapshotAvailable && platformRole && (
+          <section aria-labelledby="platform-access-heading" className="mb-5">
+            <h2 id="platform-access-heading" className="mb-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Platform access</h2>
+            <Link href="/platform" className="group flex items-center justify-between gap-4 rounded-xl border border-primary-200 bg-primary-50/60 p-4 transition hover:border-primary-500 hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-primary-700"><ShieldCheck size={20} /></span>
+                <span><span className="block text-sm font-semibold text-text-primary">Platform Administration</span><span className="mt-1 block text-xs text-text-secondary">Manage the HotelFlow platform · {platformRole.replace("PLATFORM_", "").replace(/_/g, " ").toLowerCase()}</span></span>
+              </span>
+              <ArrowRight size={18} className="shrink-0 text-primary-700" aria-hidden="true" />
+            </Link>
+          </section>
+        )}
 
         {!loading && snapshotAvailable && invitations.length > 0 && (
           <div className="mb-5 space-y-2">
@@ -262,7 +278,7 @@ export default function SelectHotelPage() {
             <Building2 size={36} className="mx-auto text-text-muted mb-2 opacity-60" />
             <p className="text-sm font-medium text-text-primary">No Active Workspaces Found</p>
             <p className="text-xs text-text-secondary mt-1 max-w-xs mx-auto">
-              You are not currently a member of any operational hotel. Create your own hotel workspace to get started.
+              You are not currently a member of any operational hotel. You can set up a hotel workspace if needed.
             </p>
             <Link
               href="/onboarding"
@@ -276,8 +292,7 @@ export default function SelectHotelPage() {
             {memberships.map((m) => (
               <div
                 key={m.id}
-                onClick={() => !switchingId && !resolvingId && handleSelect(m.hotelId)}
-                className={`p-4 rounded-xl border border-border bg-surface hover:border-primary-400 hover:shadow-md transition-all cursor-pointer flex items-center justify-between group ${
+                className={`p-4 rounded-xl border border-border bg-surface hover:border-primary-400 hover:shadow-md transition-all flex flex-wrap gap-3 items-center justify-between group ${
                   switchingId === m.hotelId ? "opacity-60 pointer-events-none" : ""
                 }`}
               >
@@ -300,6 +315,8 @@ export default function SelectHotelPage() {
 
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
+                    onClick={() => void handleSelect(m.hotelId)}
                     disabled={switchingId !== null || resolvingId !== null}
                     className="btn-secondary text-xs px-3 py-1.5 rounded-lg group-hover:bg-primary-600 group-hover:text-white group-hover:border-primary-600 transition-all flex items-center gap-1"
                   >
@@ -320,14 +337,6 @@ export default function SelectHotelPage() {
               </Link>
             </div>
 
-            <div className="pt-2 text-center">
-              <Link
-                href="/platform"
-                className="text-[11px] text-text-secondary hover:text-purple-700 transition-colors inline-flex items-center gap-1 font-medium"
-              >
-                Platform Operator Console &rarr;
-              </Link>
-            </div>
           </div>
         )}
       </div>
