@@ -78,3 +78,17 @@ it("binds workspace selection to the reviewed account and rejects a malformed su
   expect(fetchMock.mock.calls[1][1].headers["X-Expected-Actor-Id"]).toBe("user-a");
   expect(mocks.router.push).not.toHaveBeenCalledWith("/dashboard");
 });
+
+it("offers platform access independently of hotel membership only to verified platform roles", async () => {
+  fetchMock.mockResolvedValueOnce(json({ actorId: "user-a", platformRole: "PLATFORM_SUPPORT", memberships: [], pendingInvitations: [] }));
+  render(<SelectHotelPage />);
+  const link = await screen.findByRole("link", { name: /Platform Administration/ });
+  expect(link.getAttribute("href")).toBe("/platform");
+  expect(screen.getByText("No Active Workspaces Found")).toBeTruthy();
+});
+
+it("does not show platform access to a standard hotel user", async () => {
+  fetchMock.mockResolvedValueOnce(json({ actorId: "user-a", platformRole: null, memberships: [membership], pendingInvitations: [] }));
+  render(<SelectHotelPage />); await screen.findByRole("button", { name: "Enter" });
+  expect(screen.queryByRole("link", { name: /Platform Administration/ })).toBeNull();
+});
