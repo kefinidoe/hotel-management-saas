@@ -57,6 +57,40 @@ try {
       results.push({viewport,route,heading:info.heading,issues,file}); console.log(JSON.stringify(results.at(-1)));
     }
   }
+  // Exercise representative real dialogs without submitting data. Screenshots
+  // cover scrollability and layout at each viewport; no fake figures are added.
+  const dialogs = [
+    ['/dashboard/front-desk','Walk-in','New Reservation'],
+    ['/dashboard/rooms','Add Room','Add Room'],
+    ['/dashboard/maintenance','New Ticket','New Maintenance Ticket'],
+    ['/dashboard/inventory','Add Item','Add Inventory Item'],
+    ['/dashboard/expenses','Add Expense','Add Expense'],
+    ['/dashboard/staff','Add Staff Member','Add Staff Member'],
+  ];
+  for (const [viewport,width,height] of screens) {
+    await page.setViewport({width,height});
+    for (const [route,button,heading] of dialogs) {
+      await page.goto(base+route,{waitUntil:'networkidle2',timeout:45000});
+      const clicked = await page.evaluate(label => {
+        const match = [...document.querySelectorAll('button')].find(el => el.textContent?.trim() === label && !el.disabled);
+        if (!match) return false; match.click(); return true;
+      }, button);
+      if (!clicked) throw Error(`Missing enabled ${button} on ${route} (${viewport})`);
+      await page.waitForFunction(title => [...document.querySelectorAll('.fixed.inset-0 h2')].some(el => el.textContent?.trim() === title), {}, heading);
+      const modal = await page.evaluate(title => {
+        const h = [...document.querySelectorAll('.fixed.inset-0 h2')].find(el => el.textContent?.trim() === title);
+        const box = h?.closest('.card'); if (!box) return null;
+        const r=box.getBoundingClientRect();
+        return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,scrollHeight:box.scrollHeight,clientHeight:box.clientHeight};
+      }, heading);
+      const issues=[];
+      if (!modal || modal.left < -1 || modal.right > width+1 || modal.top < -1 || modal.bottom > height+1) issues.push('dialog extends beyond viewport');
+      const file=`${viewport}-dialog-${route.replaceAll('/','-').replace(/^-/, '')}.png`;
+      await page.screenshot({path:path.join(out,file),fullPage:true});
+      results.push({viewport,route,heading:`Dialog: ${heading}`,issues,file}); console.log(JSON.stringify(results.at(-1)));
+      // Revisit the page to discard unsaved state; never submit the form.
+    }
+  }
   writeFileSync(path.join(out,'results.json'),JSON.stringify(results,null,2));
   const failures=results.filter(r=>r.issues.length);
   if(failures.length) throw Error(`${failures.length} visual audit screens need review; see results.json`);
