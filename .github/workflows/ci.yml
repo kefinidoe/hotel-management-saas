@@ -173,6 +173,17 @@ jobs:
             node -e 'const r=require(process.argv[1]); for(const s of r.testResults || []) for(const t of s.assertionResults || []) if(t.status === "failed") console.log("::error::" + (t.fullName + " - " + (t.failureMessages || []).join(" ")).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A"));' "$RUNNER_TEMP/vitest-linux.json"
           fi
           test "$test_status" -eq 0 && test "$summary_status" -eq 0
+      - name: Authenticated responsive visual audit on disposable hotel
+        working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
+        run: node scripts/ui-visual-audit.mjs
+      - name: Save disposable visual audit screenshots
+        if: always() && env.CI_DISPOSABLE_ROOT != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-visual-audit
+          path: ${{ env.CI_DISPOSABLE_ROOT }}/ui-audit/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Stop marked local PostgreSQL
         if: always() && env.CI_DISPOSABLE_ROOT != ''
         run: |

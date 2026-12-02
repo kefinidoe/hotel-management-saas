@@ -207,7 +207,7 @@ function NewTicketModal({
       <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2>New Maintenance Ticket</h2>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary">
+          <button type="button" aria-label="Close maintenance dialog" onClick={onClose} className="text-text-secondary hover:text-text-primary">
             <X size={18} />
           </button>
         </div>
@@ -357,7 +357,7 @@ function TicketDetailModal({
       <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2>{ticket.title}</h2>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary">
+          <button type="button" aria-label="Close maintenance dialog" onClick={onClose} className="text-text-secondary hover:text-text-primary">
             <X size={18} />
           </button>
         </div>
