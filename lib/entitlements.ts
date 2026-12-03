@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { PAID_LOCKED_END_DAY, parsePaidGraceDays } from "@/lib/subscription-policy";
 import type { Prisma } from "@prisma/client";
 import {
   getBandForRoomCount,
@@ -30,8 +31,8 @@ export type EvaluatedSubscriptionState =
   | "SUSPENDED"
   | "CANCELLED";
 
-export const PAST_DUE_GRACE_PERIOD_DAYS = 7;
-export const PAST_DUE_LOCKED_END_DAY = 14;
+export const PAST_DUE_GRACE_PERIOD_DAYS = parsePaidGraceDays(process.env.SUBSCRIPTION_PAID_GRACE_DAYS);
+export const PAST_DUE_LOCKED_END_DAY = PAID_LOCKED_END_DAY;
 export const RESTRICTED_END_DAY = 21;
 export const READ_ONLY_END_DAY = 35;
 
