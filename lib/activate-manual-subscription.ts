@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { queueManualPaymentNotice } from "@/lib/subscription-email/queue-payment";
 import { prisma } from "@/lib/prisma";
 import { getPlan, PRICING_CONFIG } from "@/lib/plans";
 import { generateNextInvoiceNumber, roundSubscriptionMoney } from "@/lib/subscription-invoices";
@@ -67,7 +68,7 @@ export async function activateManualSubscription(
       durationDays: payment.durationDays, reason: payment.reason, adminUserId: admin.userId,
       adminRole: admin.platformRole, recordedAt: now.toISOString(),
       periodStartsAt: period.currentPeriodStartsAt.toISOString(), periodEndsAt: period.currentPeriodEndsAt.toISOString(),
-      method: "MANUAL_COOP_MPESA", previousHotelStatus: hotel.status, previousSubscriptionStatus: current.status,
+      method: "MANUAL_COOP_MPESA", paymentVerification: "ADMIN_ATTESTED", previousHotelStatus: hotel.status, previousSubscriptionStatus: current.status,
       invoiceNumber,
     };
     await tx.hotel.update({ where: { id: hotelId }, data: { status: "ACTIVE" } });
@@ -133,6 +134,12 @@ export async function activateManualSubscription(
           invoiceNumber: invoice.invoiceNumber,
         },
       },
+    });
+
+    // Optional outbox is part of this same transaction; no mail is sent here.
+    await queueManualPaymentNotice(tx, {
+      hotelId, subscriptionId: updated.id, invoiceId: invoice.id,
+      periodEnd: period.currentPeriodEndsAt, recordedAt: now,
     });
 
     return {

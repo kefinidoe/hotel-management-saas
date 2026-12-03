@@ -7,7 +7,7 @@ describe("manual subscription payment foundation", () => {
     expect(PRICING_CONFIG.trialDurationDays).toBe(30);
     expect(ORDERED_ROOM_BANDS.every((band) => band.trialDurationDays === 30)).toBe(true);
   });
-  const valid = { action: "ACTIVATE_MANUAL_PAYMENT", referenceCode: " SJK89L2M1P ", amountPaid: 1500, reason: "Verified deposit" };
+  const valid = { action: "ACTIVATE_MANUAL_PAYMENT", paymentVerified: true, referenceCode: " SJK89L2M1P ", amountPaid: 1500, reason: "Verified deposit" };
   it("validates payment evidence and defaults to 30 days", () => {
     expect(manualSubscriptionPaymentSchema.parse(valid)).toMatchObject({ referenceCode: "SJK89L2M1P", durationDays: 30 });
     expect(manualSubscriptionPaymentSchema.safeParse({ ...valid, durationDays: 365 }).success).toBe(true);
@@ -15,7 +15,7 @@ describe("manual subscription payment foundation", () => {
   });
   it("rejects invalid values and unexpected fields", () => {
     for (const bad of [
-      { referenceCode: " " }, { referenceCode: "bad/ref" }, { amountPaid: 0 },
+      { paymentVerified: false }, { paymentVerified: undefined }, { referenceCode: " " }, { referenceCode: "bad/ref" }, { amountPaid: 0 },
       { amountPaid: -1 }, { amountPaid: 0.001 }, { durationDays: 0 }, { durationDays: 1.5 }, { reason: "no" }, { hotelId: "other" },
     ]) expect(manualSubscriptionPaymentSchema.safeParse({ ...valid, ...bad }).success).toBe(false);
   });

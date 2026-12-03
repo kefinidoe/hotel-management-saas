@@ -110,6 +110,7 @@ export default function PlatformClient() {
   const [targetSubStatus, setTargetSubStatus] = useState("ACTIVE");
   const [targetBillingInterval, setTargetBillingInterval] = useState("MONTHLY");
   const [manualRefCode, setManualRefCode] = useState("");
+  const [manualPaymentVerified, setManualPaymentVerified] = useState(false);
   const [manualAmountPaid, setManualAmountPaid] = useState("");
   const [manualDurationDays, setManualDurationDays] = useState(30);
   const [invoiceAmount, setInvoiceAmount] = useState("");
@@ -286,6 +287,8 @@ export default function PlatformClient() {
         if (!manualRefCode.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
           throw new Error("Enter a valid payment reference code and positive amount paid.");
         }
+        if (!manualPaymentVerified) throw new Error("Verify that the payment was received before recording it.");
+        payload.paymentVerified = true;
         payload.referenceCode = manualRefCode.trim();
         payload.amountPaid = parsedAmount;
         payload.durationDays = Number(manualDurationDays) || 30;
@@ -1263,6 +1266,7 @@ export default function PlatformClient() {
                               setTargetSubStatus(sub.subscription.storedStatus || "ACTIVE");
                               setTargetBillingInterval(sub.subscription.billingInterval || "MONTHLY");
                               setManualRefCode("");
+                              setManualPaymentVerified(false);
                               setManualAmountPaid(sub.subscription.amountExact ?? (sub.subscription.amount ? String(sub.subscription.amount) : ""));
                               setManualDurationDays(sub.subscription.billingInterval === "YEARLY" ? 365 : 30);
                               setInvoiceAmount(sub.subscription.amountExact ?? (sub.subscription.amount ? String(sub.subscription.amount) : ""));
@@ -1648,7 +1652,7 @@ export default function PlatformClient() {
                     <input
                       type="text"
                       value={manualRefCode}
-                      onChange={(e) => setManualRefCode(e.target.value)}
+                      onChange={(e) => { setManualRefCode(e.target.value); setManualPaymentVerified(false); }}
                       placeholder="e.g. SJK89L2M1P"
                       className="w-full text-xs rounded-control border border-border p-2.5 bg-surface font-mono uppercase"
                       required
@@ -1663,7 +1667,7 @@ export default function PlatformClient() {
                       step="0.01"
                       min="0.01"
                       value={manualAmountPaid}
-                      onChange={(e) => setManualAmountPaid(e.target.value)}
+                      onChange={(e) => { setManualAmountPaid(e.target.value); setManualPaymentVerified(false); }}
                       className="w-full text-xs rounded-control border border-border p-2.5 bg-surface font-mono"
                       required
                     />
@@ -1682,6 +1686,10 @@ export default function PlatformClient() {
                       required
                     />
                   </div>
+                  <label className="sm:col-span-3 flex items-start gap-2 text-xs text-text-primary">
+                    <input type="checkbox" checked={manualPaymentVerified} onChange={(e) => setManualPaymentVerified(e.target.checked)} required />
+                    <span>I independently checked the bank or M-Pesa record and verified that this payment was received. A reference alone is not proof of payment.</span>
+                  </label>
                 </div>
               )}
 
