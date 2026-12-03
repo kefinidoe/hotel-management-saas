@@ -154,11 +154,35 @@ model Subscription {
   updatedAt             DateTime           @updatedAt
 
   invoices              SubscriptionInvoice[]
+  notificationOutbox    SubscriptionNotificationOutbox[]
 
+  @@unique([id, hotelId], map: "Subscription_id_hotelId_outbox_key")
   @@index([status])
   @@index([planId])
   @@index([trialEndsAt])
   @@index([currentPeriodEndsAt])
+}
+
+// The database migration adds CHECK constraints and a partial due index that
+// Prisma cannot express. Keep those constraints when generating future changes.
+model SubscriptionNotificationOutbox {
+  id             String       @id
+  hotelId        String
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId, hotelId], references: [id, hotelId], onDelete: Restrict, onUpdate: Restrict)
+  eventKey       String
+  eventType      String
+  recipientKind  String
+  periodEnd      DateTime     @db.Timestamp(3)
+  scheduledAt    DateTime     @db.Timestamp(3)
+  state          String       @default("PENDING")
+  claimToken     String?
+  claimedAt      DateTime?    @db.Timestamp(3)
+  providerId     String?
+  createdAt      DateTime     @default(now()) @db.Timestamp(3)
+  updatedAt      DateTime     @default(now()) @db.Timestamp(3)
+
+  @@unique([subscriptionId, eventKey, recipientKind], map: "SubscriptionNotificationOutbox_event_unique")
 }
 
 model SubscriptionInvoice {

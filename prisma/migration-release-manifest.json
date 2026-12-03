@@ -186,6 +186,10 @@
     {
       "name": "20261129120000_checkout_evidence_control",
       "sha256": "7a12a974d82477a0c3a089e7e99c4a814c7970e3e1a2c83da2b1e0dea33cc104"
+    },
+    {
+      "name": "20261130120000_subscription_notification_outbox",
+      "sha256": "7ca80474fee8d4cd5b16faae7da28fc7b98c84765dd81ebb5d95aa42832853b8"
     }
   ]
 }
