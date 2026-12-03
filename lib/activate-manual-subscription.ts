@@ -68,7 +68,7 @@ export async function activateManualSubscription(
       durationDays: payment.durationDays, reason: payment.reason, adminUserId: admin.userId,
       adminRole: admin.platformRole, recordedAt: now.toISOString(),
       periodStartsAt: period.currentPeriodStartsAt.toISOString(), periodEndsAt: period.currentPeriodEndsAt.toISOString(),
-      method: "MANUAL_COOP_MPESA", previousHotelStatus: hotel.status, previousSubscriptionStatus: current.status,
+      method: "MANUAL_COOP_MPESA", paymentVerification: "ADMIN_ATTESTED", previousHotelStatus: hotel.status, previousSubscriptionStatus: current.status,
       invoiceNumber,
     };
     await tx.hotel.update({ where: { id: hotelId }, data: { status: "ACTIVE" } });

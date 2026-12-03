@@ -22,7 +22,7 @@ vi.mock("@/lib/entitlements", () => ({
 }));
 import { PATCH } from "@/app/api/platform/hotels/[id]/subscription/route";
 
-const input = { action: "ACTIVATE_MANUAL_PAYMENT", referenceCode: "  sjk89l2m1p ", amountPaid: 1500, durationDays: 30, reason: "Verified deposit" };
+const input = { action: "ACTIVATE_MANUAL_PAYMENT", paymentVerified: true, referenceCode: "  sjk89l2m1p ", amountPaid: 1500, durationDays: 30, reason: "Verified deposit" };
 const params = { params: Promise.resolve({ id: "hotel-a" }) };
 const request = (value: unknown) => new Request("https://example.test/api/platform/hotels/hotel-a/subscription", { method: "PATCH", body: JSON.stringify(value) });
 
@@ -78,6 +78,12 @@ describe("manual payment subscription action", () => {
         metadata: expect.objectContaining({ referenceCode: "SJK89L2M1P", invoiceId: "inv-1" }),
       }),
     }));
+  });
+
+  it("rejects payment without an explicit administrator verification attestation", async () => {
+    const response = await PATCH(request({ ...input, paymentVerified: false }), params);
+    expect(response.status).toBe(400);
+    expect(state.transaction).not.toHaveBeenCalled();
   });
 
   it("restores a suspended hotel back to ACTIVE status upon manual payment recovery", async () => {
