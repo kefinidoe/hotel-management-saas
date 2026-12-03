@@ -789,6 +789,13 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(afterGrace.isOperational).toBe(false);
     });
 
+    it("applies the five-day grace boundary to paid subscriptions", () => {
+      const end = new Date("2026-01-01T00:00:00Z");
+      const evaluate = (at: string) => evaluateSubscriptionStatus({ status: SubscriptionStatus.ACTIVE, currentPeriodEndsAt: end }, new Date(at));
+      expect(evaluate("2026-01-06T00:00:00Z").isOperational).toBe(true);
+      expect(evaluate("2026-01-06T00:00:00.001Z").isOperational).toBe(false);
+    });
+
     it("applies the same grace window to stored PAST_DUE status and fails closed when its due date is missing", () => {
       expect(evaluateSubscriptionStatus({
         status: SubscriptionStatus.PAST_DUE,
@@ -899,7 +906,7 @@ describe("Phase 7: SaaS Subscription Foundation and Plan Enforcement", () => {
       expect(json.hotel.status).toBe(HotelStatus.SUSPENDED);
       expect(json.subscription.effectiveStatus).toBe("SUSPENDED");
       expect(json.subscription.isOperational).toBe(false);
-      expect(json.policy.pastDueGracePeriodDays).toBe(7);
+      expect(json.policy.pastDueGracePeriodDays).toBe(5);
     });
 
     it("restricts detailed hotel subscription data to owners and administrators", async () => {
