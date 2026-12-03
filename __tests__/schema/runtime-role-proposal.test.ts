@@ -16,7 +16,8 @@ describe("candidate runtime role on disposable PostgreSQL", () => {
     const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((match) => match[1]).filter((name) => name !== "NotificationReceipt").sort();
     const section = proposal.split("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE")[1].split("TO hotel_saas_runtime;")[0];
     const listed = [...section.matchAll(/public\."([^"]+)"/g)].map((match) => match[1]);
-    expect([...listed, "AuditLog"].sort()).toEqual(models);
+    expect([...listed, "AuditLog", "SubscriptionNotificationOutbox"].sort()).toEqual(models);
+    expect(proposal).toContain('GRANT SELECT, INSERT, UPDATE ON TABLE public."SubscriptionNotificationOutbox"');
     expect(listed).not.toContain("_prisma_migrations");
     expect(proposal).not.toMatch(/ALTER DEFAULT PRIVILEGES/i);
   });

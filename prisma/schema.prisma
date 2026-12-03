@@ -183,6 +183,7 @@ model SubscriptionNotificationOutbox {
   updatedAt      DateTime     @default(now()) @db.Timestamp(3)
 
   @@unique([subscriptionId, eventKey, recipientKind], map: "SubscriptionNotificationOutbox_event_unique")
+  @@index([hotelId])
 }
 
 model SubscriptionInvoice {

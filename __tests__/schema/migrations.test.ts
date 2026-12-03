@@ -188,6 +188,10 @@ describe("Prisma migration history", () => {
     // database-native safety constraint is verified separately below.
     expectedIndexes.add("AuditLog_manual_payment_reference_unique");
     expectedIndexes.add("Payment_hotel_normalized_reference_unique");
+    // Mapped composite unique indexes and the outbox partial due index.
+    expectedIndexes.add("SubscriptionNotificationOutbox_due_idx");
+    expectedIndexes.add("SubscriptionNotificationOutbox_event_unique");
+    expectedIndexes.add("Subscription_id_hotelId_outbox_key");
     for (const name of expectedIndexes) if (!dbIndexes.has(name)) problems.push(`missing index: ${name}`);
     for (const name of dbIndexes) if (!expectedIndexes.has(name)) problems.push(`extra index: ${name}`);
     // The default-off receipt model is a proposal, not a deployed migration.

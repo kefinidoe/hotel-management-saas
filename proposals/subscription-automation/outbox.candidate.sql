@@ -26,3 +26,4 @@ CREATE TABLE "SubscriptionNotificationOutbox" (
   CONSTRAINT "SubscriptionNotificationOutbox_accepted_id" CHECK ("state" <> 'ACCEPTED' OR ("providerId" IS NOT NULL AND length(trim("providerId")) > 0))
 );
 CREATE INDEX "SubscriptionNotificationOutbox_due_idx" ON "SubscriptionNotificationOutbox" ("scheduledAt") WHERE "state" = 'PENDING';
+CREATE INDEX "SubscriptionNotificationOutbox_hotelId_idx" ON "SubscriptionNotificationOutbox" ("hotelId");
