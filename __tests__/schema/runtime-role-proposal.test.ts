@@ -36,6 +36,8 @@ describe("candidate runtime role on disposable PostgreSQL", () => {
         has_table_privilege(r.oid, '"User"', 'SELECT,INSERT,UPDATE,DELETE') AS canuser
       FROM pg_roles r WHERE r.rolname='hotel_saas_runtime'`);
     expect(q.rows[0]).toEqual({ canlogin: false, canselect: true, caninsert: true, canupdate: false, cancolumn: false, candelete: false, cantruncate: false, canledger: false, canschema: false, canuser: true });
+    const outbox = await db.query<{enabled: boolean; read: boolean; write: boolean; remove: boolean}>(`SELECT c.relrowsecurity AS enabled, has_table_privilege('hotel_saas_runtime', c.oid, 'SELECT') AS read, has_table_privilege('hotel_saas_runtime', c.oid, 'UPDATE') AS write, has_table_privilege('hotel_saas_runtime', c.oid, 'DELETE') AS remove FROM pg_class c WHERE c.oid='"SubscriptionNotificationOutbox"'::regclass`);
+    expect(outbox.rows[0]).toEqual({enabled: true, read: true, write: true, remove: false});
     await db.exec(`SET ROLE hotel_saas_runtime; INSERT INTO "AuditLog" (id, action, entity) VALUES ('role-test-event', 'TEST', 'Subscription')`);
     await expect(db.exec(`UPDATE "AuditLog" SET action='changed' WHERE id='role-test-event'`)).rejects.toThrow();
     await expect(db.exec(`DELETE FROM "AuditLog" WHERE id='role-test-event'`)).rejects.toThrow();

@@ -26,3 +26,18 @@ CREATE TABLE "SubscriptionNotificationOutbox" (
 );
 CREATE INDEX "SubscriptionNotificationOutbox_due_idx" ON "SubscriptionNotificationOutbox" ("scheduledAt") WHERE "state" = 'PENDING';
 CREATE INDEX "SubscriptionNotificationOutbox_hotelId_idx" ON "SubscriptionNotificationOutbox" ("hotelId");
+
+-- No browser/API role may read or mutate billing events. Server roles need a
+-- separately reviewed grant and policy; table owners/BYPASSRLS bypass RLS.
+ALTER TABLE "SubscriptionNotificationOutbox" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "SubscriptionNotificationOutbox" FROM PUBLIC;
+DO $security$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON TABLE "SubscriptionNotificationOutbox" FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON TABLE "SubscriptionNotificationOutbox" FROM authenticated;
+  END IF;
+END
+$security$;

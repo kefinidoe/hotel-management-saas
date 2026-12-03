@@ -22,7 +22,11 @@ try {
     INSERT INTO "Subscription" VALUES ('s','h','TRIALING','2027-01-31 12:00:00',null);
     INSERT INTO "User" VALUES ('u','owner@example.invalid',true);
     INSERT INTO "HotelMembership" VALUES ('m','h','u','HOTEL_OWNER','ACTIVE');`);
+  // Simulate permissive hosted-platform defaults; migration must remove API access.
+  await pool.query(`CREATE ROLE anon; CREATE ROLE authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated`);
   await pool.query(await readFile('prisma/migrations/20261130120000_subscription_notification_outbox/migration.sql', 'utf8'));
+  const security = await pool.query(`SELECT c.relrowsecurity AS rls, has_table_privilege('anon', c.oid, 'SELECT') AS anon_read, has_table_privilege('authenticated', c.oid, 'INSERT') AS authenticated_write FROM pg_class c WHERE c.oid='"SubscriptionNotificationOutbox"'::regclass`);
+  assert.deepEqual(security.rows[0], { rls: true, anon_read: false, authenticated_write: false });
   const now = new Date('2027-01-24T12:00:00Z');
   let sends = 0;
   const send = async () => { sends++; return { status: 'accepted', providerId: 'mock-accepted' }; };

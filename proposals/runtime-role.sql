@@ -63,7 +63,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public."ReservationExtension",
   public."AuthRateLimitBucket"
 TO hotel_saas_runtime;
+-- Server-only outbox access; this shared role is not a tenant isolation boundary.
 GRANT SELECT, INSERT, UPDATE ON TABLE public."SubscriptionNotificationOutbox" TO hotel_saas_runtime;
+CREATE POLICY "SubscriptionNotificationOutbox_runtime" ON public."SubscriptionNotificationOutbox"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
 GRANT SELECT, INSERT ON TABLE public."AuditLog" TO hotel_saas_runtime;
 DO $verify$
 DECLARE role_oid oid := 'hotel_saas_runtime'::regrole;
