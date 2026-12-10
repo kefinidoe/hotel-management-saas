@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import Decimal from "decimal.js";
 import { getDashboardFinancials } from "@/lib/dashboard-financials";
+import { getDashboardLiveOccupancy, getDashboardRevenueAnalytics } from "@/lib/dashboard-analytics";
+import RevenueAnalyticsCard from "@/components/dashboard/RevenueAnalyticsCard";
+import LiveOccupancyCard from "@/components/dashboard/LiveOccupancyCard";
 import { hotelBusinessDay } from "@/lib/business-day";
 import { requirePageRole } from "@/lib/page-auth";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
@@ -83,6 +86,10 @@ function DashboardGlyph({ kind }: { kind: string }) {
 export default async function DashboardPage() {
   const context = await requirePageRole(ROLE_GROUPS.ALL_STAFF, "RESERVATIONS");
   const canViewFinancials = hasRole(context.role, ROLE_GROUPS.FINANCIAL_REPORTS);
+  const canViewGuestDetails = hasRole(context.role, ROLE_GROUPS.GUEST_STAYS ?? []);
+  const canManageRooms = hasRole(context.role, ROLE_GROUPS.MANAGEMENT ?? []);
+  const canAccessFrontDesk = hasRole(context.role, ROLE_GROUPS.FRONT_DESK ?? []);
+  const canAccessHousekeeping = hasRole(context.role, ROLE_GROUPS.HOUSEKEEPING ?? []);
   const hotelId = context.hotelId;
   const { calendarStart, calendarEnd, instantStart, instantEnd } = hotelBusinessDay(context.hotel.timezone);
 
@@ -95,6 +102,8 @@ export default async function DashboardPage() {
     financials,
     staffCount,
     menuItemsCount,
+    revenueAnalytics,
+    liveOccupancy,
   ] = await Promise.all([
     prisma.room.count({ where: { hotelId, isActive: true } }),
     prisma.room.count({ where: { hotelId, isActive: true, status: "OCCUPIED" } }),
@@ -120,6 +129,10 @@ export default async function DashboardPage() {
     prisma.menuItem.count({
       where: { hotelId, isActive: true },
     }),
+    canViewFinancials
+      ? getDashboardRevenueAnalytics(prisma, hotelId, context.hotel.timezone)
+      : Promise.resolve(null),
+    getDashboardLiveOccupancy(prisma, hotelId, canViewGuestDetails),
   ]);
 
   const todaysRevenue = financials ? new Decimal(financials.revenue).toNumber() : null;
@@ -324,6 +337,35 @@ export default async function DashboardPage() {
                 <p className="mt-1 text-xs leading-relaxed text-text-secondary">{kpi.sub}</p>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Revenue Analytics & Live Occupancy */}
+      {((canViewFinancials && revenueAnalytics) ||
+        (liveOccupancy && liveOccupancy.totalRooms > 0)) && (
+        <section aria-label="Revenue analytics and live occupancy">
+          <div
+            className={`grid grid-cols-1 gap-6 items-start ${
+              canViewFinancials &&
+              revenueAnalytics &&
+              liveOccupancy &&
+              liveOccupancy.totalRooms > 0
+                ? "xl:grid-cols-2"
+                : ""
+            }`}
+          >
+            {canViewFinancials && revenueAnalytics && (
+              <RevenueAnalyticsCard analytics={revenueAnalytics} />
+            )}
+            {liveOccupancy && liveOccupancy.totalRooms > 0 && (
+              <LiveOccupancyCard
+                occupancy={liveOccupancy}
+                canManageRooms={canManageRooms}
+                canAccessFrontDesk={canAccessFrontDesk}
+                canAccessHousekeeping={canAccessHousekeeping}
+              />
+            )}
           </div>
         </section>
       )}
