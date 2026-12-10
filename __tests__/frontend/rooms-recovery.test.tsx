@@ -126,4 +126,16 @@ describe("rooms UI result handling", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(screen.getAllByRole("button", { name: "Add Room" })).toHaveLength(1);
   });
+  it("prevents room number/label mid-word wrapping and formats OUT_OF_ORDER cleanly", () => {
+    render(
+      <RoomsClient
+        initialRooms={[{ ...room, status: "OUT_OF_ORDER" }]}
+        initialRoomTypes={[type]}
+        canManage
+      />
+    );
+    expect(screen.getByText("Room").className).toContain("whitespace-nowrap");
+    expect(screen.getByText("201").className).toContain("whitespace-nowrap");
+    expect(screen.getByText("OUT OF ORDER")).toBeTruthy();
+  });
 });

@@ -116,39 +116,41 @@ export default function RoomsClient({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
         {initialRooms.map((room) => (
           <button
             key={room.id}
             onClick={() => setSelectedRoom(room)}
-            className="group relative overflow-hidden rounded-card border border-border bg-surface text-left shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-300 hover:shadow-popover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/40"
+            className="group relative flex h-full flex-col justify-between overflow-hidden rounded-card border border-border bg-surface p-4 text-left shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-300 hover:shadow-popover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/40 sm:p-5"
           >
-            <div className="p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            <div className="w-full">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="shrink-0 whitespace-nowrap">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted whitespace-nowrap">
                     Room
                   </p>
-                  <p className="mt-0.5 text-2xl font-bold tracking-tight text-navy tabular-nums">
+                  <p className="mt-0.5 text-2xl font-bold tracking-tight text-navy tabular-nums whitespace-nowrap">
                     {room.number}
                   </p>
                 </div>
 
-                <StatusBadge tone={statusTone(room.status)} className="text-[11px]">
-                  {room.status.replace("_", " ")}
+                <StatusBadge tone={statusTone(room.status)} className="shrink-0 text-[11px]">
+                  {room.status.replace(/_/g, " ")}
                 </StatusBadge>
               </div>
 
-              <p className="mt-4 text-sm text-text-secondary">{room.roomTypeName}</p>
+              <p className="mt-4 truncate text-sm font-medium text-text-secondary">
+                {room.roomTypeName}
+              </p>
+            </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-                <span className="text-xs text-text-muted">
-                  {room.floor ? `Floor ${room.floor}` : "Room details"}
-                </span>
-                <span className="text-xs font-semibold text-primary-700 transition-transform duration-200 group-hover:translate-x-0.5">
-                  View details →
-                </span>
-              </div>
+            <div className="mt-4 flex w-full items-center justify-between gap-2 border-t border-border pt-3">
+              <span className="truncate text-xs text-text-muted">
+                {room.floor ? `Floor ${room.floor}` : "Room details"}
+              </span>
+              <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-primary-700 transition-transform duration-200 group-hover:translate-x-0.5">
+                View details →
+              </span>
             </div>
           </button>
         ))}
