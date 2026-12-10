@@ -21,7 +21,7 @@ export default function EditInventoryModal({item,onClose,onSaved,currency}:{item
     } catch (err) { setError(err instanceof Error ? err.message : "Could not confirm the edit. Use the recovery panel before retrying."); }
     finally {setLoading(false);}
   }
-  return <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4"><div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
+  return <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4"><div role="dialog" aria-modal="true" className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
     <div className="flex justify-between mb-4"><h2>Edit inventory item</h2><button type="button" aria-label="Close edit" onClick={onClose}><X size={18}/></button></div>
     <p className="text-xs text-text-secondary mb-3">Changing these details does not adjust stock. Unit cost is shown in {currency} (current hotel setting).</p>
     {error && <p role="alert" className="text-sm text-danger mb-3">{error}</p>}

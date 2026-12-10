@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Printer, X } from "lucide-react";
+import StatusBadge from "@/components/ui/StatusBadge";
 import Decimal from "decimal.js";
 import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
 import ClosedFolioCorrection from "@/components/frontdesk/ClosedFolioCorrection";
@@ -570,26 +571,70 @@ export default function FolioModal({
     }
   }
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if ((!pendingAttemptRef.current || (pendingAttempt && (pendingAttempt.hotelId !== activeTenantId || pendingAttempt.actorId !== activeUserId))) && !operationInFlightRef.current && !loading) {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [loading, onClose, pendingAttempt, activeTenantId, activeUserId]);
+
   const pendingAttemptTenantMismatch = Boolean(
     pendingAttempt && (pendingAttempt.hotelId !== activeTenantId || pendingAttempt.actorId !== activeUserId),
   );
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
-      <div className="card w-full max-w-md max-h-[85vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h2>{folio?.guestName ?? "Folio"}</h2>
-          <button
-            type="button"
-            onClick={() => {
-              if ((!pendingAttemptRef.current || pendingAttemptTenantMismatch) && !operationInFlightRef.current) onClose();
-            }}
-            disabled={(pendingAttempt !== null && !pendingAttemptTenantMismatch) || loading}
-            aria-label="Close folio"
-            className="text-text-secondary hover:text-text-primary disabled:opacity-50"
-          >
-            <X size={18} />
-          </button>
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/40 backdrop-blur-[2px] p-4 print:static print:bg-transparent print:p-0">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="folio-modal-title"
+        className="card w-full max-w-lg max-h-[88vh] overflow-y-auto print-folio-sheet"
+      >
+        {/* Print-only luxury masthead (no duplicate line items) */}
+        <div className="print-only mb-5 border-b-2 border-accent-500 bg-navy px-5 py-4 text-white rounded-t-card">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent-300">Guest Folio Statement</p>
+          <p className="mt-1 font-mono text-xs text-white/80">Folio Ref: {folioId}</p>
+        </div>
+        <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-border">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary-700 no-print">Guest Folio</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+              <h2 id="folio-modal-title" className="text-lg font-semibold text-navy">{folio?.guestName ?? "Folio"}</h2>
+              {folio && (
+                <StatusBadge tone={folio.isClosed ? "neutral" : folio.balance > 0 ? "warning" : "success"}>
+                  {folio.isClosed ? "Closed" : "Open"}
+                </StatusBadge>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 no-print">
+            {folio && (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-secondary px-2.5 py-1.5 text-xs"
+                title="Print folio statement (A4)"
+              >
+                <Printer size={14} />
+                Print Statement
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if ((!pendingAttemptRef.current || pendingAttemptTenantMismatch) && !operationInFlightRef.current) onClose();
+              }}
+              disabled={(pendingAttempt !== null && !pendingAttemptTenantMismatch) || loading}
+              aria-label="Close folio"
+              className="rounded-lg p-1.5 text-text-secondary hover:bg-surface-secondary hover:text-text-primary disabled:opacity-50"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         <p className="mb-3 text-xs text-text-secondary">Historical folio and payment currency is not reliably recorded; amounts may combine currencies. Verify before settling or checking out. No conversion is performed.</p>
@@ -643,7 +688,7 @@ export default function FolioModal({
               {folio.items.map((item) => (
                 <div key={item.id} className="flex justify-between gap-3 px-3 py-2 text-sm">
                   <span>{item.description}{item.type && <span className="block text-xs text-text-muted">{item.type}{item.createdAt && !Number.isNaN(Date.parse(item.createdAt)) ? ` · ${new Date(item.createdAt).toLocaleString()}` : ""}</span>}</span>
-                  <span className="font-medium whitespace-nowrap">{money(item.total)}</span>
+                  <span className="font-medium whitespace-nowrap tabular-nums">{money(item.total)}</span>
                 </div>
               ))}
               {folio.items.length === 0 && (
@@ -654,15 +699,15 @@ export default function FolioModal({
             <div className="border border-border rounded-control px-3 py-3 text-sm space-y-2">
               <div className="flex justify-between">
                 <span className="text-text-secondary">Amount required</span>
-                <span>{money(folio.required)}</span>
+                <span className="tabular-nums">{money(folio.required)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-text-secondary">Amount paid</span>
-                <span className="text-success">{money(folio.paid)}</span>
+                <span className="text-success tabular-nums">{money(folio.paid)}</span>
               </div>
               <div className="flex justify-between font-semibold pt-2 border-t border-border">
                 <span>{folio.balance < 0 ? "Credit" : "Balance due"}</span>
-                <span className={folio.balance > 0 ? "text-danger" : "text-success"}>
+                <span className={`tabular-nums ${folio.balance > 0 ? "text-danger" : "text-success"}`}>
                   {money(Math.abs(folio.balance))}
                 </span>
               </div>
@@ -722,7 +767,7 @@ export default function FolioModal({
             )}
 
             {folio.balance > 0 && (!folio.isClosed || canOverrideBalance) && (
-              <form onSubmit={collectPayment} className="space-y-2 border-t border-border pt-3">
+              <form onSubmit={collectPayment} className="space-y-2.5 border-t border-border pt-4 no-print">
                 <p className="text-sm font-medium">{folio.isClosed ? "Record closed-folio debt settlement" : "Collect Payment"}</p>
                 {folio.isClosed && <p className="text-xs text-text-secondary">Record money already received. The folio stays closed; partial payments are permitted.</p>}
                 <div className="grid grid-cols-2 gap-2">
@@ -820,7 +865,7 @@ export default function FolioModal({
                   type="button"
                   onClick={completeCheckout}
                   disabled={loading || checkoutRecovery.blocked || (financialRevisionsEnabled && !currentReview)}
-                  className="btn-primary w-full"
+                  className="btn-primary w-full no-print"
                 >
                   {loading
                     ? "Processing..."

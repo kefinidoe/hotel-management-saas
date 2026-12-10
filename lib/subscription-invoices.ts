@@ -364,7 +364,7 @@ export async function buildSubscriptionInvoicePdf(params: {
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-  const primaryHex = BRAND_COLORS.primary.slice(1);
+  const primaryHex = BRAND_COLORS.navy.slice(1);
   const primary = rgb(
     parseInt(primaryHex.slice(0, 2), 16) / 255,
     parseInt(primaryHex.slice(2, 4), 16) / 255,
@@ -377,7 +377,10 @@ export async function buildSubscriptionInvoicePdf(params: {
   const amber = rgb(0.68, 0.42, 0.05);
 
   const page = doc.addPage([595.28, 841.89]);
+  const goldHex = BRAND_COLORS.accent.slice(1);
+  const gold = rgb(parseInt(goldHex.slice(0, 2), 16) / 255, parseInt(goldHex.slice(2, 4), 16) / 255, parseInt(goldHex.slice(4, 6), 16) / 255);
   page.drawRectangle({ x: 0, y: 760, width: 595.28, height: 81.89, color: primary });
+  page.drawRectangle({ x: 0, y: 757, width: 595.28, height: 3, color: gold });
   page.drawText(`${PRODUCT_NAME.toUpperCase()} SUBSCRIPTION ${invoice.status === "PAID" ? "RECEIPT" : "INVOICE"}`, {
     x: 42,
     y: 805,

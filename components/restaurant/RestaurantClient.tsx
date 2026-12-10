@@ -1620,8 +1620,8 @@ function ManageMenuModal({ menu, onClose, currency }: { menu: Category[]; onClos
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="card w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-2xl">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+      <div role="dialog" aria-modal="true" className="card w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <h2>Manage Menu</h2>
           <button onClick={onClose} className="text-text-secondary hover:text-text-primary">

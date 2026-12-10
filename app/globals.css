@@ -4,87 +4,219 @@
 
 @layer base {
   html {
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
   }
   body {
     @apply bg-bg text-text-primary antialiased;
   }
-  h1 { @apply text-2xl font-semibold tracking-tight; }
-  ::selection { background: #cde9e5; color: #14263d; }
-  :focus-visible { outline: 2px solid #168c83; outline-offset: 3px; }
-  h2 { @apply text-lg font-semibold tracking-tight; }
-  h3 { @apply text-base font-semibold; }
+  h1 {
+    @apply text-2xl font-semibold tracking-tight text-navy;
+  }
+  h2 {
+    @apply text-lg font-semibold tracking-tight text-navy;
+  }
+  h3 {
+    @apply text-base font-semibold text-navy;
+  }
+  ::selection {
+    background: #d5f0f1;
+    color: #0b0244;
+  }
+  :focus-visible {
+    outline: 2px solid #127378;
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
-  /* Reusable card surface used across every module */
+  /* Single-elevation luxury card surface */
   .card {
     @apply bg-surface border border-border rounded-card shadow-card p-4 sm:p-6;
   }
 
-  /* Primary button — used for the single most important action on a screen */
+  /* Primary CTA — dark teal (#0D5A5E) guarantees >=4.5:1 AA contrast for white text */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-control bg-primary-600
-           px-4 py-2.5 text-sm font-medium text-white transition-colors
-           shadow-sm hover:bg-primary-700 hover:shadow-md disabled:opacity-50 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-control bg-primary-700
+           px-4 py-2 text-sm font-semibold text-white transition-colors
+           shadow-sm hover:bg-primary-800 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap;
   }
 
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-control border border-border
-           bg-surface px-4 py-2.5 text-sm font-medium text-text-primary transition-colors
-           hover:bg-primary-50 disabled:opacity-50 disabled:pointer-events-none;
+           bg-surface px-4 py-2 text-sm font-medium text-text-primary transition-colors
+           hover:bg-surface-secondary hover:border-primary-300 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-control bg-danger
+           px-4 py-2 text-sm font-semibold text-white transition-colors
+           hover:bg-red-800 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap;
   }
 
   .kpi-value {
-    @apply text-3xl font-semibold tracking-tight text-text-primary;
+    @apply text-2xl sm:text-3xl font-bold tracking-tight text-navy tabular-nums;
   }
 
   .badge {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold;
   }
-  .badge-available   { @apply badge bg-primary-50 text-primary-700; }
-  .badge-occupied    { @apply badge bg-accent-50 text-accent-500; }
-  .badge-maintenance { @apply badge bg-danger/10 text-danger; }
-  .badge-cleaning    { @apply badge bg-info/10 text-info; }
+  .badge-available {
+    @apply badge bg-success-bg text-success;
+  }
+  .badge-occupied {
+    @apply badge bg-warning-bg text-warning;
+  }
+  .badge-maintenance {
+    @apply badge bg-danger-bg text-danger;
+  }
+  .badge-cleaning {
+    @apply badge bg-info-bg text-info;
+  }
+
+  .workspace-heading h1 {
+    @apply text-2xl font-bold tracking-tight text-navy sm:text-3xl;
+    text-wrap: balance;
+  }
+  .workspace-eyebrow {
+    @apply mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-primary-700;
+  }
+  .workspace-eyebrow span {
+    @apply h-0.5 w-5 rounded-full bg-accent-500;
+  }
 }
 
-/* Shared refinements apply to all operational modules without changing their data or workflows. */
-.workspace { background: radial-gradient(ellipse at 95% 0%, #edf4f0 0, transparent 30rem), #f6f4ef; }
-.workspace main { overflow-wrap: anywhere; }
-.workspace main h1 { color: #14263d; }
-.workspace main h1.text-white { color: #fff; }
-.workspace .card { min-width: 0; }
-.workspace [class*="overflow-x-auto"] { overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: #bdccc8 transparent; }
-.workspace table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.workspace th { color: #617083; font-size: 0.7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.workspace td, .workspace th { border-color: #e9ecea; }
-.workspace tbody tr { transition: background-color .16s ease; }
-.workspace tbody tr:hover { background-color: #f8faf8; }
+/* Shared workspace polish */
+.workspace {
+  background: radial-gradient(ellipse at 94% 0%, #eef9f9 0, transparent 34rem), #faf9f6;
+}
+.workspace main {
+  overflow-wrap: anywhere;
+}
+.workspace main h1 {
+  color: #0b0244;
+}
+.workspace main h1.text-white {
+  color: #ffffff;
+}
+.workspace .card {
+  min-width: 0;
+}
+.workspace [class*="overflow-x-auto"] {
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c5cdc9 transparent;
+}
+.workspace table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.workspace th {
+  color: #5e635e;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.workspace td,
+.workspace th {
+  border-color: #eae9e4;
+}
+.workspace tbody tr {
+  transition: background-color 0.16s ease;
+}
+.workspace tbody tr:hover {
+  background-color: #faf9f6;
+}
 .workspace input:not([type="checkbox"]):not([type="radio"]),
-.workspace select, .workspace textarea { background-color: #fff; transition: border-color .16s ease, box-shadow .16s ease; }
+.workspace select,
+.workspace textarea {
+  background-color: #ffffff;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
 .workspace input:not([type="checkbox"]):not([type="radio"]):focus,
-.workspace select:focus, .workspace textarea:focus { border-color: #168c83; }
-.workspace [role="alert"] { overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+.workspace select:focus,
+.workspace textarea:focus {
+  border-color: #127378;
 }
-
-@layer components {
-  .workspace-heading h1 { @apply text-2xl font-bold tracking-tight text-text-primary sm:text-3xl; }
-  .workspace-eyebrow { @apply mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-primary-600; }
-  .workspace-eyebrow span { @apply h-0.5 w-5 rounded-full bg-accent-500; }
+.workspace [role="alert"] {
+  overflow-wrap: anywhere;
 }
-
-/* Readable text shades are paired with the specified status colors used for fills. */
-.workspace .text-warning { color: #89580b; }
-.workspace .text-success { color: #08774c; }
-.workspace .text-danger { color: #b23434; }
-.workspace .text-info { color: #2867aa; }
 .workspace [class~="fixed"][class~="inset-0"] > .card {
   max-height: min(90dvh, 56rem);
   overflow-y: auto;
-  box-shadow: 0 24px 80px rgba(20, 38, 61, .22);
+  box-shadow: 0 24px 80px rgba(11, 2, 68, 0.22);
 }
 
-/* A darker teal keeps white action labels readable while the brand teal remains an accent. */
-.bg-primary-500.text-white { background-color: #116e68; }
+/* Readable semantic text contrast */
+.workspace .text-warning {
+  color: #b45309;
+}
+.workspace .text-success {
+  color: #15803d;
+}
+.workspace .text-danger {
+  color: #b91c1c;
+}
+.workspace .text-info {
+  color: #0369a1;
+}
+
+/* Keep legacy bg-primary-500/text-white buttons accessible */
+.bg-primary-500.text-white {
+  background-color: #0d5a5e;
+}
+
+.print-only {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fadeIn {
+  animation: fadeIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Print / A4 Statement stylesheet */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #1a1d1a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-folio-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}

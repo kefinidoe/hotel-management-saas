@@ -79,7 +79,7 @@ export default function ModularPricingSettings({ currency }: { currency: string 
         </div><button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => void save(row)}>Save {UNIVERSAL_MEAL_PLAN_LABELS[row.mealPlan]}</button>
       </div>)}</div>
     </>}
-    {confirm !== null && <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pricing-confirm-title">
+    {confirm !== null && <div className="fixed inset-0 z-50 bg-navy/45 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pricing-confirm-title">
       <div className="card max-w-md p-5 space-y-4">
         <h3 id="pricing-confirm-title" className="font-semibold">{confirm ? "Enable" : "Disable"} modular pricing?</h3>
         <p className="text-sm">Existing bookings retain their saved rates. Future reservations use the selected pricing mode. Modular reservation repricing and automatic extensions are not yet available.</p>

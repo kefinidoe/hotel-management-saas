@@ -48,10 +48,10 @@ export const STOCK_STATUS_LABEL: Record<StockStatus, string> = {
 };
 
 export const STOCK_STATUS_BADGE_CLASS: Record<StockStatus, string> = {
-  OUT_OF_STOCK: "badge bg-text-primary/10 text-text-secondary",
-  CRITICAL: "badge bg-danger/10 text-danger",
-  LOW_STOCK: "badge bg-warning/10 text-warning",
-  IN_STOCK: "badge bg-success/10 text-success",
+  OUT_OF_STOCK: "badge bg-surface-secondary text-text-secondary border border-border",
+  CRITICAL: "badge bg-danger-bg text-danger border border-danger/20",
+  LOW_STOCK: "badge bg-warning-bg text-warning border border-warning/20",
+  IN_STOCK: "badge bg-success-bg text-success border border-success/20",
 };
 
 export type IngredientLine = {

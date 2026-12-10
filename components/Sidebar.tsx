@@ -125,16 +125,16 @@ export default function Sidebar({
 
   return (
     <>
-    <button ref={openButtonRef} type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="workspace-navigation" className="fixed left-4 top-4 z-20 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-text-primary shadow-sm lg:hidden">
+    <button ref={openButtonRef} type="button" onClick={() => setMobileOpen(true)} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="workspace-navigation" className="no-print fixed left-4 top-4 z-20 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-navy shadow-sm lg:hidden">
       <Menu size={20} />
     </button>
-    {mobileOpen && <button type="button" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-[#14263D]/60 lg:hidden" />}
+    {mobileOpen && <button type="button" aria-label="Close navigation overlay" onClick={() => setMobileOpen(false)} className="no-print fixed inset-0 z-40 bg-navy/60 backdrop-blur-[2px] lg:hidden" />}
     <aside
       ref={sidebarRef}
       id="workspace-navigation"
       aria-label="Workspace navigation"
       className={clsx(
-        "fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-64 flex-col border-r border-sidebar-border bg-sidebar-bg shadow-2xl transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:shrink-0 lg:shadow-none lg:translate-x-0",
+        "no-print fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-64 flex-col border-r border-sidebar-border bg-sidebar-bg shadow-2xl transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:shrink-0 lg:shadow-none lg:translate-x-0",
         mobileOpen ? "visible translate-x-0" : "invisible -translate-x-full lg:visible",
         collapsed ? "lg:w-[76px]" : "lg:w-64"
       )}
@@ -179,10 +179,10 @@ export default function Sidebar({
                     aria-current={active ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
                     className={clsx(
-                      "flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium transition-colors border-l-2",
+                      "flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium transition-colors",
                       active
-                        ? "bg-white/10 text-white border-sidebar-active shadow-sm"
-                        : "text-sidebar-textMuted border-transparent hover:bg-sidebar-hover hover:text-sidebar-text"
+                        ? "bg-white/12 text-white ring-1 ring-white/15 shadow-sm"
+                        : "text-sidebar-textMuted hover:bg-sidebar-hover hover:text-sidebar-text"
                     )}
                   >
                     <Icon size={18} strokeWidth={1.8} className="shrink-0" />
@@ -201,13 +201,13 @@ export default function Sidebar({
             href="/platform"
             title={collapsed ? "Platform Admin" : undefined}
             className={clsx(
-              "flex items-center gap-3 rounded-control px-3 py-2 text-sm font-semibold transition-colors border-l-2",
+              "flex items-center gap-3 rounded-control px-3 py-2 text-sm font-semibold transition-colors",
               pathname.startsWith("/platform")
-                ? "bg-purple-900/40 text-purple-300 border-purple-400"
-                : "text-purple-300/80 border-transparent hover:bg-purple-900/20 hover:text-purple-200"
+                ? "bg-accent-500/20 text-accent-200 ring-1 ring-accent-400/40"
+                : "text-accent-200/85 hover:bg-white/10 hover:text-accent-100"
             )}
           >
-            <Shield size={18} strokeWidth={2} className="shrink-0 text-purple-400" />
+            <Shield size={18} strokeWidth={2} className="shrink-0 text-accent-300" />
             <span className={collapsed ? "lg:hidden" : undefined}>Platform Admin</span>
           </Link>
         </div>

@@ -16,7 +16,7 @@ interface NotificationItem {
 const TYPE_DOT: Record<string, string> = {
   STOCK_ALERT: "bg-amber-500",
   MAINTENANCE: "bg-orange-500",
-  BILLING: "bg-purple-500",
+  BILLING: "bg-accent-500",
   RESERVATION: "bg-blue-500",
   HOUSEKEEPING: "bg-emerald-500",
   SYSTEM: "bg-slate-400",

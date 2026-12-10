@@ -20,27 +20,27 @@ export default function HotelFlowBrand({
   hotelLogo,
 }: HotelFlowBrandProps) {
   const displayName = hotelName || PRODUCT_NAME;
-
   return (
     <span className={clsx("inline-flex items-center gap-2.5", className)}>
       <span
         className={clsx(
-          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden bg-primary-500 text-white shadow-sm border border-white/10",
+          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden bg-navy text-white shadow-sm border border-accent-500/30",
           iconClassName
         )}
         aria-hidden="true"
       >
         {hotelLogo ? (
-          <img src={hotelLogo} alt={displayName} className="w-full h-full object-cover" />
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={hotelLogo} alt={displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
         ) : (
-          <Building2 size={21} strokeWidth={1.9} />
+          <Building2 size={20} strokeWidth={1.9} className="text-accent-300" />
         )}
       </span>
       {!iconOnly && (
         <span
           className={clsx(
             "text-lg font-bold tracking-tight truncate max-w-[160px]",
-            light ? "text-sidebar-text" : "text-text-primary"
+            light ? "text-sidebar-text" : "text-navy"
           )}
           title={displayName}
         >
