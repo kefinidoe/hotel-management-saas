@@ -43,7 +43,7 @@ export default async function PlatformLayout({
           <div className="flex flex-col gap-3">
             <Link
               href="/dashboard"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-control bg-primary-500 text-white font-medium hover:bg-primary-600 transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-control bg-primary-700 text-white font-semibold hover:bg-primary-800 transition-colors"
             >
               <ArrowLeft size={16} /> Return to Hotel Workspace
             </Link>
@@ -62,15 +62,15 @@ export default async function PlatformLayout({
   const roleLabels: Record<PlatformRole, { label: string; badge: string }> = {
     PLATFORM_SUPER_ADMIN: {
       label: "Platform Super Admin",
-      badge: "bg-purple-100 text-purple-800 border-purple-200",
+      badge: "bg-navy text-accent-200 border-navy",
     },
     PLATFORM_SUPPORT: {
       label: "Platform Support",
-      badge: "bg-blue-100 text-blue-800 border-blue-200",
+      badge: "bg-info-bg text-info border-info/25",
     },
     PLATFORM_BILLING: {
       label: "Platform Billing",
-      badge: "bg-amber-100 text-amber-800 border-amber-200",
+      badge: "bg-accent-50 text-accent-700 border-accent-200",
     },
   };
 

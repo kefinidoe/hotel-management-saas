@@ -131,7 +131,7 @@ export default function HotelSettingsClient({
         {/* Identity & Workspace Card */}
         <div className="card border border-border p-5 space-y-4 shadow-sm">
           <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            <Building2 size={18} className="text-primary-600" /> Property Identity
+            <Building2 size={18} className="text-primary-700" /> Property Identity
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -168,7 +168,7 @@ export default function HotelSettingsClient({
         {/* Currency & Localization Card */}
         <div className="card border border-border p-5 space-y-4 shadow-sm">
           <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            <DollarSign size={18} className="text-primary-600" /> Localization & Billing
+            <DollarSign size={18} className="text-primary-700" /> Localization & Billing
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -232,7 +232,7 @@ export default function HotelSettingsClient({
         {/* Contact & Location Card */}
         <div className="card border border-border p-5 space-y-4 shadow-sm">
           <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            <Mail size={18} className="text-primary-600" /> Contact & Location
+            <Mail size={18} className="text-primary-700" /> Contact & Location
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

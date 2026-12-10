@@ -175,7 +175,7 @@ export default function InventoryClient({
       <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {kpiCards.map((k) => (
           <div key={k.label} className="card">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><k.icon size={18} strokeWidth={1.8} /></span>
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-700"><k.icon size={18} strokeWidth={1.8} /></span>
             <p className="kpi-value mt-2 text-2xl">{k.value}</p>
             <p className="text-xs text-text-secondary mt-1">{k.label}</p>
           </div>
@@ -256,11 +256,11 @@ export default function InventoryClient({
                     </td>
                     <td className="px-4 py-3">{i.stockValue.toLocaleString()}</td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => setEditItem(i)} disabled={stockLoading || !!stockError || removing || recoveryBlocked} className="text-primary-600 text-xs font-medium hover:underline mr-3 disabled:opacity-50">Edit</button>
+                      <button onClick={() => setEditItem(i)} disabled={stockLoading || !!stockError || removing || recoveryBlocked} className="text-primary-700 text-xs font-medium hover:underline mr-3 disabled:opacity-50">Edit</button>
                       <button
                         onClick={() => setAdjustItem(i)}
                         disabled={stockLoading || !!stockError || removing || recoveryBlocked}
-                        className="text-primary-600 text-xs font-medium hover:underline disabled:opacity-50"
+                        className="text-primary-700 text-xs font-medium hover:underline disabled:opacity-50"
                       >
                         Adjust
                       </button>

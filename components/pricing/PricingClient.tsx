@@ -245,7 +245,7 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
             onClick={() => setTab(entry.key)}
             className={`rounded-control px-3 py-1.5 text-sm ${
               tab === entry.key
-                ? "bg-primary-600 text-white"
+                ? "bg-primary-700 text-white"
                 : "text-text-secondary hover:bg-bg"
             }`}
           >

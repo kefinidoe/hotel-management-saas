@@ -362,8 +362,8 @@ export default function StaffClient({
 
       {/* Delete / Remove Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-          <div className="card w-full max-w-md shadow-xl border border-border">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+          <div role="dialog" aria-modal="true" className="card w-full max-w-md shadow-xl border border-border">
             <h2 className="text-lg font-bold text-text-primary mb-2">Remove Staff Member</h2>
             <p className="text-sm text-text-secondary mb-4 leading-relaxed">
               Are you sure you want to remove <strong className="text-text-primary">{deleteTarget.name}</strong> from this hotel?
@@ -476,8 +476,8 @@ function AddStaffModal({
   }
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl border border-border">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+      <div role="dialog" aria-modal="true" className="card w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl border border-border">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold text-text-primary">Add Staff Member</h2>
           <button type="button" aria-label="Close add staff" disabled={loading} onClick={onClose} className="text-text-secondary hover:text-text-primary">

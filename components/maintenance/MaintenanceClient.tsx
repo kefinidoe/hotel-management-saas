@@ -203,8 +203,8 @@ function NewTicketModal({
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+      <div role="dialog" aria-modal="true" className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2>New Maintenance Ticket</h2>
           <button type="button" aria-label="Close maintenance dialog" onClick={onClose} className="text-text-secondary hover:text-text-primary">
@@ -353,8 +353,8 @@ function TicketDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+      <div role="dialog" aria-modal="true" className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2>{ticket.title}</h2>
           <button type="button" aria-label="Close maintenance dialog" onClick={onClose} className="text-text-secondary hover:text-text-primary">

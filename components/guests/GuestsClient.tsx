@@ -361,8 +361,8 @@ export default function GuestsClient({ initialGuests, activeTenantId, activeUser
       </div>
 
       {selectedId && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
-          <div className="card w-full max-w-lg max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+          <div role="dialog" aria-modal="true" className="card w-full max-w-lg max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2>{detail?.fullName ?? (detailLoading ? "Loading..." : "Guest details")}</h2>
               <button type="button" aria-label="Close guest details" onClick={() => closeGuestDetail()} className="text-text-secondary hover:text-text-primary">
@@ -445,7 +445,7 @@ export default function GuestsClient({ initialGuests, activeTenantId, activeUser
                     <button
                       onClick={() => void setArchived(false)}
                       disabled={archiving || needsReview || Boolean(detailError)}
-                      className="flex items-center gap-2 text-sm text-primary-600 hover:text-primary-700 disabled:opacity-50"
+                      className="flex items-center gap-2 text-sm text-primary-700 hover:text-primary-700 disabled:opacity-50"
                     >
                       <RotateCcw size={16} /> Restore guest
                     </button>

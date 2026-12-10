@@ -88,17 +88,17 @@ export function roomStatusClasses(status: RoomStatus): string {
   switch (status) {
     case "AVAILABLE":
     case "READY":
-      return "bg-primary-50 text-primary-700 border-primary-100";
+      return "bg-success-bg text-success border-success/20";
     case "OCCUPIED":
-      return "bg-accent-50 text-accent-500 border-accent-100";
+      return "bg-accent-50 text-accent-700 border-accent-200";
     case "RESERVED":
     case "CLEANING":
-      return "bg-info/10 text-info border-info/20";
+      return "bg-info-bg text-info border-info/20";
     case "DIRTY":
-      return "bg-warning/10 text-warning border-warning/20";
+      return "bg-warning-bg text-warning border-warning/25";
     case "MAINTENANCE":
     case "OUT_OF_ORDER":
-      return "bg-danger/10 text-danger border-danger/20";
+      return "bg-danger-bg text-danger border-danger/25";
     default:
       return "bg-bg text-text-secondary border-border";
   }
@@ -109,7 +109,7 @@ export function roomStatusDotClasses(status: RoomStatus): string {
   switch (status) {
     case "AVAILABLE":
     case "READY":
-      return "bg-primary-500";
+      return "bg-success";
     case "OCCUPIED":
       return "bg-accent-500";
     case "RESERVED":

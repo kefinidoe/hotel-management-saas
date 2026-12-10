@@ -53,8 +53,8 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg p-4 sm:p-8">
       <div className="grid w-full max-w-5xl overflow-hidden rounded-[28px] border border-border bg-white shadow-popover lg:min-h-[600px] lg:grid-cols-2">
-        <div className="relative hidden min-h-[600px] flex-col justify-end overflow-hidden bg-[#14263D] p-10 text-white lg:flex" style={{ backgroundImage: "linear-gradient(180deg, rgba(20,38,61,.05) 20%, rgba(20,38,61,.9) 100%), url('/images/hospitality-interior.jpg')", backgroundSize: "cover", backgroundPosition: "center" }}>
-          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.22em] text-[#E8C893]">Hospitality, connected</p>
+        <div className="relative hidden min-h-[600px] flex-col justify-end overflow-hidden bg-navy p-10 text-white lg:flex" style={{ backgroundImage: "linear-gradient(180deg, rgba(11,2,68,.10) 20%, rgba(11,2,68,.92) 100%), url('/images/hospitality-interior.jpg')", backgroundSize: "cover", backgroundPosition: "center" }}>
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.22em] text-accent-300">Hospitality, connected</p>
           <h2 className="max-w-md text-4xl font-semibold leading-tight tracking-tight">A better day starts at your front desk.</h2>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/80">A thoughtful workspace for the people who make every stay memorable.</p>
         </div>
@@ -111,7 +111,7 @@ export default function LoginPage() {
 
         <div className="mt-6 text-center text-xs text-text-secondary border-t border-border pt-4">
           New to {PRODUCT_NAME}?{" "}
-          <Link href="/register" className="text-primary-600 hover:underline font-medium">
+          <Link href="/register" className="text-primary-700 hover:underline font-medium">
             Create your hotel account.
           </Link>
         </div>

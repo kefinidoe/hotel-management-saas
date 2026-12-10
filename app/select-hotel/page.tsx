@@ -331,7 +331,7 @@ export default function SelectHotelPage() {
               <span className="text-xs text-text-muted">Need to onboard another property?</span>
               <Link
                 href="/onboarding"
-                className="text-xs font-medium text-primary-600 hover:underline inline-flex items-center gap-1"
+                className="text-xs font-medium text-primary-700 hover:underline inline-flex items-center gap-1"
               >
                 <Plus size={14} /> New Hotel Workspace
               </Link>

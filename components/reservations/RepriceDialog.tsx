@@ -58,8 +58,8 @@ export default function RepriceDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
-      <div className="card w-full max-w-md" data-testid="reprice-dialog">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
+      <div role="dialog" aria-modal="true" className="card w-full max-w-md" data-testid="reprice-dialog">
         <div className="flex items-center justify-between mb-3">
           <h2>Reprice reservation</h2>
           <button onClick={onClose} className="text-text-secondary hover:text-text-primary" aria-label="Close">

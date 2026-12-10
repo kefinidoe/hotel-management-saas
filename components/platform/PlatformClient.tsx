@@ -752,7 +752,7 @@ export default function PlatformClient() {
                 </div>
                 <button
                   onClick={() => setTab("directory")}
-                  className="text-xs font-medium text-primary-600 hover:underline"
+                  className="text-xs font-medium text-primary-700 hover:underline"
                 >
                   View All Directory &rarr;
                 </button>
@@ -791,7 +791,7 @@ export default function PlatformClient() {
                 </div>
                 <button
                   onClick={() => setTab("audit")}
-                  className="text-xs font-medium text-primary-600 hover:underline"
+                  className="text-xs font-medium text-primary-700 hover:underline"
                 >
                   View recent activity &rarr;
                 </button>
@@ -954,7 +954,7 @@ export default function PlatformClient() {
                             </button>
                             <button
                               onClick={() => openLifecycleModal(h)}
-                              className="px-2.5 py-1 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-600 transition-colors"
+                              className="px-2.5 py-1 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-700 transition-colors"
                             >
                               Lifecycle
                             </button>
@@ -1332,7 +1332,7 @@ export default function PlatformClient() {
                       <td className="py-3 px-4 text-text-secondary whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
-                      <td className="py-3 px-4 font-mono font-semibold text-primary-600">
+                      <td className="py-3 px-4 font-mono font-semibold text-primary-700">
                         {log.action}
                       </td>
                       <td className="py-3 px-4 font-medium text-text-primary">
@@ -1368,8 +1368,8 @@ export default function PlatformClient() {
 
       {/* INSPECT HOTEL MODAL */}
       {inspectingHotelId && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-card max-w-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto space-y-5">
+        <div className="fixed inset-0 z-50 bg-navy/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-label="Inspect Hotel" className="bg-surface border border-border rounded-card max-w-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto space-y-5">
             <div className="flex items-start justify-between border-b border-border pb-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -1383,13 +1383,15 @@ export default function PlatformClient() {
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close hotel inspection modal"
                 onClick={() => {
                   setInspectingHotelId(null);
                   setInspectedHotel(null);
                 }}
-                className="text-text-secondary hover:text-text-primary p-1"
+                className="h-8 w-8 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-secondary text-lg transition-colors"
               >
-                &times;
+                <span aria-hidden="true">&times;</span>
               </button>
             </div>
 
@@ -1548,7 +1550,7 @@ export default function PlatformClient() {
                       setInspectingHotelId(null);
                       setInspectedHotel(null);
                     }}
-                    className="px-4 py-2 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-600 transition-colors"
+                    className="px-4 py-2 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-700 transition-colors"
                   >
                     Close Inspection
                   </button>
@@ -1561,8 +1563,8 @@ export default function PlatformClient() {
 
       {/* MANAGE SUBSCRIPTION MODAL */}
       {managingSubHotel && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-card max-w-2xl w-full p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-navy/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-label="Manage Plan, Billing and Invoices" className="bg-surface border border-border rounded-card max-w-2xl w-full p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto animate-fadeIn">
             <div className="flex items-start justify-between border-b border-border pb-3">
               <div>
                 <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
@@ -1576,10 +1578,12 @@ export default function PlatformClient() {
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close subscription plan modal"
                 onClick={() => setManagingSubHotel(null)}
-                className="text-text-secondary hover:text-text-primary text-lg"
+                className="h-8 w-8 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-secondary text-lg transition-colors"
               >
-                &times;
+                <span aria-hidden="true">&times;</span>
               </button>
             </div>
 
@@ -1801,7 +1805,7 @@ export default function PlatformClient() {
                       id="subConfirmCheckbox"
                       checked={subConfirmed}
                       onChange={(e) => setSubConfirmed(e.target.checked)}
-                      className="mt-0.5 rounded border-border text-primary-600 focus:ring-primary-500"
+                      className="mt-0.5 rounded border-border text-primary-700 focus:ring-primary-500"
                       required
                     />
                     <label htmlFor="subConfirmCheckbox" className="text-xs text-text-primary font-medium">
@@ -1821,7 +1825,7 @@ export default function PlatformClient() {
                 <button
                   type="submit"
                   disabled={submittingSub || subReason.trim().length < 5}
-                  className="px-4 py-2 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-600 disabled:opacity-50 transition-colors"
+                  className="px-4 py-2 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-700 disabled:opacity-50 transition-colors"
                 >
                   {submittingSub ? "Saving Changes..." : "Apply Subscription Adjustment"}
                 </button>
@@ -1872,8 +1876,8 @@ export default function PlatformClient() {
 
       {/* LIFECYCLE CONTROLS MODAL */}
       {lifecycleHotel && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-card max-w-lg w-full p-6 shadow-xl space-y-5 animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-navy/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-label="Hotel Lifecycle Transition" className="bg-surface border border-border rounded-card max-w-lg w-full p-6 shadow-xl space-y-5 animate-fadeIn">
             <div className="flex items-start justify-between border-b border-border pb-3">
               <div>
                 <h2 className="text-lg font-bold text-text-primary">Hotel Lifecycle Transition</h2>
@@ -1882,10 +1886,12 @@ export default function PlatformClient() {
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close hotel lifecycle modal"
                 onClick={() => setLifecycleHotel(null)}
-                className="text-text-secondary hover:text-text-primary text-lg"
+                className="h-8 w-8 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-secondary text-lg transition-colors"
               >
-                &times;
+                <span aria-hidden="true">&times;</span>
               </button>
             </div>
 
@@ -1983,7 +1989,7 @@ export default function PlatformClient() {
                       id="confirmCheckbox"
                       checked={confirmCheckbox}
                       onChange={(e) => setConfirmCheckbox(e.target.checked)}
-                      className="mt-0.5 rounded border-border text-primary-600 focus:ring-primary-500"
+                      className="mt-0.5 rounded border-border text-primary-700 focus:ring-primary-500"
                       required
                     />
                     <label htmlFor="confirmCheckbox" className="text-xs text-text-primary font-medium">
@@ -2009,7 +2015,7 @@ export default function PlatformClient() {
                     ((targetStatus === "SUSPENDED" || targetStatus === "CANCELLED") &&
                       (!confirmCheckbox || statusReason.trim().length < 5))
                   }
-                  className="px-4 py-2 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-600 disabled:opacity-50 transition-colors"
+                  className="px-4 py-2 text-xs font-semibold rounded-control bg-primary-500 text-white hover:bg-primary-700 disabled:opacity-50 transition-colors"
                 >
                   {submittingStatus ? "Updating Status..." : "Apply Status Change"}
                 </button>

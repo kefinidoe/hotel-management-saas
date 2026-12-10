@@ -1,9 +1,26 @@
 "use client";
 
 import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import ChartCard from "@/components/ui/ChartCard";
+import KpiCard from "@/components/ui/KpiCard";
+import StateNotice from "@/components/ui/StateNotice";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { BarChart3, FileSpreadsheet, FileText, RefreshCw } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
 import {
@@ -148,15 +165,15 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const STATUS_CLASS: Record<string, string> = {
-  PENDING: "bg-warning/10 text-warning",
-  CONFIRMED: "bg-primary/10 text-primary",
-  CHECKED_IN: "bg-success/10 text-success",
-  CHECKED_OUT: "bg-text-primary/10 text-text-secondary",
-  CANCELLED: "bg-danger/10 text-danger",
-  NO_SHOW: "bg-danger/10 text-danger",
+  PENDING: "bg-warning-bg text-warning border border-warning/20",
+  CONFIRMED: "bg-info-bg text-info border border-info/20",
+  CHECKED_IN: "bg-success-bg text-success border border-success/20",
+  CHECKED_OUT: "bg-surface-secondary text-text-secondary border border-border",
+  CANCELLED: "bg-danger-bg text-danger border border-danger/20",
+  NO_SHOW: "bg-danger-bg text-danger border border-danger/20",
 };
 
-const COLORS = ["#168C83", "#C49A55", "#4385D1", "#16A36A", "#14263D", "#DC5555"];
+const COLORS = ["#0B0244", "#1C989E", "#DB921F", "#15803D", "#0369A1", "#B91C1C"];
 
 function toInputDate(date: Date) {
   const year = date.getFullYear();
@@ -205,38 +222,7 @@ function StatCard({
   tone?: "default" | "success" | "danger" | "warning";
   note?: string;
 }) {
-  const toneClass = {
-    default: "text-text-primary",
-    success: "text-success",
-    danger: "text-danger",
-    warning: "text-warning",
-  }[tone];
-
-  return (
-    <div className="card">
-      <p className="text-xs text-text-muted">{label}</p>
-      <p className={`text-xl font-semibold mt-1 ${toneClass}`}>{value}</p>
-      {note && <p className="text-xs text-text-muted mt-1">{note}</p>}
-    </div>
-  );
-}
-
-function ChartCard({
-  title,
-  note,
-  children,
-}: {
-  title: string;
-  note?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="card min-w-0 overflow-hidden">
-      <h3>{title}</h3>
-      {note && <p className="text-xs text-text-muted mt-1 mb-3">{note}</p>}
-      <div className="w-full min-w-0 min-h-[288px] mt-3">{children}</div>
-    </div>
-  );
+  return <KpiCard label={label} value={value} tone={tone} subtext={note} />;
 }
 
 function EmptyChart({ message }: { message: string }) {
@@ -248,6 +234,23 @@ function EmptyChart({ message }: { message: string }) {
   );
 }
 
+function ChartViewport({ height = 280, children }: { height?: number; children: ReactElement }) {
+  if (typeof ResizeObserver === "undefined") {
+    return (
+      <div className="flex items-center justify-center text-xs text-text-secondary" style={{ height }}>
+        Chart preview
+      </div>
+    );
+  }
+  return (
+    <div style={{ width: "100%", height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        {children}
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 function DonutGraph({
   data,
   valueFormatter,
@@ -255,70 +258,53 @@ function DonutGraph({
   data: { name: string; value: number }[];
   valueFormatter: (value: number) => string;
 }) {
-  const sorted = [...data].sort((a, b) => b.value - a.value);
-  const visible =
-    sorted.length <= 7
-      ? sorted
-      : [
-          ...sorted.slice(0, 6),
-          {
-            name: "Other",
-            value: sorted.slice(6).reduce((sum, item) => sum + item.value, 0),
-          },
-        ];
-  const total = visible.reduce((sum, item) => sum + item.value, 0);
-  const radius = 66;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
+  const total = data.reduce((sum, item) => sum + item.value, 0);
+  if (total <= 0) return <EmptyChart message="No data for this period." />;
 
   return (
-    <div className="min-h-[288px] flex flex-col sm:flex-row items-center justify-center gap-6">
-      <svg
-        viewBox="0 0 180 180"
-        width="180"
-        height="180"
-        className="block shrink-0"
-        role="img"
-        aria-label={`Total ${valueFormatter(total)}`}
-      >
-        <circle cx="90" cy="90" r={radius} fill="none" stroke="#F0EFEA" strokeWidth="34" />
-        {visible.map((item, index) => {
-          const length = total > 0 ? (item.value / total) * circumference : 0;
-          const circle = (
-            <circle
-              key={item.name}
-              cx="90"
-              cy="90"
-              r={radius}
-              fill="none"
-              stroke={COLORS[index % COLORS.length]}
-              strokeWidth="34"
-              strokeDasharray={`${length} ${Math.max(0, circumference - length)}`}
-              strokeDashoffset={-offset}
-              transform="rotate(-90 90 90)"
-            ><title>{item.name}: {valueFormatter(item.value)}</title></circle>
-          );
-          offset += length;
-          return circle;
-        })}
-        <text x="90" y="84" textAnchor="middle" fontSize="10" fill="#6B7268">
-          Total
-        </text>
-        <text x="90" y="103" textAnchor="middle" fontSize="11" fontWeight="600" fill="#14263D">
-          {valueFormatter(total).slice(0, 18)}
-        </text>
-      </svg>
-      <div className="w-full max-w-xs space-y-2">
-        {visible.map((item, index) => (
-          <div key={item.name} className="flex items-center justify-between gap-3 text-xs">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+      <ChartViewport height={230}>
+        <PieChart>
+          <Pie
+            data={data}
+            dataKey="value"
+            nameKey="name"
+            cx="50%"
+            cy="50%"
+            innerRadius={56}
+            outerRadius={86}
+            paddingAngle={2}
+            stroke="#FFFFFF"
+            strokeWidth={2}
+          >
+            {data.map((entry, index) => (
+              <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
+            ))}
+          </Pie>
+          <Tooltip
+            formatter={(val) => valueFormatter(Number(val ?? 0))}
+            contentStyle={{
+              backgroundColor: "#FFFFFF",
+              borderColor: "#EAE9E4",
+              borderRadius: "10px",
+              fontSize: "12px",
+            }}
+          />
+        </PieChart>
+      </ChartViewport>
+      <div className="space-y-2 text-xs">
+        {data.map((item, index) => (
+          <div key={item.name} className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 min-w-0">
               <span
-                className="inline-block h-3 w-3 rounded-sm shrink-0"
+                className="h-2.5 w-2.5 rounded-sm shrink-0"
                 style={{ backgroundColor: COLORS[index % COLORS.length] }}
               />
               <span className="truncate text-text-secondary">{item.name}</span>
             </span>
-            <span className="font-medium text-text-primary">{valueFormatter(item.value)}</span>
+            <span className="font-semibold tabular-nums text-navy shrink-0">
+              {valueFormatter(item.value)}
+            </span>
           </div>
         ))}
       </div>
@@ -329,7 +315,7 @@ function DonutGraph({
 function HorizontalBarGraph({
   data,
   valueFormatter,
-  color = "#168C83",
+  color = "#1C989E",
   maxItems = 8,
 }: {
   data: { name: string; value: number }[];
@@ -337,89 +323,86 @@ function HorizontalBarGraph({
   color?: string;
   maxItems?: number;
 }) {
-  const rows = [...data].sort((a, b) => b.value - a.value).slice(0, maxItems);
-  const maximum = Math.max(...rows.map((item) => item.value), 1);
+  const rows = [...data].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, maxItems);
+  const hasNegative = rows.some((r) => r.value < 0);
 
   return (
-    <div className="min-h-[288px] flex flex-col justify-center gap-3 py-2">
-      {rows.map((item) => (
-        <div key={item.name}>
-          <div className="flex items-center justify-between gap-3 text-xs mb-1">
-            <span className="text-text-secondary truncate">{item.name}</span>
-            <span className="font-medium shrink-0">{valueFormatter(item.value)}</span>
-          </div>
-          <div className="h-3 rounded-full bg-[#F0EFEA] overflow-hidden">
-            <div
-              className="h-full rounded-full min-w-[3px]"
-              title={`${item.name}: ${valueFormatter(item.value)}`}
-              style={{ width: `${Math.max(0, (item.value / maximum) * 100)}%`, backgroundColor: color }}
-            />
-          </div>
-        </div>
-      ))}
-    </div>
+    <ChartViewport height={Math.max(240, rows.length * 36 + 32)}>
+      <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 20, left: 8, bottom: 8 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#EAE9E4" horizontal={false} />
+        <XAxis
+          type="number"
+          tick={{ fontSize: 11, fill: "#5E635E" }}
+          tickFormatter={(v) => Number(v).toLocaleString("en-KE", { maximumFractionDigits: 0 })}
+        />
+        <YAxis
+          type="category"
+          dataKey="name"
+          width={110}
+          tick={{ fontSize: 11, fill: "#1A1D1A" }}
+        />
+        {hasNegative && <ReferenceLine x={0} stroke="#5E635E" />}
+        <Tooltip
+          formatter={(val) => valueFormatter(Number(val ?? 0))}
+          contentStyle={{
+            backgroundColor: "#FFFFFF",
+            borderColor: "#EAE9E4",
+            borderRadius: "10px",
+            fontSize: "12px",
+          }}
+        />
+        <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={22}>
+          {rows.map((row) => (
+            <Cell key={row.name} fill={row.value < 0 ? "#B91C1C" : color} />
+          ))}
+        </Bar>
+      </BarChart>
+    </ChartViewport>
   );
 }
 
 function RevenueLineGraph({ data }: { data: { date: string; revenue: number }[] }) {
-  const width = 680;
-  const height = 270;
-  const left = 58;
-  const right = 18;
-  const top = 18;
-  const bottom = 42;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const maximum = Math.max(...data.map((item) => item.revenue), 1);
-  const points = data.map((item, index) => {
-    const ratio = data.length === 1 ? 0.5 : index / (data.length - 1);
-    return {
-      ...item,
-      x: left + ratio * plotWidth,
-      y: top + plotHeight - (item.revenue / maximum) * plotHeight,
-    };
-  });
-  const labelStep = Math.max(1, Math.ceil(points.length / 8));
+  const chartData = data.map((item) => ({
+    ...item,
+    label: shortDate(item.date),
+  }));
 
   return (
-    <div className="min-h-[288px] w-full overflow-x-auto">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="block w-full min-w-[520px] h-[288px]"
-        role="img"
-        aria-label="Restaurant revenue by day"
-      >
-        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-          const y = top + plotHeight - ratio * plotHeight;
-          return (
-            <g key={ratio}>
-              <line x1={left} y1={y} x2={width - right} y2={y} stroke="#E7E5E0" strokeWidth="1" />
-              <text x={left - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#6B7268">
-                {(maximum * ratio).toLocaleString("en-KE", { maximumFractionDigits: 0 })}
-              </text>
-            </g>
-          );
-        })}
-        <polyline
-          points={points.map((point) => `${point.x},${point.y}`).join(" ")}
-          fill="none"
-          stroke="#168C83"
-          strokeWidth="3"
-          strokeLinejoin="round"
-          strokeLinecap="round"
+    <ChartViewport height={280}>
+      <AreaChart data={chartData} margin={{ top: 12, right: 16, left: 4, bottom: 8 }}>
+        <defs>
+          <linearGradient id="luxuryTealFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor="#1C989E" stopOpacity={0.28} />
+            <stop offset="95%" stopColor="#1C989E" stopOpacity={0.02} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="3 3" stroke="#EAE9E4" vertical={false} />
+        <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#5E635E" }} />
+        <YAxis
+          tick={{ fontSize: 11, fill: "#5E635E" }}
+          tickFormatter={(v) => Number(v).toLocaleString("en-KE", { maximumFractionDigits: 0 })}
         />
-        {points.map((point, index) => (
-          <g key={point.date}>
-            <circle cx={point.x} cy={point.y} r="4" fill="#168C83" stroke="#FFFFFF" strokeWidth="2"><title>{point.date}: {formatMoney(point.revenue)}</title></circle>
-            {(index % labelStep === 0 || index === points.length - 1) && (
-              <text x={point.x} y={height - 16} textAnchor="middle" fontSize="10" fill="#6B7268">
-                {shortDate(point.date)}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
-    </div>
+        <Tooltip
+          formatter={(val) => formatMoney(Number(val ?? 0))}
+          labelFormatter={(_, payload) => payload?.[0]?.payload?.date ?? ""}
+          contentStyle={{
+            backgroundColor: "#FFFFFF",
+            borderColor: "#EAE9E4",
+            borderRadius: "10px",
+            fontSize: "12px",
+          }}
+        />
+        <Area
+          type="monotone"
+          dataKey="revenue"
+          stroke="#127378"
+          strokeWidth={2.5}
+          fill="url(#luxuryTealFill)"
+          dot={{ r: 3.5, fill: "#0B0244", stroke: "#FFFFFF", strokeWidth: 1.5 }}
+          activeDot={{ r: 5, fill: "#DB921F", stroke: "#FFFFFF", strokeWidth: 2 }}
+        />
+      </AreaChart>
+    </ChartViewport>
   );
 }
 
@@ -428,39 +411,41 @@ function StockCostGraph({
 }: {
   data: { name: string; salesUsage: number; wastage: number }[];
 }) {
-  const maximum = Math.max(...data.map((item) => item.salesUsage + item.wastage), 1);
-
   return (
-    <div className="min-h-[288px] flex flex-col justify-center gap-3 py-2">
-      <div className="flex justify-end gap-4 text-xs text-text-secondary">
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#168C83]" />Meal sales usage</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#DC5555]" />Wastage</span>
-      </div>
-      {data.map((item) => (
-        <div key={item.name}>
-          <div className="flex items-center justify-between gap-3 text-xs mb-1">
-            <span className="text-text-secondary truncate">{item.name}</span>
-            <span className="font-medium shrink-0">
-              {formatMoney(
-                roundMoneyDecimal(
-                  new Decimal(String(item.salesUsage)).plus(String(item.wastage))
-                ).toNumber()
-              )}
-            </span>
-          </div>
-          <div className="h-3 rounded-full bg-[#F0EFEA] overflow-hidden flex">
-            <div
-              className="h-full bg-[#168C83]"
-              style={{ width: `${Math.max(0, (item.salesUsage / maximum) * 100)}%` }}
-            />
-            <div
-              className="h-full bg-[#DC5555]"
-              style={{ width: `${Math.max(0, (item.wastage / maximum) * 100)}%` }}
-            />
-          </div>
-        </div>
-      ))}
-    </div>
+    <ChartViewport height={Math.max(250, data.length * 32 + 40)}>
+      <BarChart data={data} layout="vertical" margin={{ top: 8, right: 20, left: 8, bottom: 8 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#EAE9E4" horizontal={false} />
+        <XAxis
+          type="number"
+          tick={{ fontSize: 11, fill: "#5E635E" }}
+          tickFormatter={(v) => Number(v).toLocaleString("en-KE", { maximumFractionDigits: 0 })}
+        />
+        <YAxis
+          type="category"
+          dataKey="name"
+          width={110}
+          tick={{ fontSize: 11, fill: "#1A1D1A" }}
+        />
+        <Tooltip
+          formatter={(val) => formatMoney(Number(val ?? 0))}
+          contentStyle={{
+            backgroundColor: "#FFFFFF",
+            borderColor: "#EAE9E4",
+            borderRadius: "10px",
+            fontSize: "12px",
+          }}
+        />
+        <Bar dataKey="salesUsage" name="Meal sales usage" stackId="a" fill="#1C989E" maxBarSize={20} />
+        <Bar
+          dataKey="wastage"
+          name="Wastage"
+          stackId="a"
+          fill="#B91C1C"
+          radius={[0, 4, 4, 0]}
+          maxBarSize={20}
+        />
+      </BarChart>
+    </ChartViewport>
   );
 }
 
@@ -634,7 +619,11 @@ export default function ReportsClient() {
         )}
       </div>
 
-      <p className="text-xs text-text-secondary mb-4" role="note">Amounts have no currency label because historical transaction currency is not reliably recorded. Totals do not establish that all entries use the same currency. Records with inconsistent hotel links may be excluded, so investigate incomplete history before relying on these reports.</p>
+      <div className="mb-4" role="note">
+        <StateNotice tone="warning" role="status">
+          Amounts have no currency label because historical transaction currency is not reliably recorded. Totals do not establish that all entries use the same currency. Records with inconsistent hotel links may be excluded, so investigate incomplete history before relying on these reports.
+        </StateNotice>
+      </div>
       <div className="flex flex-wrap items-end gap-3 mb-5">
         <div className="flex flex-wrap gap-2">
           <button onClick={() => applyPreset("week")} className="btn-secondary text-xs">
@@ -687,7 +676,7 @@ export default function ReportsClient() {
             onClick={() => setActiveTab(tab.id)}
             className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
               activeTab === tab.id
-                ? "border-primary text-primary"
+                ? "border-navy text-navy font-semibold"
                 : "border-transparent text-text-secondary hover:text-text-primary"
             }`}
           >
@@ -736,7 +725,14 @@ export default function ReportsClient() {
               </div>
 
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                <ChartCard title="Billed Revenue Mix" note="Charges posted inside the selected period.">
+                <ChartCard
+                  title="Billed Revenue Mix"
+                  note="Charges posted inside the selected period."
+                  table={{
+                    columns: ["Category", "Amount"],
+                    rows: billedChart.map((item) => [item.name, formatMoney(item.value)]),
+                  }}
+                >
                   {billedChart.length === 0 ? (
                     <EmptyChart message="No billed revenue in this period." />
                   ) : (
@@ -744,14 +740,20 @@ export default function ReportsClient() {
                   )}
                 </ChartCard>
 
-                <ChartCard title="Net Payment Entries by Method">
+                <ChartCard
+                  title="Net Payment Entries by Method"
+                  table={{
+                    columns: ["Method", "Amount"],
+                    rows: data.collected.map((item) => [item.method, formatMoney(item.total)]),
+                  }}
+                >
                   {data.collected.length === 0 ? (
                     <EmptyChart message="No completed payments in this period." />
                   ) : (
                     <HorizontalBarGraph
                       data={data.collected.map((item) => ({ name: item.method, value: item.total }))}
                       valueFormatter={formatMoney}
-                      color="#16a34a"
+                      color="#15803D"
                     />
                   )}
                 </ChartCard>
@@ -767,7 +769,7 @@ export default function ReportsClient() {
                     {data.billed.map((item) => (
                       <div key={item.type} className="flex justify-between gap-3 text-sm">
                         <span className="text-text-secondary">{TYPE_LABEL[item.type] ?? humanize(item.type)}</span>
-                        <span className="font-medium">{formatMoney(item.total)}</span>
+                        <span className="font-medium tabular-nums">{formatMoney(item.total)}</span>
                       </div>
                     ))}
                     {data.billed.length === 0 && <p className="text-sm text-text-secondary">No billed items.</p>}
@@ -780,7 +782,7 @@ export default function ReportsClient() {
                     {data.collected.map((item) => (
                       <div key={item.method} className="flex justify-between gap-3 text-sm">
                         <span className="text-text-secondary">{item.method}</span>
-                        <span className="font-medium">{formatMoney(item.total)}</span>
+                        <span className="font-medium tabular-nums">{formatMoney(item.total)}</span>
                       </div>
                     ))}
                     {data.collected.length === 0 && <p className="text-sm text-text-secondary">No payments.</p>}
@@ -819,7 +821,13 @@ export default function ReportsClient() {
               </div>
 
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-                <ChartCard title="Booking Status">
+                <ChartCard
+                  title="Booking Status"
+                  table={{
+                    columns: ["Status", "Bookings"],
+                    rows: bookingStatusChart.map((item) => [item.name, item.value.toLocaleString()]),
+                  }}
+                >
                   {bookingStatusChart.length === 0 ? (
                     <EmptyChart message="No bookings overlap this period." />
                   ) : (
@@ -873,19 +881,19 @@ export default function ReportsClient() {
                                 {STATUS_LABEL[booking.status] ?? humanize(booking.status)}
                               </span>
                             </td>
-                            <td className="py-3 pr-4 text-right">{formatMoney(booking.bookedAccommodation)}</td>
+                            <td className="py-3 pr-4 text-right tabular-nums">{formatMoney(booking.bookedAccommodation)}</td>
                             <td className={`py-3 pr-4 text-right ${(booking.cancelledAccommodation ?? 0) > 0 ? "text-danger font-medium" : "text-text-muted"}`}>
                               {formatMoney(booking.cancelledAccommodation ?? 0)}
                             </td>
-                            <td className="py-3 pr-4 text-right">{formatMoney(booking.accommodationSpent)}</td>
-                            <td className="py-3 pr-4 text-right">{formatMoney(booking.restaurantSpent)}</td>
-                            <td className="py-3 pr-4 text-right">{formatMoney(booking.otherSpent)}</td>
-                            <td className="py-3 pr-4 text-right font-medium">{formatMoney(booking.totalBilled)}</td>
+                            <td className="py-3 pr-4 text-right tabular-nums">{formatMoney(booking.accommodationSpent)}</td>
+                            <td className="py-3 pr-4 text-right tabular-nums">{formatMoney(booking.restaurantSpent)}</td>
+                            <td className="py-3 pr-4 text-right tabular-nums">{formatMoney(booking.otherSpent)}</td>
+                            <td className="py-3 pr-4 text-right font-medium tabular-nums">{formatMoney(booking.totalBilled)}</td>
                             <td className="py-3 pr-4 text-right text-success">{formatMoney(booking.amountPaid)}</td>
                             <td className={`py-3 pr-4 text-right font-medium ${booking.balanceDue > 0 ? "text-danger" : ""}`}>
                               {formatMoney(booking.balanceDue)}
                             </td>
-                            <td className="py-3 text-right">{formatMoney(booking.creditBalance)}</td>
+                            <td className="py-3 text-right tabular-nums">{formatMoney(booking.creditBalance)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -921,7 +929,14 @@ export default function ReportsClient() {
                   )}
                 </ChartCard>
 
-                <ChartCard title="Top Restaurant Items" note="Ranked by revenue.">
+                <ChartCard
+                  title="Top Restaurant Items"
+                  note="Ranked by revenue."
+                  table={{
+                    columns: ["Item", "Revenue"],
+                    rows: data.restaurant.topItems.map((item) => [item.itemName, formatMoney(item.revenue)]),
+                  }}
+                >
                   {data.restaurant.topItems.length === 0 ? (
                     <EmptyChart message="No restaurant items sold in this period." />
                   ) : (
@@ -931,7 +946,7 @@ export default function ReportsClient() {
                         value: item.revenue,
                       }))}
                       valueFormatter={formatMoney}
-                      color="#7c3aed"
+                      color="#DB921F"
                     />
                   )}
                 </ChartCard>
@@ -964,9 +979,9 @@ export default function ReportsClient() {
                             </p>
                           </td>
                           <td className="py-3 pr-4">{sale.channel === "PAY_NOW" ? "Paid Now" : "Room Charge"}</td>
-                          <td className="py-3 pr-4 text-right">{sale.quantity}</td>
-                          <td className="py-3 pr-4 text-right">{formatMoney(sale.unitPrice)}</td>
-                          <td className="py-3 text-right font-medium">{formatMoney(sale.total)}</td>
+                          <td className="py-3 pr-4 text-right tabular-nums">{sale.quantity}</td>
+                          <td className="py-3 pr-4 text-right tabular-nums">{formatMoney(sale.unitPrice)}</td>
+                          <td className="py-3 text-right font-medium tabular-nums">{formatMoney(sale.total)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -994,7 +1009,14 @@ export default function ReportsClient() {
               </div>
 
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                <ChartCard title="Stock Usage and Wastage Cost" note="Top 10 items by estimated cost in the selected period.">
+                <ChartCard
+                  title="Stock Usage and Wastage Cost"
+                  note="Top 10 items by estimated cost in the selected period."
+                  table={{
+                    columns: ["Item", "Meal Usage", "Wastage"],
+                    rows: stockUsageChart.map((s) => [s.name, formatMoney(s.salesUsage), formatMoney(s.wastage)]),
+                  }}
+                >
                   {stockUsageChart.length === 0 ? (
                     <EmptyChart message="No recipe usage or wastage in this period." />
                   ) : (
@@ -1002,7 +1024,14 @@ export default function ReportsClient() {
                   )}
                 </ChartCard>
 
-                <ChartCard title="Current Stock Value by Category" note="Current live stock valued at each item’s recorded unit cost.">
+                <ChartCard
+                  title="Current Stock Value by Category"
+                  note="Current live stock valued at each item’s recorded unit cost."
+                  table={{
+                    columns: ["Category", "Value"],
+                    rows: stockValueByCategory.map((c) => [c.category, formatMoney(c.value)]),
+                  }}
+                >
                   {stockValueByCategory.length === 0 ? (
                     <EmptyChart message="No stock value is available." />
                   ) : (
@@ -1046,13 +1075,13 @@ export default function ReportsClient() {
                           <td className="py-3 pr-4">
                             <span className={STOCK_STATUS_BADGE_CLASS[item.status]}>{STOCK_STATUS_LABEL[item.status]}</span>
                           </td>
-                          <td className="py-3 pr-4 text-right">{formatQty(item.usedInSales, item.unit)}</td>
+                          <td className="py-3 pr-4 text-right tabular-nums">{formatQty(item.usedInSales, item.unit)}</td>
                           <td className="py-3 pr-4 text-right text-danger">{formatQty(item.wastage, item.unit)}</td>
                           <td className="py-3 pr-4 text-right text-success">{formatQty(item.adjustmentAdded, item.unit)}</td>
                           <td className="py-3 pr-4 text-right text-danger">{formatQty(item.adjustmentRemoved, item.unit)}</td>
                           <td className="py-3 pr-4 text-right font-medium">{formatQty(item.currentStock, item.unit)}</td>
-                          <td className="py-3 pr-4 text-right">{formatQty(item.reorderLevel, item.unit)}</td>
-                          <td className="py-3 text-right font-medium">{formatMoney(item.currentValue)}</td>
+                          <td className="py-3 pr-4 text-right tabular-nums">{formatQty(item.reorderLevel, item.unit)}</td>
+                          <td className="py-3 text-right font-medium tabular-nums">{formatMoney(item.currentValue)}</td>
                         </tr>
                       ))}
                     </tbody>
