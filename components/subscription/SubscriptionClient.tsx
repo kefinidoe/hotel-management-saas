@@ -173,7 +173,6 @@ export default function SubscriptionClient() {
                 statusBadgeClass
               )}
             >
-              <span className="w-2 h-2 rounded-full bg-current" />
               {effectiveStatus}
             </span>
           </div>

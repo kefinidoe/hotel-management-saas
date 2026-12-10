@@ -54,7 +54,7 @@ export default function Topbar({
   return (
     <>
       {changePasswordOpen && <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />}
-      <header className="no-print sticky top-0 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/90 py-3 pl-[4.5rem] pr-4 backdrop-blur-xl sm:pr-6 lg:flex-nowrap lg:px-8">
+      <header className="no-print sticky top-0 z-10 flex min-h-[64px] flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/95 py-3 pl-[4.5rem] pr-4 backdrop-blur-xl sm:pr-6 lg:flex-nowrap lg:px-8">
         <div className="order-2 w-full min-w-0 sm:order-1 sm:max-w-md sm:flex-1">
           {canSearchGuests && (
             <SearchBar

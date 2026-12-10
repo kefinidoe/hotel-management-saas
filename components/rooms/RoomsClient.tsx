@@ -3,11 +3,10 @@
 import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
 import type { RoomStatus } from "@prisma/client";
-import { roomStatusClasses } from "@/lib/room-status";
+import StatusBadge, { type StatusTone } from "@/components/ui/StatusBadge";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X, Settings2 } from "lucide-react";
-import clsx from "clsx";
 import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
 
 function outcomeUncertain(error: unknown) {
@@ -46,8 +45,24 @@ type RoomType = {
 };
 
 
-function statusClasses(status: string) {
-  return roomStatusClasses(status as RoomStatus);
+function statusTone(status: string): StatusTone {
+  switch (status as RoomStatus) {
+    case "AVAILABLE":
+    case "READY":
+      return "success";
+    case "OCCUPIED":
+      return "accent";
+    case "RESERVED":
+    case "CLEANING":
+      return "info";
+    case "DIRTY":
+      return "warning";
+    case "MAINTENANCE":
+    case "OUT_OF_ORDER":
+      return "danger";
+    default:
+      return "neutral";
+  }
 }
 
 export default function RoomsClient({
@@ -106,28 +121,22 @@ export default function RoomsClient({
           <button
             key={room.id}
             onClick={() => setSelectedRoom(room)}
-            className="group relative overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary-300 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+            className="group relative overflow-hidden rounded-card border border-border bg-surface text-left shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-300 hover:shadow-popover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/40"
           >
-            <div className="relative h-2 bg-gradient-to-r from-primary-500 via-primary-400 to-accent-400" />
-
-            <div className="p-4">
+            <div className="p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-text-muted">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                     Room
                   </p>
-                  <p className="mt-0.5 text-2xl font-bold tracking-tight text-text-primary">
+                  <p className="mt-0.5 text-2xl font-bold tracking-tight text-navy tabular-nums">
                     {room.number}
                   </p>
                 </div>
 
-                <span className={clsx(
-                  "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                  statusClasses(room.status)
-                )}>
-                  <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
+                <StatusBadge tone={statusTone(room.status)} className="text-[11px]">
                   {room.status.replace("_", " ")}
-                </span>
+                </StatusBadge>
               </div>
 
               <p className="mt-4 text-sm text-text-secondary">{room.roomTypeName}</p>

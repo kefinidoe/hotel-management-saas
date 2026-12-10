@@ -420,14 +420,14 @@ export default function ReservationsClient({
       <div className="card p-0 overflow-x-auto">
         <div className="min-w-[720px]">
           {/* Day header */}
-          <div className="grid grid-cols-[120px_repeat(7,1fr)] border-b border-border">
-            <div className="p-3 text-xs font-medium text-text-muted uppercase">Room</div>
+          <div className="grid grid-cols-[120px_repeat(7,1fr)] border-b border-navy bg-navy text-white">
+            <div className="p-3 text-xs font-semibold tracking-wider text-accent-200 uppercase flex items-center">Room</div>
             {days.map((d) => (
-              <div key={d.toISOString()} className="p-3 text-center border-l border-border">
-                <p className="text-xs text-text-muted uppercase">
+              <div key={d.toISOString()} className="p-3 text-center border-l border-white/10">
+                <p className="text-[11px] font-semibold tracking-wider text-accent-200 uppercase">
                   {d.toLocaleDateString(undefined, { weekday: "short" })}
                 </p>
-                <p className="text-sm font-medium">{d.getDate()}</p>
+                <p className="text-sm font-bold tabular-nums mt-0.5">{d.getDate()}</p>
               </div>
             ))}
           </div>
