@@ -128,23 +128,15 @@ export default function FrontDeskClient({
       <p className="mb-3 text-xs text-text-secondary">Historical folio and payment currency is not reliably recorded; amounts may combine currencies. Verify before accepting payment or checkout; no conversion is performed.</p>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-7">
         <div>
-          <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-2xl bg-primary-50 border border-primary-100 flex items-center justify-center text-primary-700 shadow-sm">
-              <span className="text-lg">⌂</span>
-            </div>
-            <div>
-              <WorkspaceHeading section="Operations">Front Desk</WorkspaceHeading>
-              <p className="text-text-secondary text-sm mt-0.5">
-                Manage arrivals, departures and in-house guests.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-primary-100 bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700">
-            <span className="h-2 w-2 rounded-full bg-primary-500" />
-            {availableRoomsCount} rooms available today
-            <span className="text-primary-300">•</span>
-            Check-out at 10:00 AM
-          </div>
+          <WorkspaceHeading section="Operations">Front Desk</WorkspaceHeading>
+          <p className="text-text-secondary text-sm mt-1">
+            Manage arrivals, departures, and in-house guests.
+          </p>
+          <p className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-medium text-text-secondary tabular-nums">
+            <span className="font-semibold text-primary-700">{availableRoomsCount} rooms available today</span>
+            <span aria-hidden="true" className="text-border">·</span>
+            <span>Standard check-out 10:00 AM</span>
+          </p>
         </div>
 
         {canManageStays && (
@@ -163,7 +155,7 @@ export default function FrontDeskClient({
         </p>
       )}
 
-      <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm mb-5">
+      <section className="rounded-card border border-border bg-surface p-4 shadow-sm mb-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
             <h2 className="text-base font-bold">Room Status</h2>
@@ -206,7 +198,7 @@ export default function FrontDeskClient({
                     >
                       <div className="flex items-center gap-1.5">
                         <span className={`h-1.5 w-1.5 rounded-full ${roomStatusDotClasses(room.status)}`} />
-                        <span className="text-sm font-semibold text-text-primary">{room.number}</span>
+                        <span className="text-sm font-semibold text-navy tabular-nums">{room.number}</span>
                       </div>
                       <p className="text-[11px] font-medium mt-0.5">{ROOM_STATUS_LABELS[room.status]}</p>
                     </div>
@@ -218,7 +210,7 @@ export default function FrontDeskClient({
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+        <section className="rounded-card border border-border bg-surface p-4 shadow-sm">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-border">
             <div>
               <h2 className="text-base font-bold">Arrivals</h2>
@@ -233,7 +225,7 @@ export default function FrontDeskClient({
             {arrivals.map((r) => (
               <div
                 key={r.id}
-                className="group rounded-2xl border border-border bg-bg/40 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
+                className="group rounded-card border border-border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -287,7 +279,7 @@ export default function FrontDeskClient({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+        <section className="rounded-card border border-border bg-surface p-4 shadow-sm">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-border">
             <div>
               <h2 className="text-base font-bold">Departures</h2>
@@ -302,7 +294,7 @@ export default function FrontDeskClient({
             {departures.map((r) => (
               <div
                 key={r.id}
-                className="group rounded-2xl border border-border bg-bg/40 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
+                className="group rounded-card border border-border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -356,7 +348,7 @@ export default function FrontDeskClient({
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+        <section className="rounded-card border border-border bg-surface p-4 shadow-sm">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-border">
             <div>
               <h2 className="text-base font-bold">In-house Guests</h2>
@@ -371,7 +363,7 @@ export default function FrontDeskClient({
             {inHouse.map((r) => (
               <div
                 key={r.id}
-                className="group rounded-2xl border border-border bg-bg/40 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
+                className="group rounded-card border border-border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">

@@ -161,7 +161,7 @@ export default function Sidebar({
       </div>
 
       <button ref={closeButtonRef} type="button" onClick={() => { setMobileOpen(false); openButtonRef.current?.focus(); }} aria-label="Close navigation" className="absolute right-3 top-3 rounded-lg p-2 text-sidebar-textMuted hover:bg-sidebar-hover hover:text-white lg:hidden"><X size={18} /></button>
-      <nav className="flex-1 overflow-y-auto py-5 px-3 space-y-6">
+      <nav className="sidebar-scroll flex-1 overflow-y-auto py-5 px-3 space-y-6">
         {visibleGroups.map((group) => (
           <div key={group.title}>
             <p className={clsx("px-3 mb-1.5 text-xs font-medium uppercase tracking-wide text-sidebar-textMuted", collapsed && "lg:hidden")}>
@@ -181,11 +181,11 @@ export default function Sidebar({
                     className={clsx(
                       "flex items-center gap-3 rounded-control px-3 py-2.5 text-sm font-medium transition-colors",
                       active
-                        ? "bg-white/12 text-white ring-1 ring-white/15 shadow-sm"
+                        ? "bg-white/12 text-white ring-1 ring-accent-400/35 shadow-sm"
                         : "text-sidebar-textMuted hover:bg-sidebar-hover hover:text-sidebar-text"
                     )}
                   >
-                    <Icon size={18} strokeWidth={1.8} className="shrink-0" />
+                    <Icon size={18} strokeWidth={1.8} className={clsx("shrink-0", active && "text-accent-300")} />
                     <span className={collapsed ? "lg:hidden" : undefined}>{item.label}</span>
                   </Link>
                 );

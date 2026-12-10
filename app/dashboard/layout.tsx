@@ -39,7 +39,7 @@ export default async function DashboardLayout({
           userRole={context.role}
           isPlatformAdmin={context.isPlatformAdmin}
         />
-        <main id="main-content" className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><div className="mx-auto w-full max-w-[1600px]">{children}</div></main>
+        <main id="main-content" className="flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6"><div className="mx-auto w-full max-w-[1600px]">{children}</div></main>
       </div>
     </div>
   );
