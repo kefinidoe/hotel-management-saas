@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "subscription:scheduler": "tsx scripts/subscription-scheduler.ts",
     "predev": "node scripts/check-prisma-client.mjs",
     "build": "prisma generate && node scripts/check-prisma-client.mjs && next build",
     "start": "next start",

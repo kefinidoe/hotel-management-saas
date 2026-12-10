@@ -4,6 +4,9 @@ import { hasMaxDecimalPlaces } from "@/lib/billing";
 /** Validates administrator-entered evidence; this does not verify a bank transfer. */
 export const manualSubscriptionPaymentSchema = z.strictObject({
   action: z.literal("ACTIVATE_MANUAL_PAYMENT"),
+  // Administrator attests independent bank/provider verification; this is not
+  // an automated verification or a bank-issued receipt.
+  paymentVerified: z.literal(true),
   referenceCode: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9-]+$/, "Use letters, numbers, or hyphens for the payment reference.").transform((value) => value.toUpperCase()),
   amountPaid: z.number().finite().positive().max(99_999_999.99).refine(
     (value) => hasMaxDecimalPlaces(value, 2),

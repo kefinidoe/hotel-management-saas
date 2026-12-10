@@ -293,7 +293,7 @@ describe("Phase A2: inventory portions, subscription pricing & validation precis
 
     expect(
       manualSubscriptionPaymentSchema.safeParse({
-        action: "ACTIVATE_MANUAL_PAYMENT",
+        action: "ACTIVATE_MANUAL_PAYMENT", paymentVerified: true,
         referenceCode: "REF123",
         amountPaid: 100.123,
         durationDays: 30,

@@ -207,7 +207,7 @@ suite("real Postgres HTTP authentication rate limiting", () => {
     expect(await states()).toMatchObject({ hotel: "TRIALING", subscription: "TRIALING" });
     expect((await patch("subscription", suspension)).status).toBe(200);
     expect(await states()).toMatchObject({ hotel: "SUSPENDED", subscription: "SUSPENDED" });
-    const activation = { action: "ACTIVATE_MANUAL_PAYMENT", referenceCode: `CI-${instanceTag}`, amountPaid: 100, durationDays: 30, reason: "Verified payment" };
+    const activation = { action: "ACTIVATE_MANUAL_PAYMENT", paymentVerified: true, referenceCode: `CI-${instanceTag}`, amountPaid: 100, durationDays: 30, reason: "Verified payment" };
     expect((await patch("subscription", activation)).status).toBe(200);
     expect(await states()).toMatchObject({ hotel: "ACTIVE", subscription: "ACTIVE" });
     const audits = await db.query(`SELECT count(*)::int AS count FROM "AuditLog" WHERE "hotelId"=$1 AND action IN ('HOTEL_STATUS_TRIALING','PLATFORM_SUBSCRIPTION_STATUS_CHANGED','PLATFORM_MANUAL_PAYMENT_ACTIVATED')`, [hotelId]);
