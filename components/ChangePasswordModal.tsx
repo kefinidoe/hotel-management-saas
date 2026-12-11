@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 
-// Change your own password. Requires the current one, so having a borrowed or
-// stolen session isn't enough to take over the account.
 export default function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -16,7 +14,6 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-
     if (newPassword !== confirmPassword) {
       setError("The two new passwords don't match.");
       return;
@@ -25,62 +22,81 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
       setError("Password must be at least 8 characters.");
       return;
     }
-
     setLoading(true);
-    const res = await fetch("/api/profile/password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    setLoading(false);
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(data.error ?? "Could not change your password.");
-      return;
+    try {
+      const res = await fetch("/api/profile/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Could not change your password.");
+        return;
+      }
+      setDone(true);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch {
+      setError("Could not reach the password service. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    setDone(true);
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
   }
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
-      <div className="card w-full max-w-sm max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h2>Change Password</h2>
-          <button onClick={onClose} className="text-text-secondary hover:text-text-primary">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="change-password-title"
+        className="card max-h-[90vh] w-full max-w-sm overflow-y-auto"
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="change-password-title">Change Password</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close password modal"
+            className="text-text-secondary hover:text-text-primary"
+          >
             <X size={18} />
           </button>
         </div>
 
         {done ? (
           <div className="space-y-4">
-            <p className="text-sm text-success bg-success/5 border border-success/20 rounded-control px-3 py-2">
+            <p
+              role="status"
+              className="rounded-control border border-success/20 bg-success/5 px-3 py-2 text-sm text-success"
+            >
               Your password has been changed. Use the new one next time you sign in.
             </p>
             <p className="text-xs text-text-secondary">
-              Sessions already open elsewhere stay signed in until they expire. If you think
-              someone else had your old password, ask an admin to deactivate and re-enable your
-              account to force those sessions out.
+              For your security, any other active browser sessions signed in with your old password
+              are now automatically signed out.
             </p>
-            <button onClick={onClose} className="btn-primary w-full">
+            <button type="button" onClick={onClose} className="btn-primary w-full whitespace-nowrap">
               Done
             </button>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-3">
             {error && (
-              <p className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2">
+              <p
+                role="alert"
+                className="rounded-control border border-danger/20 bg-danger/5 px-3 py-2 text-sm text-danger"
+              >
                 {error}
               </p>
             )}
-
             <div>
-              <label className="text-xs text-text-secondary">Current Password</label>
+              <label htmlFor="change-current-password" className="text-xs text-text-secondary">
+                Current Password
+              </label>
               <input
+                id="change-current-password"
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -90,8 +106,11 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               />
             </div>
             <div>
-              <label className="text-xs text-text-secondary">New Password</label>
+              <label htmlFor="change-new-password" className="text-xs text-text-secondary">
+                New Password
+              </label>
               <input
+                id="change-new-password"
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -103,8 +122,11 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               />
             </div>
             <div>
-              <label className="text-xs text-text-secondary">Confirm New Password</label>
+              <label htmlFor="change-confirm-password" className="text-xs text-text-secondary">
+                Confirm New Password
+              </label>
               <input
+                id="change-confirm-password"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -114,12 +136,15 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
                 className="w-full rounded-control border border-border px-3 py-2 text-sm"
               />
             </div>
-
             <div className="flex gap-2 pt-1">
-              <button type="button" onClick={onClose} className="btn-secondary flex-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="btn-secondary flex-1 whitespace-nowrap"
+              >
                 Cancel
               </button>
-              <button type="submit" disabled={loading} className="btn-primary flex-1">
+              <button type="submit" disabled={loading} className="btn-primary flex-1 whitespace-nowrap">
                 {loading ? "Saving..." : "Change Password"}
               </button>
             </div>
