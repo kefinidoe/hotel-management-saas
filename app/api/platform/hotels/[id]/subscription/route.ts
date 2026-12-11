@@ -188,7 +188,7 @@ export async function PATCH(
       }
       if (error instanceof ManualSubscriptionNotFoundError) return NextResponse.json({ error: "NOT_FOUND", message: error.message }, { status: 404 });
       if (error instanceof ManualActivationForbiddenError) return NextResponse.json({ error: "FORBIDDEN", message: error.message }, { status: 403 });
-      if (error instanceof ManualSubscriptionIntegrityError) return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });
+      if (error instanceof ManualSubscriptionIntegrityError || error instanceof InvoiceIntegrityError) return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });
       console.error("Failed to activate manual subscription payment:", error);
       return NextResponse.json({ error: "SERVER_ERROR", message: "Failed to record manual payment." }, { status: 500 });
     }

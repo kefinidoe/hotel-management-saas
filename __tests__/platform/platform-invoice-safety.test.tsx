@@ -113,4 +113,22 @@ describe("platform billing history safeguards", () => {
     fireEvent.change(action,{target:{value:"ACTIVATE_MANUAL_PAYMENT"}});
     expect(within(dialog).getByText(/does not automatically settle an existing unpaid invoice/)).toBeTruthy();
   });
+  it("submits a selected invoice with its full amount and explicit verification", async () => {
+    const mock = mockFetch((_url, init) => init?.method === "PATCH" ? Promise.resolve(response({ success: true, invoiceNumber: "INV-alpha" })) : Promise.resolve(response({ invoices: [invoice("alpha")] })));
+    render(<PlatformClient />);
+    const dialog = await open("alpha");
+    await within(dialog).findByText("INV-alpha");
+    fireEvent.change(within(dialog).getAllByRole("combobox")[0], { target: { value: "ACTIVATE_MANUAL_PAYMENT" } });
+    fireEvent.change(within(dialog).getByLabelText("Apply payment to"), { target: { value: "alpha" } });
+    expect(within(dialog).getByText(/Full payment only/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByPlaceholderText("e.g. SJK89L2M1P"), { target: { value: "REF-123" } });
+    fireEvent.change(within(dialog).getByPlaceholderText(/Verified M-Pesa/), { target: { value: "Verified bank record" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /independently checked/ }));
+    const form = within(dialog).getByPlaceholderText("e.g. SJK89L2M1P").closest("form")!;
+    await act(async () => { fireEvent.submit(form); });
+    await waitFor(() => expect(mock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true));
+    const body = JSON.parse(mock.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!.body as string);
+    expect(body).toMatchObject({ action: "ACTIVATE_MANUAL_PAYMENT", invoiceId: "alpha", referenceCode: "REF-123", amountPaid: 3500, paymentVerified: true });
+  });
+
 });
