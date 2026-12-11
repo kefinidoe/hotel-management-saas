@@ -78,6 +78,7 @@ const reviewed = [
   "POST api/settings/pricing/rules",
   "POST api/staff",
   "POST api/wastage",
+  "PUT api/guests/[id]",
   "PUT api/housekeeping/[id]",
   "PUT api/maintenance/[id]",
   "PUT api/menu/items/[id]",
