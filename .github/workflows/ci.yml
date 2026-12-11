@@ -168,6 +168,7 @@ jobs:
         working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
         env:
           REHEARSAL_TEST_BASE_URL: postgresql://postgres:ci_disposable_only@127.0.0.1:55435
+          SAAS_CI_INVOICE_SETTLEMENT: "1"
         run: |
           set +e
           npm test -- --run --reporter=verbose --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-linux.json"
