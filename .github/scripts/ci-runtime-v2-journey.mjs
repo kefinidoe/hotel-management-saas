@@ -3,7 +3,8 @@
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, generateKeyPairSync, sign } from 'node:crypto';
+import { consentBytes, issueConsentResearch } from '../../proposals/financial-engine/actor-capability/consent-issuer.RESEARCH.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from 'pg';
 import bcrypt from 'bcryptjs';
@@ -94,7 +95,35 @@ try {
   } finally { await runtime.query('ROLLBACK'); }
   const restored=await db.query('SELECT amount::text AS amount FROM public."SubscriptionInvoice" WHERE id=$1',[payment.invoiceId]);
   assert(Number(restored.rows[0].amount)===3500,'Unsafe probe did not roll back');
+  // Uninstalled research exercise only: after the app journey, install the
+  // isolated HMAC audit trigger and use an independently generated user key.
+  // This authenticates one fictional audit claim, not the financial write or
+  // the real application. No key or registry is provisioned in production.
+  await db.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+  await db.query(readFileSync('proposals/financial-engine/actor-capability/audit-guard.RESEARCH.sql','utf8'));
+  const auditKey=randomBytes(32), userKey=generateKeyPairSync('ed25519');
+  await db.query('INSERT INTO audit_actor_research.secret (key) VALUES ($1)',[auditKey]);
+  const sub=(await db.query('SELECT id FROM public."Subscription" WHERE "hotelId"=$1',[h1])).rows[0].id;
+  await runtime.query('BEGIN');
+  try {
+    const tx=(await runtime.query(`SELECT txid_current()::text AS txid, ($1::jsonb)::text AS metadata`,[JSON.stringify({reason:'Fictional payment'})])).rows[0];
+    const intent={keyId:'fictional-key',exp:Math.floor(Date.now()/1000)+20,nonce:randomBytes(16).toString('hex'),txid:tx.txid,id:randomUUID(),hotelId:h1,action:'PLATFORM_MANUAL_PAYMENT_ACTIVATED',entity:'Subscription',entityId:sub,metadataCanonical:tx.metadata,ipAddress:null,createdAtMs:Date.now()};
+    const proof=sign(null,consentBytes(intent),userKey.privateKey);
+    const binding=async value=>({actorId:admin,publicKey:userKey.publicKey.export({type:'spki',format:'pem'}),active:true,authorized:value.keyId==='fictional-key' && value.hotelId===h1 && value.subscriptionId===sub && value.action==='PLATFORM_MANUAL_PAYMENT_ACTIVATED'});
+    const issued=await issueConsentResearch({intent,signature:proof,resolveAuthorization:binding,key:auditKey});
+    await runtime.query(`SELECT set_config('app.audit_exp',$1,true),set_config('app.audit_nonce',$2,true),set_config('app.audit_signature',$3,true)`,[String(intent.exp),intent.nonce,issued.signature]);
+    const sql='INSERT INTO public."AuditLog" (id,"hotelId","userId",action,entity,"entityId",metadata,"ipAddress","createdAt") VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)';
+    const params=[intent.id,h1,owner,intent.action,intent.entity,sub,intent.metadataCanonical,null,new Date(intent.createdAtMs)];
+    await runtime.query('SAVEPOINT forged');
+    let denied=false; try {await runtime.query(sql,params)} catch(error) {denied=error.code==='42501'}
+    assert(denied,'Altered actor was not rejected by research trigger');
+    await runtime.query('ROLLBACK TO SAVEPOINT forged');
+    params[2]=issued.actorId;
+    await runtime.query(sql,params);
+    await runtime.query('COMMIT');
+  } catch(error) {await runtime.query('ROLLBACK'); throw error;}
   console.log('PASS: selected runtime login, npm startup, real HTTP authentication/tenant checks, manual payment and delivery-disabled scheduler.');
+  console.log('RESEARCH ONLY: a separately generated Ed25519 test key authorized one fictional audit claim against native PostgreSQL.');
   console.log('BLOCKED: runtime can change a financial record and fabricate an audit actor; tenant isolation remains app-enforced; rollout is not approved.');
 } finally {
   for(const child of children) { try {process.kill(-child.pid,'SIGTERM')} catch {} }
