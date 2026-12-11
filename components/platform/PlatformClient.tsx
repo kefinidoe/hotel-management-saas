@@ -66,6 +66,40 @@ interface AuditLogEntry {
   hotelSlug: string | null;
 }
 
+// Present the server-evaluated status without inferring operational access
+// from overdue dates in the browser. Unknown data must not look active.
+function subscriptionPeriod(subscription: {
+  effectiveStatus?: string; isOperational?: boolean; daysRemaining?: number | null;
+  trialEndsAt?: string | null; currentPeriodEndsAt?: string | null;
+}): { title: string; detail: string } {
+  const { effectiveStatus: status, daysRemaining } = subscription;
+  if (status === "TRIALING") {
+    return {
+      title: typeof daysRemaining === "number" ? `${daysRemaining} days remaining` : "Trial active",
+      detail: `Ends: ${subscription.trialEndsAt ? new Date(subscription.trialEndsAt).toLocaleDateString() : "—"}`,
+    };
+  }
+  if (status === "PAST_DUE") {
+    if (subscription.isOperational === true) return {
+      title: "Payment overdue",
+      detail: typeof daysRemaining === "number" ? `Grace period: ${daysRemaining} days remaining` : "Grace period",
+    };
+    if (subscription.isOperational === false) return { title: "Payment overdue", detail: "Grace ended; changes blocked" };
+    return { title: "Payment overdue", detail: "Access status unavailable" };
+  }
+  if (status === "TRIAL_EXPIRED") return { title: "Trial expired", detail: "Changes blocked; renewal required" };
+  if (status === "RESTRICTED") return { title: "Restricted", detail: "Changes blocked" };
+  if (status === "READ_ONLY") return { title: "Read-only", detail: "Changes blocked" };
+  if (status === "SUSPENDED") return { title: "Suspended", detail: "Access held" };
+  if (status === "CANCELLED") return { title: "Cancelled", detail: "Subscription cancelled" };
+  if (status === "MISSING") return { title: "No subscription", detail: "Requires review" };
+  if (status === "ACTIVE") return {
+    title: typeof daysRemaining === "number" ? `${daysRemaining} days in period` : "Active",
+    detail: `Renews: ${subscription.currentPeriodEndsAt ? new Date(subscription.currentPeriodEndsAt).toLocaleDateString() : "—"}`,
+  };
+  return { title: "Status unavailable", detail: "Requires review" };
+}
+
 export default function PlatformClient() {
   const [tab, setTab] = useState<"overview" | "directory" | "subscriptions" | "audit">("overview");
 
@@ -504,7 +538,7 @@ export default function PlatformClient() {
     }
   };
 
-  const getSubStatusBadge = (effectiveStatus: string, isOverdue: boolean) => {
+  const getSubStatusBadge = (effectiveStatus: string) => {
     if (effectiveStatus === "RESTRICTED") {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-800 border border-orange-200">
@@ -519,7 +553,7 @@ export default function PlatformClient() {
         </span>
       );
     }
-    if (isOverdue || effectiveStatus === "PAST_DUE" || effectiveStatus === "TRIAL_EXPIRED") {
+    if (effectiveStatus === "PAST_DUE" || effectiveStatus === "TRIAL_EXPIRED") {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
           <AlertTriangle size={12} /> {effectiveStatus === "TRIAL_EXPIRED" ? "Trial Expired" : "Past Due"}
@@ -681,17 +715,17 @@ export default function PlatformClient() {
 
             <div className="bg-surface border border-emerald-200 rounded-card p-4 shadow-sm bg-emerald-50/20">
               <span className="text-xs font-medium text-emerald-800 uppercase tracking-wider">
-                Active
+                Active Workspaces
               </span>
               <p className="text-2xl font-bold text-emerald-700 mt-1">
                 {metrics ? metrics.activeHotels : "..."}
               </p>
-              <span className="text-[11px] text-emerald-600">Operating normally</span>
+              <span className="text-[11px] text-emerald-600">Lifecycle only; billing may restrict access</span>
             </div>
 
             <div className="bg-surface border border-blue-200 rounded-card p-4 shadow-sm bg-blue-50/20">
               <span className="text-xs font-medium text-blue-800 uppercase tracking-wider">
-                Trialing
+                Trialing Workspaces
               </span>
               <p className="text-2xl font-bold text-blue-700 mt-1">
                 {metrics ? metrics.trialingHotels : "..."}
@@ -1006,24 +1040,24 @@ export default function PlatformClient() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             <div className="bg-surface border border-border rounded-card p-4 shadow-sm">
               <span className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                Total Subscriptions
+                Total Workspaces
               </span>
               <p className="text-2xl font-bold text-text-primary mt-1">
                 {subSummary ? subSummary.totalHotels : "..."}
               </p>
               <div className="flex items-center gap-1 text-[11px] text-text-secondary mt-1">
-                <CreditCard size={12} /> Workspaces
+                <CreditCard size={12} /> Includes missing subscriptions
               </div>
             </div>
 
             <div className="bg-surface border border-emerald-200 rounded-card p-4 shadow-sm bg-emerald-50/20">
               <span className="text-xs font-medium text-emerald-800 uppercase tracking-wider">
-                Active
+                Active Subscriptions
               </span>
               <p className="text-2xl font-bold text-emerald-700 mt-1">
                 {subSummary ? subSummary.activeCount : "..."}
               </p>
-              <span className="text-[11px] text-emerald-600">Paid billing</span>
+              <span className="text-[11px] text-emerald-600">Includes zero-amount subscriptions</span>
             </div>
 
             <div className="bg-surface border border-blue-200 rounded-card p-4 shadow-sm bg-blue-50/20">
@@ -1043,17 +1077,17 @@ export default function PlatformClient() {
               <p className="text-2xl font-bold text-amber-700 mt-1">
                 {subSummary ? (subSummary.restrictedCount ?? 0) + (subSummary.readOnlyCount ?? 0) : "..."}
               </p>
-              <span className="text-[11px] text-amber-600">Escalated overdue</span>
+              <span className="text-[11px] text-amber-600">Restricted or read-only access</span>
             </div>
 
             <div className="bg-surface border border-rose-200 rounded-card p-4 shadow-sm bg-rose-50/20">
               <span className="text-xs font-medium text-rose-800 uppercase tracking-wider">
-                Overdue / Past Due
+                All Overdue
               </span>
               <p className="text-2xl font-bold text-rose-700 mt-1">
                 {subSummary ? subSummary.overdueCount : "..."}
               </p>
-              <span className="text-[11px] text-rose-600">Requires renewal</span>
+              <span className="text-[11px] text-rose-600">Includes other status cards</span>
             </div>
 
             <div className="bg-surface border border-gray-200 rounded-card p-4 shadow-sm bg-gray-50/30">
@@ -1209,37 +1243,13 @@ export default function PlatformClient() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
-                          {getSubStatusBadge(sub.subscription.effectiveStatus, sub.subscription.isOverdue)}
+                          {getSubStatusBadge(sub.subscription.effectiveStatus)}
                         </td>
                         <td className="py-3.5 px-4 text-xs">
-                          {sub.subscription.effectiveStatus === "TRIALING" ? (
-                            <div>
-                              <p className="font-medium text-blue-700">
-                                {sub.subscription.daysRemaining !== null
-                                  ? `${sub.subscription.daysRemaining} days remaining`
-                                  : "Trial Active"}
-                              </p>
-                              <span className="text-[11px] text-text-muted">
-                                Ends: {sub.subscription.trialEndsAt ? new Date(sub.subscription.trialEndsAt).toLocaleDateString() : "—"}
-                              </span>
-                            </div>
-                          ) : sub.subscription.isOverdue ? (
-                            <div>
-                              <p className="font-semibold text-rose-700">Overdue / Past Due</p>
-                              <span className="text-[11px] text-text-muted">Grace period</span>
-                            </div>
-                          ) : (
-                            <div>
-                              <p className="font-medium text-text-primary">
-                                {sub.subscription.daysRemaining !== null
-                                  ? `${sub.subscription.daysRemaining} days in period`
-                                  : "Active"}
-                              </p>
-                              <span className="text-[11px] text-text-muted">
-                                Renews: {sub.subscription.currentPeriodEndsAt ? new Date(sub.subscription.currentPeriodEndsAt).toLocaleDateString() : "—"}
-                              </span>
-                            </div>
-                          )}
+                          <div>
+                            <p className="font-medium text-text-primary">{subscriptionPeriod(sub.subscription).title}</p>
+                            <span className="text-[11px] text-text-muted">{subscriptionPeriod(sub.subscription).detail}</span>
+                          </div>
                         </td>
                         <td className="py-3.5 px-4 text-xs font-mono">
                           <div className="space-y-0.5">
