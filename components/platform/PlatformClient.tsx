@@ -2,7 +2,7 @@
 
 import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Building2,
   Shield,
@@ -151,6 +151,9 @@ export default function PlatformClient() {
   const [invoiceDueDays, setInvoiceDueDays] = useState(7);
   const [hotelInvoices, setHotelInvoices] = useState<any[]>([]);
   const [loadingHotelInvoices, setLoadingHotelInvoices] = useState(false);
+  const [hotelInvoicesError, setHotelInvoicesError] = useState(false);
+  const activeInvoiceHotel = useRef<string | null>(null);
+  const invoiceRequestSequence = useRef(0);
   const [subReason, setSubReason] = useState("");
   const [subConfirmed, setSubConfirmed] = useState(false);
   const [submittingSub, setSubmittingSub] = useState(false);
@@ -250,26 +253,43 @@ export default function PlatformClient() {
     }
   }, [tab, loadSubscriptions]);
 
+  const closeSubscriptionModal = useCallback(() => {
+    activeInvoiceHotel.current = null;
+    invoiceRequestSequence.current += 1;
+    setManagingSubHotel(null);
+    setHotelInvoices([]);
+    setHotelInvoicesError(false);
+    setLoadingHotelInvoices(false);
+  }, []);
+
   const loadHotelSubscriptionDetails = useCallback(async (hotelId: string) => {
+    if (activeInvoiceHotel.current !== hotelId) return;
+    const requestId = ++invoiceRequestSequence.current;
+    const current = () => activeInvoiceHotel.current === hotelId && invoiceRequestSequence.current === requestId;
+    setHotelInvoices([]);
+    setHotelInvoicesError(false);
+    setLoadingHotelInvoices(true);
     try {
-      setLoadingHotelInvoices(true);
-      const res = await fetch(`/api/platform/hotels/${hotelId}/subscription`);
-      if (!res.ok) return;
+      const res = await fetch(`/api/platform/hotels/${encodeURIComponent(hotelId)}/subscription`);
+      if (!res.ok) throw new Error("Invoice history unavailable");
       const data = await res.json();
-      setHotelInvoices(Array.isArray(data.invoices) ? data.invoices : []);
+      if (!Array.isArray(data.invoices)) throw new Error("Invoice history unavailable");
+      if (current()) setHotelInvoices(data.invoices);
     } catch {
-      setHotelInvoices([]);
+      if (current()) setHotelInvoicesError(true);
     } finally {
-      setLoadingHotelInvoices(false);
+      if (current()) setLoadingHotelInvoices(false);
     }
   }, []);
 
   const handleVoidInvoice = async (invoiceId: string, invoiceNumber: string) => {
     if (!managingSubHotel) return;
-    const reasonText =
-      subReason.trim().length >= 5
-        ? subReason.trim()
-        : `Administrative void of invoice ${invoiceNumber}`;
+    const reasonText = subReason.trim();
+    if (reasonText.length < 5) {
+      setSubError("Enter an administrative reason of at least 5 characters before voiding an invoice.");
+      return;
+    }
+    if (!window.confirm(`Void invoice ${invoiceNumber}? This does not record a payment.`)) return;
     try {
       setSubmittingSub(true);
       setSubError(null);
@@ -355,7 +375,7 @@ export default function PlatformClient() {
           ? `Invoice ${data.invoice?.invoiceNumber || ""} issued for ${managingSubHotel.hotelName}.`
           : `Subscription updated successfully for ${managingSubHotel.hotelName}.`
       );
-      setManagingSubHotel(null);
+      closeSubscriptionModal();
       loadSubscriptions();
       loadOverview();
       loadHotels();
@@ -1270,6 +1290,7 @@ export default function PlatformClient() {
                         <td className="py-3.5 px-4 text-right">
                           <button
                             onClick={() => {
+                              activeInvoiceHotel.current = sub.hotelId;
                               setManagingSubHotel(sub);
                               setSubAction("CHANGE_PLAN");
                               setTargetPlanId(sub.subscription.planId || "BAND_1_10");
@@ -1594,7 +1615,8 @@ export default function PlatformClient() {
               <button
                 type="button"
                 aria-label="Close subscription plan modal"
-                onClick={() => setManagingSubHotel(null)}
+                disabled={submittingSub}
+                onClick={closeSubscriptionModal}
                 className="h-8 w-8 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-secondary text-lg transition-colors"
               >
                 <span aria-hidden="true">&times;</span>
@@ -1700,6 +1722,7 @@ export default function PlatformClient() {
                       required
                     />
                   </div>
+                  <p className="sm:col-span-3 text-xs text-text-secondary">Recording a payment creates a new paid receipt. It does not automatically settle an existing unpaid invoice.</p>
                   <label className="sm:col-span-3 flex items-start gap-2 text-xs text-text-primary">
                     <input type="checkbox" checked={manualPaymentVerified} onChange={(e) => setManualPaymentVerified(e.target.checked)} required />
                     <span>I independently checked the bank or M-Pesa record and verified that this payment was received. A reference alone is not proof of payment.</span>
@@ -1835,7 +1858,8 @@ export default function PlatformClient() {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
                 <button
                   type="button"
-                  onClick={() => setManagingSubHotel(null)}
+                  onClick={closeSubscriptionModal}
+                  disabled={submittingSub}
                   className="px-4 py-2 text-xs font-medium rounded-control border border-border text-text-secondary hover:text-text-primary hover:bg-bg transition-colors"
                 >
                   Cancel
@@ -1858,7 +1882,14 @@ export default function PlatformClient() {
                 </h3>
                 {loadingHotelInvoices && <span className="text-[11px] text-text-muted">Loading...</span>}
               </div>
-              {hotelInvoices.length === 0 ? (
+              {loadingHotelInvoices ? (
+                <p className="text-xs text-text-muted">Loading invoice history...</p>
+              ) : hotelInvoicesError ? (
+                <div role="alert" className="flex items-center gap-3 text-xs text-danger">
+                  <span>Invoice history could not be loaded. Do not assume there are no invoices.</span>
+                  <button type="button" onClick={() => loadHotelSubscriptionDetails(managingSubHotel.hotelId)} className="underline font-semibold">Retry invoice history</button>
+                </div>
+              ) : hotelInvoices.length === 0 ? (
                 <p className="text-xs text-text-muted">No recorded invoices yet.</p>
               ) : (
                 <div className="divide-y divide-border border border-border rounded-control max-h-44 overflow-y-auto text-xs">
@@ -1877,8 +1908,9 @@ export default function PlatformClient() {
                         <button
                           type="button"
                           onClick={() => handleVoidInvoice(inv.id, inv.invoiceNumber)}
-                          disabled={submittingSub}
-                          className="px-2 py-1 text-[11px] rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold"
+                          disabled={submittingSub || subReason.trim().length < 5}
+                          title={subReason.trim().length < 5 ? "Enter an administrative reason of at least 5 characters first" : "Void invoice"}
+                          className="px-2 py-1 text-[11px] rounded border border-red-200 text-red-700 hover:bg-red-50 font-semibold disabled:opacity-50"
                         >
                           Void
                         </button>
@@ -1886,6 +1918,9 @@ export default function PlatformClient() {
                     </div>
                   ))}
                 </div>
+              )}
+              {!loadingHotelInvoices && !hotelInvoicesError && hotelInvoices.some((inv: any) => inv.source === "INVOICE" && (inv.status === "ISSUED" || inv.status === "PAST_DUE")) && (
+                <p className="text-[11px] text-text-secondary">To void an unpaid invoice, enter an administrative reason of at least 5 characters above.</p>
               )}
             </div>
           </div>
