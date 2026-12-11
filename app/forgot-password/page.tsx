@@ -49,7 +49,7 @@ export default function ForgotPasswordPage() {
           className="relative hidden min-h-[600px] flex-col justify-end overflow-hidden bg-navy p-10 text-white lg:flex"
           style={{
             backgroundImage:
-              "linear-gradient(180deg, rgba(11,2,68,.12) 20%, rgba(11,2,68,.92) 100%), url('/images/hospitality-interior.jpg')",
+              "linear-gradient(180deg, rgba(11,2,68,.18) 15%, rgba(11,2,68,.94) 100%), url('/images/hospitality-interior.jpg')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
           <p className="mb-4 text-xs font-semibold uppercase tracking-[0.22em] text-accent-300">
             Account recovery
           </p>
-          <h2 className="max-w-md text-4xl font-semibold leading-tight tracking-tight">
+          <h2 className="max-w-md text-4xl font-semibold leading-tight tracking-tight text-white [text-wrap:balance]">
             Regain access to your property workspace safely.
           </h2>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/80">

@@ -145,6 +145,23 @@ describe("password reset tokens and auth recovery routes", () => {
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: "EMAIL_DELIVERY_UNAVAILABLE" });
     expect(mocks.findFirstUser).not.toHaveBeenCalled();
+
+    vi.stubEnv("RESEND_API_KEY", "re_test_123456");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXTAUTH_URL", "");
+    const missingUrlRes = await POST(
+      new Request("http://localhost:3000/api/auth/forgot-password", {
+        method: "POST",
+        headers: {
+          origin: "http://localhost:3000",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ email: "owner@hotel.test" }),
+      })
+    );
+    expect(missingUrlRes.status).toBe(503);
+    expect(await missingUrlRes.json()).toMatchObject({ error: "EMAIL_DELIVERY_UNAVAILABLE" });
+    expect(mocks.findFirstUser).not.toHaveBeenCalled();
   });
 
   it("returns identical neutral responses for known and unknown emails and dispatches email only for active accounts", async () => {

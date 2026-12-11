@@ -10,6 +10,7 @@ import {
 } from "@/lib/password-reset";
 import {
   buildPasswordResetUrl,
+  getCanonicalBaseUrl,
   getTransactionalEmailConfig,
   sendPasswordResetEmail,
 } from "@/lib/transactional-email";
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
   }
 
   const emailConfig = getTransactionalEmailConfig();
-  if (!getAuthSecret() || !emailConfig.enabled) {
+  if (!getAuthSecret() || !emailConfig.enabled || !getCanonicalBaseUrl()) {
     return NextResponse.json(
       {
         error: "EMAIL_DELIVERY_UNAVAILABLE",
