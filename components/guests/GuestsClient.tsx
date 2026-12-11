@@ -114,7 +114,7 @@ function isArchiveResult(value: unknown, id: string, isArchived: boolean): boole
   return isObject(value) && value.id === id && value.isArchived === isArchived;
 }
 
-export default function GuestsClient({ initialGuests, activeTenantId, activeUserId, canSettleClosedFolios = false }: { initialGuests: GuestRow[]; activeTenantId?: string; activeUserId?: string; canSettleClosedFolios?: boolean }) {
+export default function GuestsClient({ initialGuests, activeTenantId, activeUserId, hotelName, canSettleClosedFolios = false }: { initialGuests: GuestRow[]; activeTenantId?: string; activeUserId?: string; hotelName?: string; canSettleClosedFolios?: boolean }) {
   const { submit } = useDurableMutation();
   const [selectedFolioId, setSelectedFolioId] = useState<string | null>(null);
   const [guests, setGuests] = useState<GuestRow[]>(() => initialGuests.filter(isGuestRow));
@@ -469,7 +469,7 @@ export default function GuestsClient({ initialGuests, activeTenantId, activeUser
         </div>
       )}
       {selectedFolioId && activeTenantId && activeUserId && selectedId && (
-        <FolioModal key={`${activeTenantId}:${activeUserId}:${selectedFolioId}`} activeTenantId={activeTenantId} activeUserId={activeUserId} folioId={selectedFolioId} reservationId="" canCheckout={false} canOverrideBalance={canSettleClosedFolios}
+        <FolioModal key={`${activeTenantId}:${activeUserId}:${selectedFolioId}`} hotelName={hotelName} activeTenantId={activeTenantId} activeUserId={activeUserId} folioId={selectedFolioId} reservationId="" canCheckout={false} canOverrideBalance={canSettleClosedFolios}
           onClose={() => { setSelectedFolioId(null); void openGuest(selectedId); }}
           onDone={() => { void openGuest(selectedId); }} />
       )}

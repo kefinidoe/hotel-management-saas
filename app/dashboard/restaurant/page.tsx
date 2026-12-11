@@ -26,6 +26,7 @@ export default async function RestaurantPage() {
   return (
     <RestaurantClient
       currency={session.hotel.currency}
+      hotelName={session.hotel.name}
       menu={menu}
       activeTenantId={session.hotelId}
       activeUserId={session.userId}

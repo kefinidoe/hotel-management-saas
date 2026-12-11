@@ -168,6 +168,7 @@ export default function FrontDeskClient({
   activeUserId,
   currentUserRole,
   currency,
+  hotelName,
   financialRevisionsEnabled = false,
   arrivals,
   departures,
@@ -180,6 +181,7 @@ export default function FrontDeskClient({
   activeUserId: string;
   currentUserRole: HotelRole;
   currency: string;
+  hotelName?: string;
   financialRevisionsEnabled?: boolean;
   arrivals: ResRow[];
   departures: ResRow[];
@@ -683,18 +685,23 @@ export default function FrontDeskClient({
         />
       )}
 
-      {openFolio && (
+      {openFolio && (() => {
+        const selectedReservation = [...departures, ...inHouse].find(
+          (reservation) => reservation.id === openFolio.reservationId
+        );
+        return (
         <FolioModal
           currency={currency}
+          hotelName={hotelName}
+          reservationCode={selectedReservation?.code ?? null}
+          roomNumbers={selectedReservation?.roomNumbers ?? null}
           key={`${activeTenantId}:${activeUserId}:${openFolio.folioId}`}
           activeTenantId={activeTenantId}
           activeUserId={activeUserId}
           folioId={openFolio.folioId}
           reservationId={openFolio.reservationId}
           financialRevisionsEnabled={financialRevisionsEnabled}
-          folioSummaries={[...departures, ...inHouse].find(
-            (reservation) => reservation.id === openFolio.reservationId
-          )?.folioSummaries}
+          folioSummaries={selectedReservation?.folioSummaries}
           canCheckout={canManageStays}
           canOverrideBalance={canOverrideBalance}
           onClose={() => {
@@ -703,7 +710,8 @@ export default function FrontDeskClient({
           }}
           onDone={refresh}
         />
-      )}
+        );
+      })()}
     </div>
   );
 }

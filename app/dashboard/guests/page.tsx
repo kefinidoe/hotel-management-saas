@@ -40,5 +40,5 @@ export default async function GuestsPage() {
     checkOutDate: g.reservations[0]?.checkOutDate.toISOString() ?? null,
   }));
 
-  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><GuestsClient initialGuests={initialGuests} activeTenantId={tenant.hotelId} activeUserId={tenant.userId} canSettleClosedFolios={hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT)} /></DurableMutationProvider>;
+  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><GuestsClient initialGuests={initialGuests} activeTenantId={tenant.hotelId} activeUserId={tenant.userId} hotelName={tenant.hotel.name} canSettleClosedFolios={hasRole(tenant.role, ROLE_GROUPS.MANAGEMENT)} /></DurableMutationProvider>;
 }

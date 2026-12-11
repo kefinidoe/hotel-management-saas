@@ -4,7 +4,9 @@ import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Trash2, ShoppingCart, UtensilsCrossed, Settings2, X } from "lucide-react";
+import { Download, Minus, Plus, Printer, Receipt, Trash2, ShoppingCart, UtensilsCrossed, Settings2, X } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { downloadPosReceiptPdf, type PosReceiptPdfInput } from "@/lib/receipt-pdf";
 import type { HotelRole } from "@prisma/client";
 import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
@@ -387,6 +389,7 @@ function inputClass() {
 
 export default function RestaurantClient({
   currency = "currency unavailable",
+  hotelName,
   menu,
   activeTenantId,
   activeUserId,
@@ -398,6 +401,7 @@ export default function RestaurantClient({
 }: {
   menu: Category[];
   currency?: string;
+  hotelName?: string;
   /** Server-rendered from the authenticated active tenant context; never read from storage. */
   activeTenantId: string;
   activeUserId: string;
@@ -431,6 +435,41 @@ export default function RestaurantClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const [lastReceipt, setLastReceipt] = useState<PosReceiptPdfInput | null>(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
+
+  const liveCurrencyLabel = currency && currency !== "currency unavailable" ? currency : null;
+
+  function resolveRoomForFolio(targetFolioId?: string): string | null {
+    if (!targetFolioId) return null;
+    const label = folios.find((entry) => entry.id === targetFolioId)?.label;
+    const match = label?.match(/^Room\s+(.+?)\s+·/);
+    return match ? match[1] : null;
+  }
+
+  function buildReceiptLines(items: OrderLine[]) {
+    return items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      total: roundMoneyDecimal(new Decimal(item.unitPrice).times(item.quantity)).toNumber(),
+    }));
+  }
+
+  async function handleDownloadReceipt(receipt: PosReceiptPdfInput, tag: string) {
+    if (downloadingReceiptId) return;
+    setDownloadingReceiptId(tag);
+    setError(null);
+    try {
+      await downloadPosReceiptPdf(receipt);
+    } catch {
+      setError("Could not generate the PDF receipt.");
+    } finally {
+      setDownloadingReceiptId(null);
+    }
+  }
 
   const [checkoutState, setCheckoutState] = useState<CheckoutState>("READY");
   const [pendingAttempt, setPendingAttempt] = useState<PendingCheckoutSnapshot | null>(null);
@@ -724,6 +763,19 @@ export default function RestaurantClient({
         pendingAttemptRef.current = null;
         setRecoveryNotice(null);
         setPendingAttempt(null);
+        setLastReceipt({
+          hotelName,
+          receiptRef: result.data.paymentId,
+          mode: "PAY_NOW",
+          guestName: result.data.guestName,
+          tableNumber: attempt.tableNumber || null,
+          method: result.data.method,
+          reference: result.data.reference || attempt.reference || null,
+          currencyLabel: liveCurrencyLabel,
+          items: buildReceiptLines(attempt.items),
+          total: result.data.total,
+          createdAt: new Date().toISOString(),
+        });
         clearOrderInternal();
         loadActivity();
         loadFolios();
@@ -768,6 +820,8 @@ export default function RestaurantClient({
     pendingStorageKey,
     assertCurrentAuthenticatedTenant,
     validateCurrentTenantSnapshot,
+    hotelName,
+    liveCurrencyLabel,
     withCurrentPOSOwnership,
     loadActivity,
     loadFolios,
@@ -1007,6 +1061,19 @@ export default function RestaurantClient({
               pendingAttemptRef.current = null;
         setRecoveryNotice(null);
               setPendingAttempt(null);
+              setLastReceipt({
+                hotelName,
+                receiptRef: data.orderId,
+                mode: "CHARGE_TO_ROOM",
+                guestName: data.guestName,
+                roomNumber: resolveRoomForFolio(activeSnapshot.folioId),
+                tableNumber: activeSnapshot.tableNumber || null,
+                method: "Charged to Room Folio",
+                currencyLabel: liveCurrencyLabel,
+                items: buildReceiptLines(activeSnapshot.items),
+                total: data.total,
+                createdAt: new Date().toISOString(),
+              });
               setSuccess(`${historicalAmount(data.total)} charged to ${data.guestName}'s folio.`);
               clearOrderInternal();
               loadActivity();
@@ -1067,6 +1134,19 @@ export default function RestaurantClient({
         setRecoveryNotice(null);
             setCheckoutState("CONFIRMED_SUCCESS");
             setPendingAttempt(null);
+            setLastReceipt({
+              hotelName,
+              receiptRef: data.paymentId,
+              mode: "PAY_NOW",
+              guestName: data.guestName,
+              tableNumber: activeSnapshot.tableNumber || null,
+              method: data.method,
+              reference: activeSnapshot.reference?.trim() || null,
+              currencyLabel: liveCurrencyLabel,
+              items: buildReceiptLines(activeSnapshot.items),
+              total: data.total,
+              createdAt: new Date().toISOString(),
+            });
             setSuccess(`${historicalAmount(data?.total ?? subtotal)} received from ${data?.guestName ?? "guest"} via ${data?.method ?? "payment"}.${data?.isIdempotentReplay ? " (Verified & Replayed)" : ""}`);
             clearOrderInternal();
             loadActivity();
@@ -1154,6 +1234,7 @@ export default function RestaurantClient({
 
   return (
     <div>
+      <div className={receiptModalOpen ? "no-print" : undefined}>
       <p className="mb-3 text-xs text-text-secondary">Menu and order prices are shown using the hotel currency at page load ({currency}); stored price currency is not independently recorded. Historical sales and payments may combine currencies; no conversion is performed. Verify before relying on activity totals.</p>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-7">
         <div>
@@ -1478,6 +1559,59 @@ export default function RestaurantClient({
             </p>
           </div>
 
+          {lastReceipt && (
+            <div className="card rounded-2xl border border-primary-200 bg-primary-50/40 p-4 shadow-sm space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-primary-700">
+                    <Receipt size={14} /> Last Receipt Ready
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-navy truncate">
+                    {lastReceipt.guestName} ·{" "}
+                    {lastReceipt.currencyLabel && !lastReceipt.isHistoricalActivity
+                      ? currentMoney(lastReceipt.total, lastReceipt.currencyLabel)
+                      : historicalAmount(lastReceipt.total)}
+                  </p>
+                  <p className="text-xs text-text-secondary truncate">
+                    {lastReceipt.mode === "CHARGE_TO_ROOM" ? "Charged to room" : lastReceipt.method || "Paid"}
+                    {lastReceipt.roomNumber ? ` · Room ${lastReceipt.roomNumber}` : ""}
+                    {lastReceipt.tableNumber ? ` · Table ${lastReceipt.tableNumber}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReceiptModalOpen(false);
+                    setLastReceipt(null);
+                  }}
+                  aria-label="Dismiss receipt"
+                  className="rounded-lg p-1 text-text-secondary hover:bg-surface hover:text-text-primary"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadReceipt(lastReceipt, "last")}
+                  disabled={downloadingReceiptId === "last"}
+                  className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
+                >
+                  <Download size={14} />
+                  {downloadingReceiptId === "last" ? "Generating..." : "Download Receipt"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptModalOpen(true)}
+                  className="btn-secondary px-3 py-1.5 text-xs"
+                >
+                  <Printer size={14} />
+                  Print Receipt
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="card rounded-2xl border border-border bg-surface p-5 shadow-sm">
             <h2 className="flex items-center gap-2 mb-4 text-base font-bold">
               <UtensilsCrossed size={17} strokeWidth={1.8} /> Recent Restaurant Activity
@@ -1504,6 +1638,38 @@ export default function RestaurantClient({
                     <p className={clsx("text-xs", a.settled ? "text-success" : "text-accent-500")}>
                       {a.settled ? "Paid" : "On folio"}
                     </p>
+                    <button
+                      type="button"
+                      aria-label={`Receipt for ${a.description}`}
+                      disabled={downloadingReceiptId === a.id}
+                      onClick={() =>
+                        void handleDownloadReceipt(
+                          {
+                            hotelName,
+                            receiptRef: a.id,
+                            mode: a.settled ? "PAY_NOW" : "CHARGE_TO_ROOM",
+                            guestName: a.guestName,
+                            roomNumber: a.roomNumber,
+                            items: [
+                              {
+                                name: a.description,
+                                quantity: 1,
+                                unitPrice: a.total,
+                                total: a.total,
+                              },
+                            ],
+                            total: a.total,
+                            createdAt: a.createdAt,
+                            isHistoricalActivity: true,
+                          },
+                          a.id
+                        )
+                      }
+                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary-700 hover:underline disabled:opacity-50"
+                    >
+                      <Download size={11} />
+                      {downloadingReceiptId === a.id ? "..." : "Receipt"}
+                    </button>
                   </div>
                 </div>
               ))}
@@ -1517,6 +1683,125 @@ export default function RestaurantClient({
 
       {canManageMenu && manageOpen && (
         <ManageMenuModal currency={currency} menu={menu} onClose={() => setManageOpen(false)} />
+      )}
+      </div>
+
+      {receiptModalOpen && lastReceipt && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-navy/40 backdrop-blur-[2px] p-4 print:static print:bg-transparent print:p-0">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pos-receipt-modal-title"
+            className="card w-full max-w-md max-h-[88vh] overflow-y-auto print-folio-sheet"
+          >
+            <div className="border-b-2 border-accent-500 bg-navy px-5 py-4 text-white rounded-t-card -mx-6 -mt-6 mb-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold uppercase tracking-[0.14em] text-white">
+                    {(hotelName || PRODUCT_NAME).trim() || PRODUCT_NAME}
+                  </p>
+                  <p id="pos-receipt-modal-title" className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-accent-300">
+                    Restaurant Receipt
+                  </p>
+                </div>
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                  {lastReceipt.mode === "CHARGE_TO_ROOM" ? "Charged to Room" : "Paid"}
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-xs text-white/80">Ref: {lastReceipt.receiptRef.slice(0, 18)}</p>
+            </div>
+
+            <div className="space-y-1.5 text-sm border-b border-border pb-3 mb-3">
+              <div className="flex justify-between gap-3">
+                <span className="text-text-secondary">Guest / Customer</span>
+                <span className="font-medium text-right">{lastReceipt.guestName}</span>
+              </div>
+              {lastReceipt.roomNumber && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-text-secondary">Room</span>
+                  <span className="font-medium">{lastReceipt.roomNumber}</span>
+                </div>
+              )}
+              {lastReceipt.tableNumber && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-text-secondary">Table / Note</span>
+                  <span className="font-medium">{lastReceipt.tableNumber}</span>
+                </div>
+              )}
+              {lastReceipt.method && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-text-secondary">Method</span>
+                  <span className="font-medium">{lastReceipt.method}</span>
+                </div>
+              )}
+              {lastReceipt.reference && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-text-secondary">Payment Ref</span>
+                  <span className="font-medium font-mono text-xs">{lastReceipt.reference}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3">
+                <span className="text-text-secondary">Date</span>
+                <span className="text-xs text-text-muted">{new Date(lastReceipt.createdAt).toLocaleString()}</span>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border border-b border-border pb-2 mb-3">
+              {lastReceipt.items.map((line, idx) => (
+                <div key={`${line.name}-${idx}`} className="flex justify-between gap-3 py-1.5 text-sm">
+                  <span>
+                    {line.name} <span className="text-text-muted">× {line.quantity}</span>
+                  </span>
+                  <span className="font-medium tabular-nums">
+                    {lastReceipt.currencyLabel && !lastReceipt.isHistoricalActivity
+                      ? currentMoney(line.total, lastReceipt.currencyLabel)
+                      : historicalAmount(line.total)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-base font-bold text-navy mb-4">
+              <span>Total</span>
+              <span className="tabular-nums">
+                {lastReceipt.currencyLabel && !lastReceipt.isHistoricalActivity
+                  ? currentMoney(lastReceipt.total, lastReceipt.currencyLabel)
+                  : historicalAmount(lastReceipt.total)}
+              </span>
+            </div>
+
+            <p className="text-xs text-text-secondary text-center mb-4">
+              Thank you for dining with {(hotelName || PRODUCT_NAME).trim() || PRODUCT_NAME}.
+            </p>
+
+            <div className="flex flex-wrap justify-end gap-2 no-print border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => void handleDownloadReceipt(lastReceipt, "modal")}
+                disabled={downloadingReceiptId === "modal"}
+                className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
+              >
+                <Download size={14} />
+                {downloadingReceiptId === "modal" ? "Generating..." : "Download PDF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-primary px-3 py-1.5 text-xs"
+              >
+                <Printer size={14} />
+                Print
+              </button>
+              <button
+                type="button"
+                onClick={() => setReceiptModalOpen(false)}
+                className="btn-secondary px-3 py-1.5 text-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
