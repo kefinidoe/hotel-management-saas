@@ -14,6 +14,7 @@ async function main() {
   const { activateManualSubscription } = await import("../lib/activate-manual-subscription");
   const { evaluateSubscriptionStatus } = await import("../lib/entitlements");
   const { subscriptionSchedulerTick } = await import("../lib/subscription-email/scheduler");
+  // @ts-expect-error pg has no bundled declarations in this repository.
   const { default: pg } = await import("pg");
   const pool = new pg.Pool({ connectionString: expected });
   try {
