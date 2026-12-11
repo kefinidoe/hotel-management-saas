@@ -2,10 +2,11 @@ import { Prisma } from "@prisma/client";
 import { queueManualPaymentNotice } from "@/lib/subscription-email/queue-payment";
 import { prisma } from "@/lib/prisma";
 import { getPlan, PRICING_CONFIG } from "@/lib/plans";
-import { generateNextInvoiceNumber, roundSubscriptionMoney } from "@/lib/subscription-invoices";
+import { assertInvoiceRowsSafe, generateNextInvoiceNumber, roundSubscriptionMoney } from "@/lib/subscription-invoices";
 import { calculateManualPaymentPeriod, type ManualSubscriptionPayment } from "@/lib/manual-subscription-payment";
 
 export class ManualPaymentConflictError extends Error {}
+export class InvoiceSettlementConflictError extends Error {}
 export class ManualSubscriptionNotFoundError extends Error {}
 export class ManualActivationForbiddenError extends Error {}
 export class ManualSubscriptionIntegrityError extends Error {}
@@ -57,19 +58,48 @@ export async function activateManualSubscription(
     if (metadata !== null && (typeof metadata !== "object" || Array.isArray(metadata))) throw new Error("Invalid subscription metadata.");
     const data = (metadata ?? {}) as Prisma.JsonObject;
     if (data.payments !== undefined && !Array.isArray(data.payments)) throw new Error("Invalid subscription payment history.");
-    const period = calculateManualPaymentPeriod({ status: current.status, currentPeriodStartsAt: current.currentPeriodStartsAt, currentPeriodEndsAt: current.currentPeriodEndsAt, durationDays: payment.durationDays, now });
-
     const amountDec = roundSubscriptionMoney(payment.amountPaid);
-    const invoiceNumber = await generateNextInvoiceNumber(tx, now);
+    let existingInvoice: Awaited<ReturnType<typeof tx.subscriptionInvoice.findFirst>> = null;
+    if (payment.invoiceId) {
+      // Lock after hotel/subscription, matching lifecycle writers. The void
+      // operation takes the same invoice row lock before changing its status.
+      await tx.$queryRaw`SELECT id FROM "SubscriptionInvoice" WHERE id = ${payment.invoiceId} AND "hotelId" = ${hotelId} FOR UPDATE`;
+      await assertInvoiceRowsSafe(tx, hotelId, payment.invoiceId);
+      existingInvoice = await tx.subscriptionInvoice.findFirst({ where: { id: payment.invoiceId, hotelId, subscriptionId: current.id } });
+      if (!existingInvoice) throw new ManualSubscriptionNotFoundError("Invoice not found for this subscription.");
+      if (!["ISSUED", "PAST_DUE"].includes(existingInvoice.status) || existingInvoice.paymentReference || existingInvoice.paidAt || !existingInvoice.amountPaid.equals(0)) {
+        throw new InvoiceSettlementConflictError("Invoice is not an unpaid invoice available for settlement. Refresh invoice history before retrying.");
+      }
+      if (existingInvoice.currency !== current.currency || existingInvoice.planId !== current.planId || existingInvoice.billingInterval !== current.billingInterval || !existingInvoice.amount.equals(amountDec.toFixed(2)) || !existingInvoice.amount.greaterThan(0)) {
+        throw new ManualSubscriptionIntegrityError("Invoice amount, currency, plan, or billing interval no longer matches. Review before settlement.");
+      }
+      const start = existingInvoice.periodStartsAt.getTime();
+      const end = existingInvoice.periodEndsAt.getTime();
+      const currentEnd = current.currentPeriodEndsAt?.getTime();
+      const currentStart = current.currentPeriodStartsAt.getTime();
+      const today = now.getTime();
+      // Never extend twice, cover a gap, or retroactively reset the invoice's
+      // contractual period. Cases requiring adjustment need manual review.
+      if (![start, end, currentStart, today].every(Number.isFinite) || (currentEnd !== undefined && !Number.isFinite(currentEnd)) || start >= end || end <= today ||
+          (currentEnd !== undefined && currentEnd > today ? currentEnd !== start : start > today)) {
+        throw new ManualSubscriptionIntegrityError("Invoice period no longer matches the subscription. Review before settlement.");
+      }
+    }
+    const period = existingInvoice ? {
+      currentPeriodStartsAt: current.currentPeriodEndsAt && current.currentPeriodEndsAt > now ? current.currentPeriodStartsAt : existingInvoice.periodStartsAt,
+      currentPeriodEndsAt: existingInvoice.periodEndsAt,
+    } : calculateManualPaymentPeriod({ status: current.status, currentPeriodStartsAt: current.currentPeriodStartsAt, currentPeriodEndsAt: current.currentPeriodEndsAt, durationDays: payment.durationDays, now });
+    const invoiceNumber = existingInvoice?.invoiceNumber ?? await generateNextInvoiceNumber(tx, now);
     const plan = getPlan(current.planId);
 
     const entry: Prisma.InputJsonObject = {
       referenceCode: payment.referenceCode, amountPaid: amountDec.toNumber(), currency: current.currency,
-      durationDays: payment.durationDays, reason: payment.reason, adminUserId: admin.userId,
+      ...(existingInvoice ? {} : { durationDays: payment.durationDays }), reason: payment.reason, adminUserId: admin.userId,
       adminRole: admin.platformRole, recordedAt: now.toISOString(),
       periodStartsAt: period.currentPeriodStartsAt.toISOString(), periodEndsAt: period.currentPeriodEndsAt.toISOString(),
       method: "MANUAL_COOP_MPESA", paymentVerification: "ADMIN_ATTESTED", previousHotelStatus: hotel.status, previousSubscriptionStatus: current.status,
       invoiceNumber,
+      ...(existingInvoice ? { settledInvoiceId: existingInvoice.id } : {}),
     };
     await tx.hotel.update({ where: { id: hotelId }, data: { status: "ACTIVE" } });
 
@@ -87,7 +117,14 @@ export async function activateManualSubscription(
       },
     });
 
-    const invoice = await tx.subscriptionInvoice.create({
+    const invoice = existingInvoice ? await tx.subscriptionInvoice.update({
+      where: { id: existingInvoice.id },
+      data: {
+        status: "PAID", amountPaid: new Prisma.Decimal(amountDec.toFixed(2)), paidAt: now,
+        paymentMethod: "MANUAL_COOP_MPESA", paymentReference: payment.referenceCode,
+        recordedByUserId: admin.userId,
+      },
+    }) : await tx.subscriptionInvoice.create({
       data: {
         hotelId,
         subscriptionId: updated.id,

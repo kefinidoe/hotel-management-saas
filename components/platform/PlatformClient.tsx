@@ -144,6 +144,7 @@ export default function PlatformClient() {
   const [targetSubStatus, setTargetSubStatus] = useState("ACTIVE");
   const [targetBillingInterval, setTargetBillingInterval] = useState("MONTHLY");
   const [manualRefCode, setManualRefCode] = useState("");
+  const [manualInvoiceId, setManualInvoiceId] = useState("");
   const [manualPaymentVerified, setManualPaymentVerified] = useState(false);
   const [manualAmountPaid, setManualAmountPaid] = useState("");
   const [manualDurationDays, setManualDurationDays] = useState(30);
@@ -342,6 +343,10 @@ export default function PlatformClient() {
           throw new Error("Enter a valid payment reference code and positive amount paid.");
         }
         if (!manualPaymentVerified) throw new Error("Verify that the payment was received before recording it.");
+        if (manualInvoiceId) {
+          if (loadingHotelInvoices || hotelInvoicesError || !hotelInvoices.some((invoice: any) => invoice.id === manualInvoiceId && invoice.source === "INVOICE" && ["ISSUED", "PAST_DUE"].includes(invoice.status))) throw new Error("Refresh invoice history before settling an invoice.");
+          payload.invoiceId = manualInvoiceId;
+        }
         payload.paymentVerified = true;
         payload.referenceCode = manualRefCode.trim();
         payload.amountPaid = parsedAmount;
@@ -1297,6 +1302,7 @@ export default function PlatformClient() {
                               setTargetSubStatus(sub.subscription.storedStatus || "ACTIVE");
                               setTargetBillingInterval(sub.subscription.billingInterval || "MONTHLY");
                               setManualRefCode("");
+                              setManualInvoiceId("");
                               setManualPaymentVerified(false);
                               setManualAmountPaid(sub.subscription.amountExact ?? (sub.subscription.amount ? String(sub.subscription.amount) : ""));
                               setManualDurationDays(sub.subscription.billingInterval === "YEARLY" ? 365 : 30);
@@ -1681,6 +1687,21 @@ export default function PlatformClient() {
 
               {subAction === "ACTIVATE_MANUAL_PAYMENT" && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-3">
+                    <label htmlFor="manual-invoice" className="block text-xs font-semibold text-text-primary mb-1">Apply payment to</label>
+                    <select id="manual-invoice" value={manualInvoiceId} disabled={loadingHotelInvoices || hotelInvoicesError} onChange={(e) => {
+                      const id = e.target.value;
+                      setManualInvoiceId(id); setManualPaymentVerified(false);
+                      const selected = hotelInvoices.find((invoice: any) => invoice.id === id && invoice.source === "INVOICE");
+                      if (selected) setManualAmountPaid(String(selected.amount));
+                    }} className="w-full text-xs rounded-control border border-border p-2.5 bg-surface">
+                      <option value="">New paid receipt (does not settle an invoice)</option>
+                      {hotelInvoices.filter((invoice: any) => invoice.source === "INVOICE" && ["ISSUED", "PAST_DUE"].includes(invoice.status)).map((invoice: any) => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} — {invoice.currency} {invoice.amount}</option>)}
+                    </select>
+                    {manualInvoiceId && hotelInvoices.filter((invoice: any) => invoice.id === manualInvoiceId).map((invoice: any) => (
+                      <p key={invoice.id} className="mt-1 text-xs text-text-secondary">Invoice period: {invoice.periodStartsAt || "Unavailable"} to {invoice.periodEndsAt || "Unavailable"}</p>
+                    ))}
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold text-text-primary mb-1">
                       Payment Reference Code
@@ -1703,12 +1724,13 @@ export default function PlatformClient() {
                       step="0.01"
                       min="0.01"
                       value={manualAmountPaid}
+                      readOnly={!!manualInvoiceId}
                       onChange={(e) => { setManualAmountPaid(e.target.value); setManualPaymentVerified(false); }}
                       className="w-full text-xs rounded-control border border-border p-2.5 bg-surface font-mono"
                       required
                     />
                   </div>
-                  <div>
+                  {!manualInvoiceId && <div>
                     <label className="block text-xs font-semibold text-text-primary mb-1">
                       Extension Duration (Days)
                     </label>
@@ -1721,8 +1743,8 @@ export default function PlatformClient() {
                       className="w-full text-xs rounded-control border border-border p-2.5 bg-surface font-mono"
                       required
                     />
-                  </div>
-                  <p className="sm:col-span-3 text-xs text-text-secondary">Recording a payment creates a new paid receipt. It does not automatically settle an existing unpaid invoice.</p>
+                  </div>}
+                  <p className="sm:col-span-3 text-xs text-text-secondary">{manualInvoiceId ? "Full payment only. The invoice’s existing period and amount apply; the server will refuse outdated or overlapping terms." : "Recording a payment creates a new paid receipt. It does not automatically settle an existing unpaid invoice."}</p>
                   <label className="sm:col-span-3 flex items-start gap-2 text-xs text-text-primary">
                     <input type="checkbox" checked={manualPaymentVerified} onChange={(e) => setManualPaymentVerified(e.target.checked)} required />
                     <span>I independently checked the bank or M-Pesa record and verified that this payment was received. A reference alone is not proof of payment.</span>
