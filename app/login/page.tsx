@@ -84,9 +84,14 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-text-primary mb-1.5">
-              Password
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-sm font-medium text-text-primary">
+                Password
+              </label>
+              <Link href="/forgot-password" className="text-xs font-medium text-primary-700 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               required
@@ -109,11 +114,17 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-6 text-center text-xs text-text-secondary border-t border-border pt-4">
-          New to {PRODUCT_NAME}?{" "}
-          <Link href="/register" className="text-primary-700 hover:underline font-medium">
-            Create your hotel account.
-          </Link>
+        <div className="mt-6 space-y-2 text-center text-xs text-text-secondary border-t border-border pt-4">
+          <p>
+            New to {PRODUCT_NAME}?{" "}
+            <Link href="/register" className="text-primary-700 hover:underline font-medium">
+              Create your hotel account.
+            </Link>
+          </p>
+          <p className="text-text-muted">
+            <Link href="/terms" className="hover:underline">Terms of Service</Link>{" · "}
+            <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+          </p>
         </div>
       </div>
       </div>

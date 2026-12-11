@@ -1,0 +1,157 @@
+import { BRAND_COLORS, PRODUCT_NAME } from "@/lib/brand";
+import type { ResendResult } from "@/lib/subscription-email/resend-core";
+
+function readTrimmedEnv(name: string): string {
+  return (process.env[name] ?? "").replace(/^["']+|["']+$/g, "").trim();
+}
+
+export function getTransactionalEmailConfig(): {
+  enabled: boolean;
+  apiKey: string;
+  from: string;
+} {
+  const apiKey = readTrimmedEnv("RESEND_API_KEY");
+  const from = readTrimmedEnv("AUTH_EMAIL_FROM") || readTrimmedEnv("SUBSCRIPTION_EMAIL_FROM");
+  return {
+    enabled: Boolean(apiKey && from),
+    apiKey,
+    from,
+  };
+}
+
+export function getCanonicalBaseUrl(): string | null {
+  const raw = readTrimmedEnv("NEXTAUTH_URL")
+    .replace(/^NEXTAUTH_URL\s*=\s*/i, "")
+    .replace(/^["']+|["']+$/g, "")
+    .replace(/\/+$/, "")
+    .trim();
+  const candidate = raw || (process.env.NODE_ENV === "production" ? "" : "http://localhost:3000");
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function buildPasswordResetUrl(token: string): string | null {
+  const origin = getCanonicalBaseUrl();
+  if (!origin) return null;
+  const url = new URL("/reset-password", origin);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+export async function sendPasswordResetEmail(
+  input: {
+    to: string;
+    recipientName: string;
+    resetUrl: string;
+    expiresInMinutes: number;
+    idempotencyKey: string;
+  },
+  config = getTransactionalEmailConfig(),
+  send: typeof fetch = fetch
+): Promise<ResendResult> {
+  if (!config.enabled) return { status: "disabled" };
+  if (
+    !input.to.trim() ||
+    /[\r\n]/.test(input.to) ||
+    !/^[A-Za-z0-9/_:-]{1,256}$/.test(input.idempotencyKey)
+  ) {
+    throw new Error("Invalid password reset email request.");
+  }
+
+  let parsedResetUrl: URL;
+  try {
+    parsedResetUrl = new URL(input.resetUrl);
+  } catch {
+    throw new Error("Invalid reset URL.");
+  }
+  if (parsedResetUrl.protocol !== "http:" && parsedResetUrl.protocol !== "https:") {
+    throw new Error("Invalid reset URL protocol.");
+  }
+
+  const safeName = input.recipientName.trim() || "there";
+  const subject = `Reset your ${PRODUCT_NAME} password`;
+  const text = [
+    `Hello ${safeName},`,
+    "",
+    `We received a request to reset the password for your ${PRODUCT_NAME} account.`,
+    `Use the link below within ${input.expiresInMinutes} minutes to set a new password:`,
+    "",
+    parsedResetUrl.toString(),
+    "",
+    "This link can only be used once. If you did not request a password reset, you can safely ignore this message.",
+  ].join("\n");
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: ${BRAND_COLORS.ivory}; padding: 32px 16px; color: #1a1d1a;">
+      <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e2dc; border-radius: 16px; overflow: hidden;">
+        <div style="background: ${BRAND_COLORS.navy}; padding: 20px 24px; border-bottom: 3px solid ${BRAND_COLORS.accent};">
+          <p style="margin: 0; font-size: 16px; font-weight: 700; color: #ffffff;">${escapeHtml(PRODUCT_NAME)}</p>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #f6e7cb;">Account Recovery</p>
+        </div>
+        <div style="padding: 24px;">
+          <p style="margin: 0 0 12px; font-size: 15px;">Hello ${escapeHtml(safeName)},</p>
+          <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #474b45;">
+            We received a request to reset the password for your ${escapeHtml(PRODUCT_NAME)} account. This link expires in ${input.expiresInMinutes} minutes and works only once.
+          </p>
+          <p style="margin: 0 0 22px;">
+            <a href="${escapeHtml(parsedResetUrl.toString())}" style="display: inline-block; background: ${BRAND_COLORS.primary}; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 20px; border-radius: 10px;">
+              Reset Password
+            </a>
+          </p>
+          <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6c7069;">
+            If you did not request this change, you can safely ignore this email. Your existing password remains unchanged.
+          </p>
+        </div>
+      </div>
+    </div>
+  `.trim();
+
+  let response: Response;
+  try {
+    response = await send("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": input.idempotencyKey,
+      },
+      body: JSON.stringify({
+        from: config.from,
+        to: [input.to.trim()],
+        subject,
+        text,
+        html,
+      }),
+    });
+  } catch {
+    return { status: "unknown" };
+  }
+
+  if (response.status >= 500 || response.status === 409) return { status: "unknown" };
+  if (!response.ok) return { status: "rejected", httpStatus: response.status };
+
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "id" in body && typeof body.id === "string" && body.id.trim()) {
+      return { status: "accepted", providerId: body.id };
+    }
+  } catch {
+    // Unknown body shape on 2xx
+  }
+  return { status: "unknown" };
+}
