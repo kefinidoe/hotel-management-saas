@@ -8,7 +8,7 @@ vi.mock("@prisma/client", async () => {
 });
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: mocks.transaction } }));
 vi.mock("@/lib/subscription-email/queue-payment", () => ({ queueManualPaymentNotice: mocks.queue }));
-import { activateManualSubscription, ManualPaymentConflictError, ManualSubscriptionIntegrityError, ManualSubscriptionNotFoundError } from "@/lib/activate-manual-subscription";
+import { activateManualSubscription, ManualPaymentConflictError, InvoiceSettlementConflictError, ManualSubscriptionIntegrityError, ManualSubscriptionNotFoundError } from "@/lib/activate-manual-subscription";
 import { manualSubscriptionPaymentSchema } from "@/lib/manual-subscription-payment";
 
 const now = new Date("2026-03-01T00:00:00Z");
@@ -41,7 +41,7 @@ describe("manual invoice settlement", () => {
   });
   it.each(["PAID", "VOID"])('refuses an invoice with status %s', async status => {
     mocks.invoiceFind.mockResolvedValue({ ...invoice(), status });
-    await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualPaymentConflictError);
+    await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(InvoiceSettlementConflictError);
     expect(mocks.invoiceUpdate).not.toHaveBeenCalled(); expect(mocks.subUpdate).not.toHaveBeenCalled();
   });
   it("rejects a cross-tenant/missing invoice", async () => {

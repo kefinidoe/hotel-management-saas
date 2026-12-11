@@ -6,6 +6,7 @@ import { assertInvoiceRowsSafe, generateNextInvoiceNumber, roundSubscriptionMone
 import { calculateManualPaymentPeriod, type ManualSubscriptionPayment } from "@/lib/manual-subscription-payment";
 
 export class ManualPaymentConflictError extends Error {}
+export class InvoiceSettlementConflictError extends Error {}
 export class ManualSubscriptionNotFoundError extends Error {}
 export class ManualActivationForbiddenError extends Error {}
 export class ManualSubscriptionIntegrityError extends Error {}
@@ -67,7 +68,7 @@ export async function activateManualSubscription(
       existingInvoice = await tx.subscriptionInvoice.findFirst({ where: { id: payment.invoiceId, hotelId, subscriptionId: current.id } });
       if (!existingInvoice) throw new ManualSubscriptionNotFoundError("Invoice not found for this subscription.");
       if (!["ISSUED", "PAST_DUE"].includes(existingInvoice.status) || existingInvoice.paymentReference || existingInvoice.paidAt || !existingInvoice.amountPaid.equals(0)) {
-        throw new ManualPaymentConflictError("Invoice is not an unpaid invoice available for settlement.");
+        throw new InvoiceSettlementConflictError("Invoice is not an unpaid invoice available for settlement. Refresh invoice history before retrying.");
       }
       if (existingInvoice.currency !== current.currency || existingInvoice.planId !== current.planId || existingInvoice.billingInterval !== current.billingInterval || !existingInvoice.amount.equals(amountDec.toFixed(2)) || !existingInvoice.amount.greaterThan(0)) {
         throw new ManualSubscriptionIntegrityError("Invoice amount, currency, plan, or billing interval no longer matches. Review before settlement.");

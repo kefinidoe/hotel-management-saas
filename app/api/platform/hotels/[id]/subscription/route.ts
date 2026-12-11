@@ -16,7 +16,7 @@ import { PlatformRole, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { hasMaxDecimalPlaces } from "@/lib/billing";
 import { manualSubscriptionPaymentSchema } from "@/lib/manual-subscription-payment";
-import { activateManualSubscription, ManualPaymentConflictError, ManualSubscriptionNotFoundError, ManualActivationForbiddenError, ManualSubscriptionIntegrityError } from "@/lib/activate-manual-subscription";
+import { activateManualSubscription, ManualPaymentConflictError, InvoiceSettlementConflictError, ManualSubscriptionNotFoundError, ManualActivationForbiddenError, ManualSubscriptionIntegrityError } from "@/lib/activate-manual-subscription";
 import { hotelStatusForSubscription, isKnownSubscriptionStatus } from "@/lib/platform-lifecycle";
 import { getBillingHistoryForHotel, issueSubscriptionInvoice, InvoiceIntegrityError, assertInvoiceRowsSafe } from "@/lib/subscription-invoices";
 
@@ -186,6 +186,7 @@ export async function PATCH(
       if (error instanceof ManualPaymentConflictError || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
         return NextResponse.json({ error: "DUPLICATE_PAYMENT_REFERENCE", message: "This payment reference has already been recorded." }, { status: 409 });
       }
+      if (error instanceof InvoiceSettlementConflictError) return NextResponse.json({ error: "INVOICE_NOT_AVAILABLE", message: error.message }, { status: 409 });
       if (error instanceof ManualSubscriptionNotFoundError) return NextResponse.json({ error: "NOT_FOUND", message: error.message }, { status: 404 });
       if (error instanceof ManualActivationForbiddenError) return NextResponse.json({ error: "FORBIDDEN", message: error.message }, { status: 403 });
       if (error instanceof ManualSubscriptionIntegrityError || error instanceof InvoiceIntegrityError) return NextResponse.json({ error: "SUBSCRIPTION_REVIEW_REQUIRED", message: error.message }, { status: 409 });

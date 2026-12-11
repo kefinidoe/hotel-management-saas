@@ -1698,6 +1698,9 @@ export default function PlatformClient() {
                       <option value="">New paid receipt (does not settle an invoice)</option>
                       {hotelInvoices.filter((invoice: any) => invoice.source === "INVOICE" && ["ISSUED", "PAST_DUE"].includes(invoice.status)).map((invoice: any) => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} — {invoice.currency} {invoice.amount}</option>)}
                     </select>
+                    {manualInvoiceId && hotelInvoices.filter((invoice: any) => invoice.id === manualInvoiceId).map((invoice: any) => (
+                      <p key={invoice.id} className="mt-1 text-xs text-text-secondary">Invoice period: {invoice.periodStartsAt || "Unavailable"} to {invoice.periodEndsAt || "Unavailable"}</p>
+                    ))}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-text-primary mb-1">
