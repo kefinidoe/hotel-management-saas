@@ -59,6 +59,18 @@ describe("manual invoice settlement", () => {
     await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualSubscriptionIntegrityError);
     expect(mocks.subUpdate).not.toHaveBeenCalled();
   });
+  it("rejects a paid-period overlap even when the previous period has already expired", async () => {
+    mocks.subFind.mockResolvedValue({ ...subscription(), currentPeriodEndsAt: new Date("2026-02-15Z") });
+    mocks.invoiceFind.mockResolvedValue({ ...invoice(), periodStartsAt: new Date("2026-02-01Z"), periodEndsAt: new Date("2026-04-01Z") });
+    await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualSubscriptionIntegrityError);
+    expect(mocks.subUpdate).not.toHaveBeenCalled(); expect(mocks.invoiceUpdate).not.toHaveBeenCalled(); expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("permits a non-overlapping invoice period that starts after expired coverage", async () => {
+    mocks.subFind.mockResolvedValue({ ...subscription(), currentPeriodEndsAt: new Date("2026-02-15Z") });
+    mocks.invoiceFind.mockResolvedValue({ ...invoice(), periodStartsAt: new Date("2026-02-20Z"), periodEndsAt: new Date("2026-04-01Z") });
+    await activateManualSubscription("h", admin, input, now);
+    expect(mocks.subUpdate).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({currentPeriodStartsAt:new Date("2026-02-20Z"),currentPeriodEndsAt:new Date("2026-04-01Z")})}));
+  });
   it.each([{ isActive: false, platformRole: "PLATFORM_BILLING" }, { isActive: true, platformRole: "PLATFORM_SUPPORT" }, { isActive: true, platformRole: null }])("rejects an inactive or changed actor %o", async actor => {
     mocks.query.mockImplementation(async (parts: TemplateStringsArray) => parts.join("").includes('FROM "User"') ? [actor] : []);
     await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualActivationForbiddenError);

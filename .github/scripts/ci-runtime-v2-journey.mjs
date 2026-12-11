@@ -82,13 +82,20 @@ try {
   for (const sql of ['SELECT id FROM public."_prisma_migrations" LIMIT 1','SELECT * FROM public."FolioCorrectionCapacity" LIMIT 1','DELETE FROM public."AuditLog"']) {
     let denied=false; try{await runtime.query(sql)}catch(error){denied=error.code==='42501'} assert(denied,'Expected a runtime privilege denial');
   }
-  // Deliberate negative security test: the shared runtime can still fabricate
-  // an audit actor. Keep the insert rollback-only and never claim provenance.
+  // Deliberate negative security test: a shared runtime can directly alter a
+  // paid invoice and fabricate another actor's audit. This is a privilege
+  // boundary demonstration, not evidence of an exposed HTTP endpoint. Both
+  // statements use fictional data and must always be rolled back.
   await runtime.query('BEGIN');
-  try { await runtime.query('INSERT INTO public."AuditLog" (id,"hotelId","userId",action,entity,"entityId","createdAt") VALUES ($1,$2,$3,$4,$5,$6,now())',[randomUUID(),h1,owner,'CI_FABRICATED_ACTOR','Subscription',h1]); }
-  finally { await runtime.query('ROLLBACK'); }
+  try {
+    const altered=await runtime.query('UPDATE public."SubscriptionInvoice" SET amount=1, "amountPaid"=1 WHERE id=$1 RETURNING amount',[payment.invoiceId]);
+    assert(altered.rowCount===1 && Number(altered.rows[0].amount)===1,'Expected direct financial mutation to succeed in unsafe candidate');
+    await runtime.query('INSERT INTO public."AuditLog" (id,"hotelId","userId",action,entity,"entityId","createdAt") VALUES ($1,$2,$3,$4,$5,$6,now())',[randomUUID(),h1,owner,'CI_FABRICATED_ACTOR','Subscription',h1]);
+  } finally { await runtime.query('ROLLBACK'); }
+  const restored=await db.query('SELECT amount::text AS amount FROM public."SubscriptionInvoice" WHERE id=$1',[payment.invoiceId]);
+  assert(Number(restored.rows[0].amount)===3500,'Unsafe probe did not roll back');
   console.log('PASS: selected runtime login, npm startup, real HTTP authentication/tenant checks, manual payment and delivery-disabled scheduler.');
-  console.log('BLOCKED: runtime can fabricate an audit actor; tenant isolation remains app-enforced; rollout is not approved.');
+  console.log('BLOCKED: runtime can change a financial record and fabricate an audit actor; tenant isolation remains app-enforced; rollout is not approved.');
 } finally {
   for(const child of children) { try {process.kill(-child.pid,'SIGTERM')} catch {} }
   await Promise.all(children.map(child=>new Promise(resolve=>{if(child.exitCode!==null)return resolve();child.once('exit',resolve);setTimeout(resolve,3000).unref()})));

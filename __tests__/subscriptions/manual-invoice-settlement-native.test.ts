@@ -67,6 +67,15 @@ describe.skipIf(!enabled)("invoice settlement on disposable migrated PostgreSQL"
     expect((await db.subscriptionInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).status).toBe("ISSUED");
     expect(await db.auditLog.count({ where: { hotelId: hotel.id, entityId: sub.id } })).toBe(0);
   }, 30000);
+  it("rejects overlap with expired coverage without changing records", async () => {
+    const { hotel, user, sub, invoice } = await fixture();
+    await db.subscription.update({where:{id:sub.id},data:{currentPeriodEndsAt:new Date("2026-12-15Z")}});
+    await db.subscriptionInvoice.update({where:{id:invoice.id},data:{periodStartsAt:new Date("2026-12-01Z"),periodEndsAt:new Date("2027-02-01Z")}});
+    await expect(settle(hotel.id, {userId:user.id,platformRole:"PLATFORM_BILLING"}, request(invoice.id,`O-${randomUUID()}`),now)).rejects.toThrow(/period no longer matches/);
+    expect((await db.subscriptionInvoice.findUniqueOrThrow({where:{id:invoice.id}})).status).toBe("ISSUED");
+    expect((await db.subscription.findUniqueOrThrow({where:{id:sub.id}})).currentPeriodEndsAt).toEqual(new Date("2026-12-15Z"));
+    expect(await db.auditLog.count({where:{hotelId:hotel.id,entityId:sub.id}})).toBe(0);
+  }, 30000);
   it("holds the actor row against concurrent role changes until settlement commits", async () => {
     const { hotel, user, invoice } = await fixture();
     let entered!: () => void, release!: () => void;

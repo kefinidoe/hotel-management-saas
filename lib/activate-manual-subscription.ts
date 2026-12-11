@@ -89,9 +89,11 @@ export async function activateManualSubscription(
       const currentEnd = current.currentPeriodEndsAt?.getTime();
       const currentStart = current.currentPeriodStartsAt.getTime();
       const today = now.getTime();
-      // Never extend twice, cover a gap, or retroactively reset the invoice's
-      // contractual period. Cases requiring adjustment need manual review.
+      // Never double-cover a paid period. A future period must start exactly
+      // when current coverage ends; after a lapse a new period may start later
+      // than the expired end, but may not overlap it or begin in the future.
       if (![start, end, currentStart, today].every(Number.isFinite) || (currentEnd !== undefined && !Number.isFinite(currentEnd)) || start >= end || end <= today ||
+          (currentEnd !== undefined && start < currentEnd) ||
           (currentEnd !== undefined && currentEnd > today ? currentEnd !== start : start > today)) {
         throw new ManualSubscriptionIntegrityError("Invoice period no longer matches the subscription. Review before settlement.");
       }
