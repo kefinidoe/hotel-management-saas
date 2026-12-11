@@ -23,7 +23,7 @@ if (skipped.length) {
   for (const test of skipped) console.log(`  ${test.file}: ${test.fullName} [${test.status}]`);
 } else console.log("Skipped tests: none");
 const required = [
-  ["__tests__/subscriptions/manual-invoice-settlement-native.test.ts", 2],
+  ["__tests__/subscriptions/manual-invoice-settlement-native.test.ts", 4],
   ["__tests__/security/auth-rate-limit.integration.test.ts", 14],
   ["__tests__/scripts/cleanup-disposable.integration.test.ts", 5],
   ["__tests__/scripts/migration-evidence-tools.test.ts", null],

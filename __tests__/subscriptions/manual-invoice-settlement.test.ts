@@ -8,7 +8,7 @@ vi.mock("@prisma/client", async () => {
 });
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: mocks.transaction } }));
 vi.mock("@/lib/subscription-email/queue-payment", () => ({ queueManualPaymentNotice: mocks.queue }));
-import { activateManualSubscription, ManualPaymentConflictError, InvoiceSettlementConflictError, ManualSubscriptionIntegrityError, ManualSubscriptionNotFoundError } from "@/lib/activate-manual-subscription";
+import { activateManualSubscription, ManualPaymentConflictError, InvoiceSettlementConflictError, ManualActivationForbiddenError, ManualSubscriptionIntegrityError, ManualSubscriptionNotFoundError } from "@/lib/activate-manual-subscription";
 import { manualSubscriptionPaymentSchema } from "@/lib/manual-subscription-payment";
 
 const now = new Date("2026-03-01T00:00:00Z");
@@ -18,7 +18,7 @@ const subscription = () => ({ id: "s", hotelId: "h", planId: "BAND_1_10", billin
 const invoice = () => ({ id: "i", hotelId: "h", subscriptionId: "s", invoiceNumber: "INV-1", status: "ISSUED", amount: new Decimal(3500), amountPaid: new Decimal(0), paymentReference: null, paidAt: null, planId: "BAND_1_10", billingInterval: "MONTHLY", currency: "KES", periodStartsAt: new Date("2026-04-01Z"), periodEndsAt: new Date("2026-05-01Z") });
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.query.mockImplementation(async (parts: TemplateStringsArray) => parts.join("").includes("SELECT EXISTS") ? [{ duplicate: false }] : []);
+  mocks.query.mockImplementation(async (parts: TemplateStringsArray) => parts.join("").includes('FROM "User"') ? [{ isActive: true, platformRole: "PLATFORM_BILLING" }] : parts.join("").includes("SELECT EXISTS") ? [{ duplicate: false }] : []);
   mocks.hotelFind.mockResolvedValue({ status: "ACTIVE" }); mocks.subFind.mockResolvedValue(subscription()); mocks.invoiceFind.mockResolvedValue(invoice());
   mocks.subUpdate.mockImplementation(async ({ data }) => ({ ...subscription(), ...data }));
   mocks.invoiceUpdate.mockImplementation(async ({ data }) => ({ ...invoice(), ...data }));
@@ -59,8 +59,18 @@ describe("manual invoice settlement", () => {
     await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualSubscriptionIntegrityError);
     expect(mocks.subUpdate).not.toHaveBeenCalled();
   });
+  it.each([{ isActive: false, platformRole: "PLATFORM_BILLING" }, { isActive: true, platformRole: "PLATFORM_SUPPORT" }, { isActive: true, platformRole: null }])("rejects an inactive or changed actor %o", async actor => {
+    mocks.query.mockImplementation(async (parts: TemplateStringsArray) => parts.join("").includes('FROM "User"') ? [actor] : []);
+    await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualActivationForbiddenError);
+    expect(mocks.subUpdate).not.toHaveBeenCalled(); expect(mocks.invoiceUpdate).not.toHaveBeenCalled(); expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("rejects a missing actor", async () => {
+    mocks.query.mockResolvedValue([]);
+    await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualActivationForbiddenError);
+    expect(mocks.subUpdate).not.toHaveBeenCalled();
+  });
   it("rejects reused references before updating anything", async () => {
-    mocks.query.mockImplementation(async (parts: TemplateStringsArray) => parts.join("").includes("SELECT EXISTS") ? [{ duplicate: true }] : []);
+    mocks.query.mockImplementation(async (parts: TemplateStringsArray) => parts.join("").includes('FROM "User"') ? [{ isActive: true, platformRole: "PLATFORM_BILLING" }] : parts.join("").includes("SELECT EXISTS") ? [{ duplicate: true }] : []);
     await expect(activateManualSubscription("h", admin, input, now)).rejects.toBeInstanceOf(ManualPaymentConflictError);
     expect(mocks.subUpdate).not.toHaveBeenCalled();
   });

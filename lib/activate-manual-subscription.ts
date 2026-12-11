@@ -21,6 +21,17 @@ export async function activateManualSubscription(
   now = new Date(),
 ) {
   return prisma.$transaction(async (tx) => {
+    // Recheck and hold the authenticated actor's current account/role while
+    // recording payment. This narrows role-revocation races; the shared DB
+    // identity still does not independently authenticate an end user.
+    const actors = await tx.$queryRaw<Array<{ isActive: boolean; platformRole: string | null }>>`
+      SELECT "isActive", "platformRole"::text AS "platformRole" FROM "User"
+      WHERE id = ${admin.userId} FOR SHARE
+    `;
+    const actor = actors[0];
+    if (!actor?.isActive || actor.platformRole !== admin.platformRole || !["PLATFORM_SUPER_ADMIN", "PLATFORM_BILLING", "PLATFORM_SUPPORT"].includes(actor.platformRole)) {
+      throw new ManualActivationForbiddenError("Your platform permissions changed. Sign in again and review the payment before retrying.");
+    }
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('subscription-manual-payment'))::text AS locked`;
     const duplicate = await tx.$queryRaw<Array<{ duplicate: boolean }>>`
       SELECT EXISTS (
