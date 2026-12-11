@@ -29,7 +29,7 @@ const request = (value: unknown) => new Request("https://example.test/api/platfo
 beforeEach(() => {
   vi.resetAllMocks();
   state.admin.mockResolvedValue({ userId: "admin-a", platformRole: "PLATFORM_SUPER_ADMIN" });
-  state.query.mockImplementation(async (strings: TemplateStringsArray) => strings.join("").includes("SELECT EXISTS") ? [{ duplicate: false }] : []);
+  state.query.mockImplementation(async (strings: TemplateStringsArray) => strings.join("").includes('FROM "User"') ? [{ isActive: true, platformRole: "PLATFORM_SUPER_ADMIN" }] : strings.join("").includes("SELECT EXISTS") ? [{ duplicate: false }] : []);
   state.find.mockResolvedValue({
     id: "sub-a",
     hotelId: "hotel-a",
@@ -109,10 +109,10 @@ describe("manual payment subscription action", () => {
   });
 
   it("returns 409 for a previously redeemed normalized reference without updating", async () => {
-    state.query.mockImplementation(async (strings: TemplateStringsArray) => strings.join("").includes("SELECT EXISTS") ? [{ duplicate: true }] : []);
+    state.query.mockImplementation(async (strings: TemplateStringsArray) => strings.join("").includes('FROM "User"') ? [{ isActive: true, platformRole: "PLATFORM_SUPER_ADMIN" }] : strings.join("").includes("SELECT EXISTS") ? [{ duplicate: true }] : []);
     const response = await PATCH(request(input), params);
     expect(response.status).toBe(409);
-    expect(state.query.mock.calls[1][1]).toBe("SJK89L2M1P");
+    expect(state.query.mock.calls.find(call => call[0].join("").includes("SELECT EXISTS"))?.[1]).toBe("SJK89L2M1P");
     expect(state.update).not.toHaveBeenCalled();
     expect(state.invoiceCreate).not.toHaveBeenCalled();
     expect(state.audit).not.toHaveBeenCalled();
@@ -132,6 +132,7 @@ describe("manual payment subscription action", () => {
   });
   it("prevents non-super-admin reactivation of a cancelled hotel", async () => {
     state.admin.mockResolvedValue({ userId: "support", platformRole: "PLATFORM_SUPPORT" });
+    state.query.mockImplementation(async (strings: TemplateStringsArray) => strings.join("").includes('FROM "User"') ? [{ isActive: true, platformRole: "PLATFORM_SUPPORT" }] : strings.join("").includes("SELECT EXISTS") ? [{ duplicate: false }] : []);
     state.hotelFind.mockResolvedValue({ status: "CANCELLED" });
     const response = await PATCH(request(input), params);
     expect(response.status).toBe(403);

@@ -7,9 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // This test is run only by the Linux CI job after it creates and positively
 // identifies its own disposable PostgreSQL cluster. It never uses ambient URLs.
 const enabled = process.env.SAAS_CI_INVOICE_SETTLEMENT === "1";
-const state = vi.hoisted(() => ({ db: null as any, failQueue: false }));
+const state = vi.hoisted(() => ({ db: null as any, failQueue: false, queueGate: null as Promise<void> | null, queueStarted: null as (() => void) | null }));
 vi.mock("@/lib/prisma", () => ({ prisma: state.db }));
-vi.mock("@/lib/subscription-email/queue-payment", () => ({ queueManualPaymentNotice: async () => { if (state.failQueue) throw new Error("simulated outbox failure"); } }));
+vi.mock("@/lib/subscription-email/queue-payment", () => ({ queueManualPaymentNotice: async () => { if (state.failQueue) throw new Error("simulated outbox failure"); state.queueStarted?.(); if (state.queueGate) await state.queueGate; } }));
 let db: PrismaClient;
 let settle: typeof import("@/lib/activate-manual-subscription").activateManualSubscription;
 const now = new Date("2027-01-01T00:00:00Z");
@@ -60,4 +60,33 @@ describe.skipIf(!enabled)("invoice settlement on disposable migrated PostgreSQL"
     expect((await db.subscription.findUniqueOrThrow({ where: { id: sub.id } })).currentPeriodEndsAt).toEqual(new Date("2027-02-01Z"));
     expect(await db.auditLog.count({ where: { hotelId: hotel.id, entity: "Subscription", entityId: sub.id } })).toBe(0);
   }, 30000);
+  it("refuses an actor whose account was deactivated before settlement", async () => {
+    const { hotel, user, sub, invoice } = await fixture();
+    await db.user.update({ where: { id: user.id }, data: { isActive: false } });
+    await expect(settle(hotel.id, { userId: user.id, platformRole: "PLATFORM_BILLING" }, request(invoice.id, `D-${randomUUID()}`), now)).rejects.toThrow(/permissions changed/);
+    expect((await db.subscriptionInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).status).toBe("ISSUED");
+    expect(await db.auditLog.count({ where: { hotelId: hotel.id, entityId: sub.id } })).toBe(0);
+  }, 30000);
+  it("holds the actor row against concurrent role changes until settlement commits", async () => {
+    const { hotel, user, invoice } = await fixture();
+    let entered!: () => void, release!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    state.queueStarted = entered;
+    state.queueGate = new Promise<void>(resolve => { release = resolve; });
+    const payment = settle(hotel.id, { userId: user.id, platformRole: "PLATFORM_BILLING" }, request(invoice.id, `L-${randomUUID()}`), now);
+    try {
+      await started;
+      const revoke = db.$transaction(async tx => {
+        await tx.$executeRaw`SET LOCAL lock_timeout = '300ms'`;
+        await tx.user.update({ where: { id: user.id }, data: { isActive: false } });
+      });
+      await expect(revoke).rejects.toThrow();
+    } finally {
+      release(); state.queueGate = null; state.queueStarted = null;
+      await payment;
+    }
+    await db.user.update({ where: { id: user.id }, data: { isActive: false } });
+    expect((await db.subscriptionInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).status).toBe("PAID");
+  }, 30000);
+
 });
