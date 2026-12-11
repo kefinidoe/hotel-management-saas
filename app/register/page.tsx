@@ -174,11 +174,17 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <div className="mt-6 text-center text-xs text-text-secondary border-t border-border pt-4">
-          Already using {PRODUCT_NAME}?{" "}
-          <Link href="/login" className="text-primary-700 hover:underline font-medium">
-            Sign in
-          </Link>
+        <div className="mt-6 space-y-2 text-center text-xs text-text-secondary border-t border-border pt-4">
+          <p>
+            Already using {PRODUCT_NAME}?{" "}
+            <Link href="/login" className="text-primary-700 hover:underline font-medium">
+              Sign in
+            </Link>
+          </p>
+          <p className="text-text-muted">
+            <Link href="/terms" className="hover:underline">Terms of Service</Link>{" · "}
+            <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+          </p>
         </div>
       </div>
       </div>

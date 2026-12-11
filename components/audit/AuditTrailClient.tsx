@@ -27,6 +27,7 @@ const ACTION_LABELS: Record<string, string> = {
   HOTEL_SETTINGS_UPDATED: "Hotel settings changed",
   SUBSCRIPTION_UPDATED: "Subscription changed",
   INVITATION_SENT: "Invitation sent",
+  PASSWORD_RESET_COMPLETED: "Password reset completed",
 };
 
 function label(action: string): string {
