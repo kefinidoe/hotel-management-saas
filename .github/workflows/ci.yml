@@ -159,6 +159,9 @@ jobs:
             cp -n node_modules/.prisma/client/libquery_engine-debian-openssl-3.0.x.so.node "$engine"
           fi
           echo '077e86821d96c3225ec75c4e2172822f8969cd4f720942f944bc853ea1b77f9f  '"$engine" | sha256sum --check
+      - name: Rehearse candidate runtime role with real app and scheduler
+        working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
+        run: bash .github/scripts/ci-runtime-v2-journey.sh
       - name: Invoice settlement against the marked migrated PostgreSQL cluster
         working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
         env:
