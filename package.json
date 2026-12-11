@@ -50,7 +50,8 @@
     "finance:runtime-role-check": "node scripts/finance-runtime-role-check.mjs",
     "finance:history-assessment": "node scripts/financial-history-assessment.mjs",
     "finance:compare-evidence": "node scripts/reconcile-financial-evidence.mjs",
-    "finance:history-inventory": "node scripts/financial-history-inventory.mjs"
+    "finance:history-inventory": "node scripts/financial-history-inventory.mjs",
+    "finance:writer-inventory": "node scripts/financial-writer-inventory.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
