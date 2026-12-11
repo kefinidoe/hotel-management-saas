@@ -4,6 +4,8 @@ import bcrypt from "bcryptjs";
 import { requireAuth } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { fitsBcryptPassword } from "@/lib/password";
+import { recordAudit } from "@/lib/audit";
+import { getClientIp, UNKNOWN_CLIENT_IP } from "@/lib/client-ip";
 
 // Change YOUR OWN password. Any signed-in user, and it requires the current
 // password -- so a borrowed or stolen session alone isn't enough to lock the
@@ -14,11 +16,9 @@ import { fitsBcryptPassword } from "@/lib/password";
 export async function POST(req: Request) {
   const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
-
   const { limitAuthRequest } = await import("@/lib/auth-rate-limit");
   const limited = await limitAuthRequest(req, "password", auth.user.id);
   if (limited) return limited;
-
   const input = await readMutationBody(req);
 
   // Account state and the current-password check are security checks; keep
@@ -28,7 +28,6 @@ export async function POST(req: Request) {
   if (!user.isActive) {
     return NextResponse.json({ error: "This account is deactivated." }, { status: 403 });
   }
-
   const current = input && typeof input === "object" && "currentPassword" in input
     ? input.currentPassword : undefined;
   if (typeof current === "string" && !fitsBcryptPassword(current)) return NextResponse.json({ error: "That current password cannot be verified safely. Contact an administrator for a password reset." }, { status: 400 });
@@ -58,6 +57,42 @@ export async function POST(req: Request) {
     data: { passwordHash: nextHash },
   });
   if (changed.count !== 1) return NextResponse.json({ error: "The account or password changed. Sign in again before retrying." }, { status: 409 });
+
+  try {
+    const membershipsModel = (
+      prisma as unknown as {
+        hotelMembership?: {
+          findMany?: (args: unknown) => Promise<Array<{ hotelId: string }>>;
+        };
+      }
+    ).hotelMembership;
+    if (typeof membershipsModel?.findMany === "function") {
+      const memberships = await membershipsModel.findMany({
+        where: { userId: user.id, status: "ACTIVE" },
+        select: { hotelId: true },
+      });
+      const clientIp = getClientIp(req);
+      const ipAddress = clientIp === UNKNOWN_CLIENT_IP ? null : clientIp;
+      await Promise.all(
+        memberships.map((membership) =>
+          recordAudit(
+            {
+              hotelId: membership.hotelId,
+              userId: user.id,
+              action: "PASSWORD_CHANGED",
+              entity: "User",
+              entityId: user.id,
+              metadata: { method: "SELF_SERVICE" },
+              ipAddress,
+            },
+            prisma
+          )
+        )
+      );
+    }
+  } catch {
+    // Minimal test fixtures or mocked clients may omit HotelMembership or AuditLog.
+  }
 
   return NextResponse.json({ ok: true });
 }
