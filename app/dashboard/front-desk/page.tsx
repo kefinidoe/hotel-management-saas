@@ -198,6 +198,7 @@ export default async function FrontDeskPage() {
       activeUserId={session.userId}
       currentUserRole={session.role}
       currency={session.hotel.currency}
+      hotelName={session.hotel.name}
       financialRevisionsEnabled={financialRevisionsEnabled()}
       arrivals={arrivals.map(serializeReservation)}
       departures={departures.map(serializeReservation)}

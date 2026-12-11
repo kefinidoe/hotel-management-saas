@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Printer, X } from "lucide-react";
+import { Download, Printer, X } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { downloadFolioStatementPdf } from "@/lib/receipt-pdf";
 import StatusBadge from "@/components/ui/StatusBadge";
 import Decimal from "decimal.js";
 import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
@@ -155,6 +157,9 @@ function money(value: number) {
 
 export default function FolioModal({
   currency = "currency unavailable",
+  hotelName,
+  reservationCode,
+  roomNumbers,
   activeTenantId,
   activeUserId,
   folioId,
@@ -167,6 +172,9 @@ export default function FolioModal({
   onDone,
 }: {
   currency?: string;
+  hotelName?: string;
+  reservationCode?: string | null;
+  roomNumbers?: string | null;
   activeTenantId: string;
   activeUserId: string;
   folioId: string;
@@ -188,6 +196,7 @@ export default function FolioModal({
   const [error, setError] = useState<string | null>(null);
   const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [loadingFolio, setLoadingFolio] = useState(true);
   const [folioLoadAttempt, setFolioLoadAttempt] = useState(0);
   const [pendingAttempt, setPendingAttempt] = useState<PendingPaymentAttempt | null>(null);
@@ -582,6 +591,33 @@ export default function FolioModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [loading, onClose, pendingAttempt, activeTenantId, activeUserId]);
 
+  async function handleDownloadPdf() {
+    if (!folio || downloadingPdf) return;
+    setDownloadingPdf(true);
+    setError(null);
+    try {
+      await downloadFolioStatementPdf({
+        hotelName,
+        folioId: folio.id,
+        guestName: folio.guestName,
+        isClosed: folio.isClosed,
+        reservationCode,
+        roomNumbers,
+        items: folio.items,
+        payments: folio.payments,
+        required: folio.required,
+        paid: folio.paid,
+        balance: folio.balance,
+      });
+    } catch {
+      if (contextIsCurrent()) {
+        setError("Could not generate the PDF statement. You can still use Print Statement.");
+      }
+    } finally {
+      if (contextIsCurrent()) setDownloadingPdf(false);
+    }
+  }
+
   const pendingAttemptTenantMismatch = Boolean(
     pendingAttempt && (pendingAttempt.hotelId !== activeTenantId || pendingAttempt.actorId !== activeUserId),
   );
@@ -596,8 +632,13 @@ export default function FolioModal({
       >
         {/* Print-only luxury masthead (no duplicate line items) */}
         <div className="print-only mb-5 border-b-2 border-accent-500 bg-navy px-5 py-4 text-white rounded-t-card">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent-300">Guest Folio Statement</p>
-          <p className="mt-1 font-mono text-xs text-white/80">Folio Ref: {folioId}</p>
+          <p className="text-sm font-bold uppercase tracking-[0.14em] text-white">{(hotelName || PRODUCT_NAME).trim() || PRODUCT_NAME}</p>
+          <p className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-accent-300">Guest Folio Statement</p>
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-xs text-white/85">
+            <span>Folio Ref: {folioId}</span>
+            {reservationCode && <span>Reservation: {reservationCode}</span>}
+            {roomNumbers && <span>Room: {roomNumbers}</span>}
+          </div>
         </div>
         <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-border">
           <div>
@@ -613,15 +654,27 @@ export default function FolioModal({
           </div>
           <div className="flex items-center gap-1.5 no-print">
             {folio && (
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="btn-secondary px-2.5 py-1.5 text-xs"
-                title="Print folio statement (A4)"
-              >
-                <Printer size={14} />
-                Print Statement
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  disabled={downloadingPdf}
+                  className="btn-secondary px-2.5 py-1.5 text-xs disabled:opacity-50"
+                  title="Download Guest Folio Statement (PDF)"
+                >
+                  <Download size={14} />
+                  {downloadingPdf ? "Generating..." : "Download PDF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="btn-secondary px-2.5 py-1.5 text-xs"
+                  title="Print folio statement (A4)"
+                >
+                  <Printer size={14} />
+                  Print Statement
+                </button>
+              </>
             )}
             <button
               type="button"
