@@ -42,6 +42,18 @@ describe("recipe UI safety", () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: "POST", headers: { "x-expected-hotel-id": "hotel-a", "x-expected-actor-id": "manager-a" } });
   });
+  it("links a standalone product as one portion of the selected inventory quantity", async () => {
+    fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json([{ name: "Drinks", items: [{ id: "soda", name: "Soda" }] }])).mockResolvedValueOnce(json({ id: "link" })).mockResolvedValueOnce(json([]));
+    setup(); await screen.findByText(/No recipes yet/); fireEvent.click(screen.getByRole("button", { name: "Link Stock Product" }));
+    await screen.findByRole("option", { name: "Drinks — Soda" });
+    const selects = screen.getAllByRole("combobox");
+    fireEvent.change(selects[0], { target: { value: "soda" } });
+    fireEvent.change(selects[1], { target: { value: "item" } });
+    fireEvent.click(screen.getByRole("button", { name: "Link Product" }));
+    await screen.findByRole("button", { name: "Link Stock Product" });
+    const options = fetchMock.mock.calls[2][1];
+    expect(JSON.parse(options.body)).toEqual({ menuItemId: "soda", portions: 1, ingredients: [{ inventoryItemId: "item", quantity: 1 }] });
+  });
   it("shows menu read failure rather than a blank selectable menu", async () => {
     fetchMock.mockResolvedValueOnce(json([recipe])).mockResolvedValueOnce(json({ error: "Bad" }, 500));
     setup(); await screen.findByText("Rice (inactive)"); fireEvent.click(screen.getByRole("button", { name: "Create Recipe" }));

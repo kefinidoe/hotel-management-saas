@@ -14,17 +14,19 @@ export default function CreateRecipeModal({
   actorId,
   onClose,
   onCreated,
+  mode = "recipe",
 }: {
   inventoryItems: InventoryItemRow[];
   hotelId: string;
   actorId: string;
   onClose: () => void;
   onCreated: () => void;
+  mode?: "recipe" | "product";
 }) {
   const [menuItems, setMenuItems] = useState<MenuItemOption[]>([]);
   const [menuItemId, setMenuItemId] = useState("");
   const [portions, setPortions] = useState("1");
-  const [rows, setRows] = useState<IngredientRow[]>([{ inventoryItemId: "", quantity: "" }]);
+  const [rows, setRows] = useState<IngredientRow[]>([{ inventoryItemId: "", quantity: mode === "product" ? "1" : "" }]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -65,7 +67,7 @@ export default function CreateRecipeModal({
       .filter((r) => r.inventoryItemId && r.quantity)
       .map((r) => ({ inventoryItemId: r.inventoryItemId, quantity: Number(r.quantity) }));
     if (!menuItemId || ingredients.length === 0) {
-      setError("Pick a menu item and at least one ingredient.");
+      setError(mode === "product" ? "Select a menu item and a stock item with a quantity per sale." : "Pick a menu item and at least one ingredient.");
       return;
     }
     inFlight.current = true;
@@ -91,7 +93,7 @@ export default function CreateRecipeModal({
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
       <div role="dialog" aria-modal="true" className="card w-full max-w-lg max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
-          <h2>Create Recipe</h2>
+          <h2>{mode === "product" ? "Link Stock Product" : "Create Recipe"}</h2>
           <button onClick={onClose} className="text-text-secondary hover:text-text-primary">
             <X size={18} />
           </button>
@@ -118,7 +120,7 @@ export default function CreateRecipeModal({
             </select>
           </div>
 
-          <div>
+          {mode === "recipe" && <div>
             <label className="text-xs text-text-secondary">This ingredient list makes how many portions?</label>
             <input
               type="number"
@@ -127,14 +129,14 @@ export default function CreateRecipeModal({
               onChange={(e) => setPortions(e.target.value)}
               className="w-full rounded-control border border-border px-3 py-2 text-sm"
             />
-          </div>
+          </div>}
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs text-text-secondary">Ingredients</label>
-              <button type="button" onClick={addRow} className="text-primary-700 text-xs font-medium hover:underline">
+              <label className="text-xs text-text-secondary">{mode === "product" ? "Stock item and quantity per sale" : "Ingredients"}</label>
+              {mode === "recipe" && <button type="button" onClick={addRow} className="text-primary-700 text-xs font-medium hover:underline">
                 + Add Ingredient
-              </button>
+              </button>}
             </div>
             <div className="space-y-2">
               {rows.map((row, idx) => {
@@ -146,7 +148,7 @@ export default function CreateRecipeModal({
                       onChange={(e) => updateRow(idx, { inventoryItemId: e.target.value })}
                       className="flex-1 rounded-control border border-border px-2 py-2 text-sm"
                     >
-                      <option value="">Ingredient...</option>
+                      <option value="">{mode === "product" ? "Select stock item..." : "Ingredient..."}</option>
                       {inventoryItems.map((i) => (
                         <option key={i.id} value={i.id}>
                           {i.name}
@@ -162,15 +164,15 @@ export default function CreateRecipeModal({
                       placeholder={inv ? inv.unit : "qty"}
                       className="w-24 rounded-control border border-border px-2 py-2 text-sm"
                     />
-                    <button type="button" onClick={() => removeRow(idx)} className="text-danger">
+                    {mode === "recipe" && <button type="button" onClick={() => removeRow(idx)} className="text-danger" aria-label="Remove ingredient">
                       <Trash2 size={15} />
-                    </button>
+                    </button>}
                   </div>
                 );
               })}
             </div>
             <p className="text-xs text-text-muted mt-2">
-              Enter quantities in each ingredient’s base unit (g, ml, or pcs).
+              {mode === "product" ? "Quantity is deducted for each sale, in the item’s base unit (g, ml, or pcs). For one bottle tracked in pcs, enter 1." : "Enter quantities in each ingredient’s base unit (g, ml, or pcs)."}
             </p>
           </div>
 
@@ -179,7 +181,7 @@ export default function CreateRecipeModal({
               Cancel
             </button>
             <button type="submit" disabled={loading || uncertain || !!menuError} className="btn-primary flex-1">
-              {loading ? "Saving..." : "Create Recipe"}
+              {loading ? "Saving..." : mode === "product" ? "Link Product" : "Create Recipe"}
             </button>
           </div>
         </form>

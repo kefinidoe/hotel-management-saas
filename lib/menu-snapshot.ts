@@ -50,7 +50,7 @@ export async function loadMenuSnapshot(hotelId: string) {
       items: category.items.map((item) => {
         const matches = recipesByMenu.get(item.id) ?? [];
         const base = { id: item.id, name: item.name, price: Number(item.price) };
-        if (matches.length === 0) return { ...base, availablePortions: null };
+        if (matches.length === 0) return { ...base, availablePortions: 0, stockLinkMissing: true };
         if (matches.length !== 1 || matches[0].hotelId !== hotelId) return { ...base, availablePortions: 0 };
         const recipe = matches[0];
         const rows = ingredientsByRecipe.get(recipe.id) ?? [];

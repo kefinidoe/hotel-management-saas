@@ -206,6 +206,11 @@ describe("deductRecipeStock — multi-tenant isolation and stock deduction", () 
     ).rejects.toThrow(/hotel.*required/i);
   });
 
+  it("refuses an unlinked product rather than silently selling it without stock", async () => {
+    const tx = { $queryRaw: async (_query: unknown, id: string) => [{ id, stock: "50" }], recipe: { findMany: async () => [] } } as any;
+    await expect(deductRecipeStock(tx, [{ menuItemId: "soda", name: "Soda", unitPrice: 50, quantity: 1 }], "sale", "user-1", TEST_HOTEL_ID)).rejects.toThrow(/stock is not linked/i);
+  });
+
   it("rejects recipe referencing another hotel", async () => {
     const tx = {
       recipe: {
