@@ -182,6 +182,9 @@ jobs:
             node -e 'const r=require(process.argv[1]); for(const s of r.testResults || []) for(const t of s.assertionResults || []) if(t.status === "failed") console.log("::error::" + (t.fullName + " - " + (t.failureMessages || []).join(" ")).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A"));' "$RUNNER_TEMP/vitest-linux.json"
           fi
           test "$test_status" -eq 0 && test "$summary_status" -eq 0
+      - name: Browser workflow journey on a separate disposable migrated database
+        working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
+        run: bash .github/scripts/ci-workflow-browser.sh
       - name: Authenticated responsive visual audit on disposable hotel
         working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
         run: node scripts/ui-visual-audit.mjs
