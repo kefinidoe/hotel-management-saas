@@ -737,9 +737,14 @@ async function run() {
       await waitForText(session, "New Reservation");
       await fillField(session, "Full Name", fixtures.guest.name);
       await fillField(session, "Phone", fixtures.guest.phone);
-      const today = new Date();
-      const tomorrow = new Date(today.getTime() + 86_400_000);
-      await setDateField(session, "Check-in", today.toISOString().slice(0, 10));
+      // Reservation dates are calendar dates in the hotel's timezone, not the
+      // runner's UTC date (which differs after local midnight in Nairobi).
+      const timezone = dbQuery(`SELECT timezone FROM "Hotel" WHERE name='${fixtures.hotelA}'`);
+      if (!timezone) throw new Error("Hotel timezone unavailable");
+      const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const tomorrow = new Date(`${localDate}T00:00:00Z`);
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      await setDateField(session, "Check-in", localDate);
       await setDateField(session, "Check-out", tomorrow.toISOString().slice(0, 10));
       await clickInModal(session, "Create Reservation");
       await waitForText(session, fixtures.guest.name, 25_000);
