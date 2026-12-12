@@ -6,7 +6,9 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BedDouble,
+  ClipboardList,
   Clock,
+  FileText,
   LogIn,
   LogOut,
   Plus,
@@ -14,6 +16,10 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import {
+  downloadBookingConfirmationPdf,
+  downloadRegistrationCardPdf,
+} from "@/lib/receipt-pdf";
 import type { HotelRole, RoomStatus } from "@prisma/client";
 import CreateReservationModal from "@/components/reservations/CreateReservationModal";
 import FolioModal from "./FolioModal";
@@ -26,7 +32,16 @@ import { formatDisplayDate } from "@/lib/dates";
 type ResRow = {
   id: string;
   code: string;
+  status?: string | null;
   guestName: string;
+  guestPhone?: string | null;
+  guestEmail?: string | null;
+  guestIdNumber?: string | null;
+  guestNationality?: string | null;
+  guestVehicleRegistration?: string | null;
+  adults?: number | null;
+  children?: number | null;
+  reservationNotes?: string | null;
   checkInDate: string;
   checkOutDate: string;
   roomId: string;
@@ -194,6 +209,7 @@ export default function FrontDeskClient({
   const canManageStays = hasRole(currentUserRole, ROLE_GROUPS.GUEST_STAYS);
   const canOverrideBalance = hasRole(currentUserRole, ROLE_GROUPS.MANAGEMENT);
   const [error, setError] = useState<string | null>(null);
+  const [downloadingDocKey, setDownloadingDocKey] = useState<string | null>(null);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [checkInReservation, setCheckInReservation] = useState<ResRow | null>(null);
   const [extendReservation, setExtendReservation] = useState<ResRow | null>(null);
@@ -226,6 +242,72 @@ export default function FrontDeskClient({
 
   function refresh() {
     router.refresh();
+  }
+
+  async function handleDownloadDocument(
+    reservation: ResRow,
+    kind: "confirmation" | "registration"
+  ) {
+    const key = `${reservation.id}:${kind}`;
+    if (downloadingDocKey === key) return;
+    setDownloadingDocKey(key);
+    setError(null);
+    try {
+      if (kind === "confirmation") {
+        await downloadBookingConfirmationPdf({
+          hotelName,
+          reservationCode: reservation.code,
+          guestName: reservation.guestName,
+          guestPhone: reservation.guestPhone,
+          guestEmail: reservation.guestEmail,
+          status:
+            reservation.status ??
+            (activeTab === "inHouse" || activeTab === "departures"
+              ? "CHECKED_IN"
+              : "CONFIRMED"),
+          checkInDate: reservation.checkInDate,
+          checkOutDate: reservation.checkOutDate,
+          roomNumbers: reservation.roomNumbers,
+          adults: reservation.adults,
+          children: reservation.children,
+          currency,
+          pricingLines: reservation.pricingLines,
+          requiredAmount: reservation.requiredAmount,
+          paidAmount: reservation.paidAmount,
+          balance: reservation.balance,
+          notes: reservation.reservationNotes,
+        });
+      } else {
+        await downloadRegistrationCardPdf({
+          hotelName,
+          reservationCode: reservation.code,
+          guestName: reservation.guestName,
+          guestPhone: reservation.guestPhone,
+          guestEmail: reservation.guestEmail,
+          idNumber: reservation.guestIdNumber,
+          nationality: reservation.guestNationality,
+          vehicleRegistration: reservation.guestVehicleRegistration,
+          checkInDate: reservation.checkInDate,
+          checkOutDate: reservation.checkOutDate,
+          roomNumbers: reservation.roomNumbers,
+          adults: reservation.adults,
+          children: reservation.children,
+          currency,
+          requiredAmount: reservation.requiredAmount,
+          paidAmount: reservation.paidAmount,
+          balance: reservation.balance,
+          notes: reservation.reservationNotes,
+        });
+      }
+    } catch {
+      setError(
+        kind === "confirmation"
+          ? "Could not generate the booking confirmation PDF. Please try again."
+          : "Could not generate the guest registration card PDF. Please try again."
+      );
+    } finally {
+      setDownloadingDocKey((current) => (current === key ? null : current));
+    }
   }
 
   const tabs: Array<{
@@ -539,6 +621,36 @@ export default function FrontDeskClient({
                           setOpenFolio({ folioId, reservationId: r.id })
                         }
                       />
+                    )}
+                  </div>
+
+                  {/* Card Documents */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
+                    <button
+                      type="button"
+                      disabled={downloadingDocKey !== null}
+                      onClick={() => void handleDownloadDocument(r, "confirmation")}
+                      aria-label={`Confirmation PDF for ${r.guestName}`}
+                      className="btn-secondary flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap"
+                    >
+                      <FileText size={14} aria-hidden="true" />
+                      {downloadingDocKey === `${r.id}:confirmation`
+                        ? "Preparing..."
+                        : "Confirmation PDF"}
+                    </button>
+                    {activeTab !== "departures" && (
+                      <button
+                        type="button"
+                        disabled={downloadingDocKey !== null}
+                        onClick={() => void handleDownloadDocument(r, "registration")}
+                        aria-label={`Registration Card for ${r.guestName}`}
+                        className="btn-secondary flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap"
+                      >
+                        <ClipboardList size={14} aria-hidden="true" />
+                        {downloadingDocKey === `${r.id}:registration`
+                          ? "Preparing..."
+                          : "Registration Card"}
+                      </button>
                     )}
                   </div>
 

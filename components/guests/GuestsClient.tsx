@@ -3,7 +3,8 @@
 import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 import { useRef, useState } from "react";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
-import { Search, X, Archive, RotateCcw, Download, Pencil } from "lucide-react";
+import { Search, X, Archive, RotateCcw, Download, Pencil, FileText } from "lucide-react";
+import { downloadBookingConfirmationPdf } from "@/lib/receipt-pdf";
 import { ROOM_BLOCKING_RESERVATION_STATUSES } from "@/lib/reservation-status";
 import { formatDisplayDate } from "@/lib/dates";
 import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
@@ -175,6 +176,8 @@ export default function GuestsClient({
   const [editing, setEditing] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [downloadingConfirmationId, setDownloadingConfirmationId] = useState<string | null>(null);
+  const [documentError, setDocumentError] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<GuestProfileDraft>({
     fullName: "",
     phone: "",
@@ -284,6 +287,7 @@ export default function GuestsClient({
     setDetail(null);
     setEditing(false);
     setEditError(null);
+    setDocumentError(null);
     setDetailError(null);
     setDetailErrorStatus(null);
     setDetailRetryable(false);
@@ -324,6 +328,7 @@ export default function GuestsClient({
     setEditing(false);
     setSavingProfile(false);
     setEditError(null);
+    setDocumentError(null);
     setDetailLoading(false);
     setDetailError(null);
     setDetailErrorStatus(null);
@@ -344,6 +349,54 @@ export default function GuestsClient({
       notes: detail.notes ?? "",
     });
     setEditing(true);
+  }
+
+  async function handleDownloadStayConfirmation(
+    reservation: GuestDetail["reservations"][number]
+  ) {
+    if (!detail || downloadingConfirmationId === reservation.id) return;
+    setDownloadingConfirmationId(reservation.id);
+    setDocumentError(null);
+    try {
+      const start = new Date(reservation.checkInDate);
+      const end = new Date(reservation.checkOutDate);
+      const nights =
+        Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())
+          ? Math.max(
+              1,
+              Math.round(
+                (Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()) -
+                  Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())) /
+                  86_400_000
+              )
+            )
+          : 1;
+      const pricingLines = reservation.rooms.map((rm) => ({
+        label: `Room ${rm.roomNumber} - ${nights} night${nights === 1 ? "" : "s"}`,
+        amount: rm.rate * nights,
+      }));
+      const estimatedTotal = pricingLines.reduce((sum, item) => sum + item.amount, 0);
+      await downloadBookingConfirmationPdf({
+        hotelName,
+        reservationCode: reservation.code,
+        guestName: detail.fullName,
+        guestPhone: detail.phone,
+        guestEmail: detail.email,
+        status: reservation.status,
+        checkInDate: reservation.checkInDate,
+        checkOutDate: reservation.checkOutDate,
+        roomNumbers: reservation.rooms.map((rm) => rm.roomNumber).join(", "),
+        pricingLines,
+        requiredAmount: pricingLines.length > 0 ? estimatedTotal : null,
+        notes: detail.notes,
+      });
+    } catch {
+      setDocumentError("Could not generate the booking confirmation PDF. Please try again.");
+    } finally {
+      setDownloadingConfirmationId((current) =>
+        current === reservation.id ? null : current
+      );
+    }
   }
 
   async function saveGuestProfile(e: React.FormEvent) {
@@ -831,18 +884,38 @@ export default function GuestsClient({
 
                 <div>
                   <h3 className="mb-2">Stay History</h3>
+                  {documentError && (
+                    <p
+                      role="alert"
+                      className="mb-2 rounded-control border border-danger/20 bg-danger/5 px-3 py-2 text-xs text-danger"
+                    >
+                      {documentError}
+                    </p>
+                  )}
                   <div className="space-y-2">
                     {detail.reservations.map((r) => (
                       <div key={r.id} className="rounded-control border border-border px-3 py-2 text-sm">
-                        <div className="flex justify-between">
+                        <div className="flex justify-between gap-2">
                           <span className="font-medium">
                             {r.rooms.map((rr) => rr.roomNumber).join(", ")} — {r.code}
                           </span>
                           <span className="text-text-secondary">{r.status.replace("_", " ")}</span>
                         </div>
-                        <p className="mt-0.5 text-xs text-text-secondary">
-                          {formatDisplayDate(r.checkInDate)} – {formatDisplayDate(r.checkOutDate)}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs text-text-secondary">
+                            {formatDisplayDate(r.checkInDate)} – {formatDisplayDate(r.checkOutDate)}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={downloadingConfirmationId !== null}
+                            onClick={() => void handleDownloadStayConfirmation(r)}
+                            aria-label={`Confirmation PDF for ${r.code}`}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <FileText size={12} aria-hidden="true" />
+                            {downloadingConfirmationId === r.id ? "Preparing..." : "Confirmation PDF"}
+                          </button>
+                        </div>
                       </div>
                     ))}
                     {detail.reservations.length === 0 && (
