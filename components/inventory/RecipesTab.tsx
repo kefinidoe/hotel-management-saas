@@ -44,7 +44,7 @@ export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inven
 
   async function deleteRecipe(id: string, name: string) {
     if (removalInFlight.current || removing || removeError) return;
-    if (!confirm(`Delete the recipe for "${name}"? This only removes the ingredient list -- past sales and stock history are untouched.`)) return;
+    if (!confirm(`Delete the recipe for "${name}"? This removes the stock link. The menu item cannot be sold until it is linked again. Past sales and stock history are untouched.`)) return;
     removalInFlight.current = true;
     setRemoving(true);
     try {
@@ -60,7 +60,7 @@ export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inven
     <div>
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-text-secondary">
-          Link drinks and other standalone products to stock, or create a recipe for prepared items. Available portions reflect the latest loaded snapshot, not live stock. Costs use current inventory prices; currency provenance is not verified.
+          Link drinks and other standalone products to stock, or create a recipe for prepared items. Unlinked menu items cannot be sold. Available portions reflect the latest loaded snapshot, not live stock. Costs use current inventory prices; currency provenance is not verified.
         </p>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setCreateOpen("product")} className="btn-secondary shrink-0"><Plus size={16} /> Link Stock Product</button>

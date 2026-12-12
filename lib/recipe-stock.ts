@@ -6,6 +6,8 @@ import { lockRecipeMenus } from "@/lib/recipe-menu-lock";
 
 type TxClient = Prisma.TransactionClient;
 
+export class MissingStockLinkError extends Error {}
+
 /**
  * Deducts recipe ingredients for every cart line whose menu item has a
  * stock link (represented by a recipe). Every item must be linked before sale.
@@ -47,7 +49,7 @@ export async function deductRecipeStock(
   for (const line of lines) {
     if (!line.menuItemId) throw new Error("Every sold item must be linked to stock.");
     const recipe = recipeByMenuItemId.get(line.menuItemId);
-    if (!recipe) throw new Error(`Stock is not linked for "${line.name}". Ask a manager to link this item before selling.`);
+    if (!recipe) throw new MissingStockLinkError(`Stock is not linked for "${line.name}". Ask a manager to link this item before selling.`);
 
     if (recipe.hotelId !== cleanHotelId) {
       throw new Error("Cannot deduct recipe stock for a menu item from another hotel.");

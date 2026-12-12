@@ -221,6 +221,9 @@ function createFreshTestDB(): TestDB {
     ],
   });
 
+  db.inventoryItems.set("inv-a-soda", { id: "inv-a-soda", hotelId: "hotel-a", isActive: true, name: "Soda", currentStock: 100, unit: "pcs" });
+  db.recipes.set("recipe-soda", { id: "recipe-soda", hotelId: "hotel-a", menuItemId: "item-a-soda", portions: 1, ingredients: [{ hotelId: "hotel-a", inventoryItemId: "inv-a-soda", quantity: 1 }] });
+
   // Seed Hotel B
   db.hotels.set("hotel-b", { id: "hotel-b", name: "Hotel Bravo" });
   db.paymentMethods.set("pm-b-card", {
@@ -1434,6 +1437,31 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
       body: JSON.stringify(body),
     });
   }
+
+  it("deducts standalone soda for pay-now and room-charge, with safe replay", async () => {
+    const makePay = () => new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "soda-pay-key" }, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-soda", quantity: 2 }] }) });
+    expect((await payNowRoute(makePay())).status).toBe(201);
+    expect((await payNowRoute(makePay())).status).toBe(201);
+    expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(98);
+    const body = { folioId: seedRoomFolio(), items: [{ menuItemId: "item-a-soda", quantity: 3 }] };
+    expect((await chargeToRoomRoute(roomChargeRequest("soda-room-key", body))).status).toBe(201);
+    expect((await chargeToRoomRoute(roomChargeRequest("soda-room-key", body))).status).toBe(201);
+    expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(95);
+    expect(db.stockMovements.map(m => Number(m.quantity))).toEqual([-2, -3]);
+  });
+
+  it("rolls back both sale paths if a stock link is missing", async () => {
+    db.recipes.delete("recipe-soda");
+    const pay = new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "missing-soda-pay" }, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-soda", quantity: 1 }] }) });
+    const response = await payNowRoute(pay);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ outcome: "NOT_COMMITTED", code: "STOCK_LINK_REQUIRED" });
+    expect(db.payments.size).toBe(0); expect(db.folios.size).toBe(0);
+    const folioId = seedRoomFolio();
+    const room = await chargeToRoomRoute(roomChargeRequest("missing-soda-room", { folioId, items: [{ menuItemId: "item-a-soda", quantity: 1 }] }));
+    expect(room.status).toBe(400); expect(await room.json()).toMatchObject({ outcome: "NOT_COMMITTED" });
+    expect(db.orders.size).toBe(0); expect(db.folioItems.size).toBe(0); expect(db.stockMovements).toHaveLength(0);
+  });
 
   it("room charge replays the original Order without duplicate folio or stock writes", async () => {
     const folioId = seedRoomFolio();

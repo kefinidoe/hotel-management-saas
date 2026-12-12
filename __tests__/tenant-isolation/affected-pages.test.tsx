@@ -241,9 +241,11 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
 
   it("serializes the latest frozen full price and breakdown for arrivals", async () => {
     const now = new Date();
+    const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const arrivalDay = new Date(`${localDate}T12:00:00Z`);
     const row = {
-      ...reservation("hotel-a", "stay-a"), status: "CONFIRMED", checkInDate: now,
-      checkOutDate: new Date(now.getTime() + 86400000), folios: [],
+      ...reservation("hotel-a", "stay-a"), status: "CONFIRMED", checkInDate: arrivalDay,
+      checkOutDate: new Date(arrivalDay.getTime() + 86400000), folios: [],
       priceSnapshots: [{ grandTotal: 5500, breakdown: { lines: [
         { label: "Room 192", amount: 3500 },
         { label: "Bed & Breakfast", amount: 1500 },
@@ -259,9 +261,10 @@ describe("affected server pages (Prisma mocked; page functions executed)", () =>
   });
 
   it("displays discounts in older snapshots that omitted a discount line", async () => {
-    const now = new Date();
-    mocks.reservationFindMany.mockResolvedValue([{ ...reservation("hotel-a", "stay-a"), status: "CONFIRMED", checkInDate: now,
-      checkOutDate: new Date(now.getTime() + 86400000), folios: [],
+    const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const arrivalDay = new Date(`${localDate}T12:00:00Z`);
+    mocks.reservationFindMany.mockResolvedValue([{ ...reservation("hotel-a", "stay-a"), status: "CONFIRMED", checkInDate: arrivalDay,
+      checkOutDate: new Date(arrivalDay.getTime() + 86400000), folios: [],
       priceSnapshots: [{ grandTotal: 5000, discountTotal: 500, breakdown: { lines: [{ kind: "ROOM", label: "Room", amount: 5500 }] } }] }]);
     mocks.roomFindMany.mockResolvedValue([]);
     mocks.roomTypeFindMany.mockResolvedValue([]);

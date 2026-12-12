@@ -167,6 +167,9 @@ jobs:
         env:
           SAAS_CI_INVOICE_SETTLEMENT: "1"
         run: npx vitest run __tests__/subscriptions/manual-invoice-settlement-native.test.ts
+      - name: Standalone stock race on marked migrated PostgreSQL
+        working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
+        run: node --import tsx .github/scripts/ci-stock-native.ts
       - name: Full suite including real PostgreSQL tests
         working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
         env:
