@@ -737,9 +737,14 @@ async function run() {
       await waitForText(session, "New Reservation");
       await fillField(session, "Full Name", fixtures.guest.name);
       await fillField(session, "Phone", fixtures.guest.phone);
-      const today = new Date();
-      const tomorrow = new Date(today.getTime() + 86_400_000);
-      await setDateField(session, "Check-in", today.toISOString().slice(0, 10));
+      // Reservation dates are calendar dates in the hotel's timezone, not the
+      // runner's UTC date (which differs after local midnight in Nairobi).
+      const timezone = dbQuery(`SELECT timezone FROM "Hotel" WHERE name='${fixtures.hotelA}'`);
+      if (!timezone) throw new Error("Hotel timezone unavailable");
+      const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const tomorrow = new Date(`${localDate}T00:00:00Z`);
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      await setDateField(session, "Check-in", localDate);
       await setDateField(session, "Check-out", tomorrow.toISOString().slice(0, 10));
       await clickInModal(session, "Create Reservation");
       await waitForText(session, fixtures.guest.name, 25_000);
@@ -905,6 +910,8 @@ async function run() {
       await clickText(session, "Add Item");
       await fillSelector(session, 'input[placeholder="e.g. Maize Flour"]', fixtures.inventoryItem);
       await fillSelector(session, 'input[placeholder="e.g. Dry Goods"]', "Dry Goods");
+      await session.page.select('div.fixed.inset-0 select', 'pcs');
+      await fillField(session, "Opening Stock (pcs)", "10");
       await clickInModal(session, "Add Item");
       await waitForText(session, fixtures.inventoryItem, 25_000);
       expectDb(
@@ -942,8 +949,24 @@ async function run() {
       await fillSelector(session, 'input[placeholder^="Price"]', "250");
       await clickInModal(session, "Add Item");
       await sleep(600);
+      await fillSelector(session, 'input[placeholder="Item name"]', `${fixtures.menuItem} Meal`);
+      await fillSelector(session, 'input[placeholder^="Price"]', "300");
+      await clickInModal(session, "Add Item");
+      await sleep(600);
       await closeModal(session);
-      await sleep(500);
+      await session.page.goto(`${BASE}/dashboard/inventory`, { waitUntil: "networkidle0" });
+      await clickText(session, "Recipes");
+      await clickText(session, "Link Stock Product");
+      await session.page.waitForFunction(name => [...document.querySelectorAll('div.fixed.inset-0 select option')].some(o => o.textContent.includes(name)), {timeout: 20000}, fixtures.menuItem);
+      const linkSelects = await session.page.$$('div.fixed.inset-0 select');
+      const menuValue = await linkSelects[0].evaluate((select, name) => [...select.options].find(o => o.textContent.endsWith(`— ${name}`))?.value, fixtures.menuItem);
+      const stockValue = await linkSelects[1].evaluate((select, name) => [...select.options].find(o => o.textContent === name)?.value, fixtures.inventoryItem);
+      if (!menuValue || !stockValue) throw new Error("Standalone product link options missing");
+      await linkSelects[0].select(menuValue);
+      await linkSelects[1].select(stockValue);
+      await clickInModal(session, "Link Product");
+      await session.page.waitForFunction(() => !document.querySelector('div.fixed.inset-0'), {timeout: 20000});
+      await session.page.goto(`${BASE}/dashboard/restaurant`, { waitUntil: "networkidle0" });
 
       // The item lands in the category that was selected in the dialog.
       if (categoryCount === 0) await clickText(session, fixtures.menuCategory, { exact: false }).catch(() => {});
@@ -961,6 +984,8 @@ async function run() {
       }
       await waitForText(session, "received from", 25_000);
       await waitDb(`SELECT count(*) FROM "Payment" p JOIN "Hotel" h ON h.id = p."hotelId" WHERE h.name = '${fixtures.hotelA}' AND p.amount = 250`, "1", "POS payment row");
+      expectDb(`SELECT i."currentStock"::numeric(10,2) FROM "InventoryItem" i JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}'`, "9.00", "standalone product stock after sale");
+      expectDb(`SELECT count(*) FROM "StockMovement" s JOIN "InventoryItem" i ON i.id=s."inventoryItemId" JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}' AND s.type='MEAL_SALE' AND s.quantity=-1`, "1", "standalone product sale movement");
     })
   );
 
@@ -1049,8 +1074,8 @@ async function run() {
         { timeout: 20_000 }
       );
       await session.page.select("div.fixed.inset-0 select", (
-        await session.page.$$eval("div.fixed.inset-0 select option", (options) =>
-          options.find((option) => option.value)?.value ?? ""
+        await session.page.$$eval("div.fixed.inset-0 select option", (options, name) =>
+          options.find((option) => option.textContent.endsWith(`— ${name} Meal`))?.value ?? "", fixtures.menuItem
         )
       ));
       await session.page.waitForFunction(
@@ -1081,12 +1106,12 @@ async function run() {
       await sleep(1500);
       expectDb(
         `SELECT count(*) FROM "Recipe" r JOIN "Hotel" h ON h.id = r."hotelId" WHERE h.name = '${fixtures.hotelA}'`,
-        "1",
+        "2",
         "recipe row"
       );
       expectDb(
         `SELECT count(*) FROM "RecipeIngredient" ri JOIN "Hotel" h ON h.id = ri."hotelId" WHERE h.name = '${fixtures.hotelA}'`,
-        "1",
+        "2",
         "recipe ingredient row"
       );
     })

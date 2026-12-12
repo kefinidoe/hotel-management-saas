@@ -580,10 +580,12 @@ vi.doMock("@/lib/prisma", () => ({
       const beforeSubscriptions = new Map(db.subscriptions);
       const beforeAudit = [...db.auditLogs];
       try { return await fnOrArray({
-        $queryRaw: async (query: TemplateStringsArray) => query.join("?").includes("AS invalid") ? [{ invalid: false }] : query.join("?").includes('SELECT i.id FROM "SubscriptionInvoice" i') ? [] : [{ locked: "true" }],
+        $queryRaw: async (query: TemplateStringsArray) => query.join("?").includes('"currentStock"::text AS stock') ? [{ stock: "10" }] : query.join("?").includes("AS invalid") ? [{ invalid: false }] : query.join("?").includes('SELECT i.id FROM "SubscriptionInvoice" i') ? [] : [{ locked: "true" }],
         subscriptionInvoice: { findMany: async () => [] },
         expense: { findMany: async () => [] },
-        inventoryItem: { findMany: async () => [] },
+        inventoryItem: { findMany: async ({where}: any = {}) => where?.id?.in ? [{ id: "inv-1", hotelId: "hotel-a", isActive: true, name: "Burger stock", currentStock: 10, unit: "pcs" }] : [], updateMany: async () => ({count: 1}), findUniqueOrThrow: async () => ({ currentStock: new (await import("@prisma/client/runtime/library")).Decimal(9) }) },
+        stockMovement: { create: async ({data}: any) => data },
+        recipeIngredient: { findMany: async () => [{recipeId:"r-1", hotelId:"hotel-a", inventoryItemId:"inv-1", quantity:1}] },
         maintenanceTicket: { findMany: async () => [] },
         room: {
           findMany: async () => [],
@@ -659,7 +661,7 @@ vi.doMock("@/lib/prisma", () => ({
           create: async ({ data }: any) => ({ id: "room-charge-order-item-1", ...data }),
         },
         recipe: {
-          findMany: async () => [],
+          findMany: async () => [{id:"r-1", menuItemId:"mi-1", hotelId:"hotel-a", portions:1}],
         },
       }); } catch (error) { db.hotels = beforeHotels; db.subscriptions = beforeSubscriptions; db.auditLogs = beforeAudit; throw error; }
     },

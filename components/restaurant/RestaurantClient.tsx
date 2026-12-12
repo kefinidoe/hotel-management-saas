@@ -26,7 +26,7 @@ import {
   type LockManagerLike,
 } from "@/lib/pos-checkout-ownership";
 
-type MenuItem = { id: string; name: string; price: number; availablePortions: number | null };
+type MenuItem = { id: string; name: string; price: number; availablePortions: number | null; stockLinkMissing?: boolean };
 type Category = { id: string; name: string; items: MenuItem[] };
 type OrderLine = { menuItemId: string; name: string; unitPrice: number; quantity: number };
 type PaymentMethod = { id: string; name: string };
@@ -1287,7 +1287,7 @@ export default function RestaurantClient({
                 >
                   <p className="font-semibold leading-snug">{item.name}</p>
                   <p className="text-sm text-text-secondary mt-1">{money(item.price)}</p>
-                  {soldOut && <p className="text-xs text-danger mt-1">Sold out</p>}
+                  {soldOut && <p className="text-xs text-danger mt-1">{item.stockLinkMissing ? "Stock link required" : "Sold out or stock unavailable"}</p>}
                 </button>
               );
             })}

@@ -37,14 +37,14 @@ function isRecipe(value: unknown): value is Recipe {
 
 export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inventoryItems: InventoryItemRow[]; hotelId: string; actorId: string }) {
   const { rows: recipes, loading, error, load } = useInventoryHistory<Recipe>("/api/recipes", isRecipe);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState<"recipe" | "product" | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const removalInFlight = useRef(false);
 
   async function deleteRecipe(id: string, name: string) {
     if (removalInFlight.current || removing || removeError) return;
-    if (!confirm(`Delete the recipe for "${name}"? This only removes the ingredient list -- past sales and stock history are untouched.`)) return;
+    if (!confirm(`Delete the recipe for "${name}"? This removes the stock link. The menu item cannot be sold until it is linked again. Past sales and stock history are untouched.`)) return;
     removalInFlight.current = true;
     setRemoving(true);
     try {
@@ -60,11 +60,12 @@ export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inven
     <div>
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-text-secondary">
-          Ingredient lists and available portions reflect the latest loaded snapshot, not live stock. Costs use current inventory prices; currency provenance is not verified.
+          Link drinks and other standalone products to stock, or create a recipe for prepared items. Unlinked menu items cannot be sold. Available portions reflect the latest loaded snapshot, not live stock. Costs use current inventory prices; currency provenance is not verified.
         </p>
-        <button onClick={() => setCreateOpen(true)} className="btn-primary shrink-0">
-          <Plus size={16} /> Create Recipe
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setCreateOpen("product")} className="btn-secondary shrink-0"><Plus size={16} /> Link Stock Product</button>
+          <button onClick={() => setCreateOpen("recipe")} className="btn-primary shrink-0"><Plus size={16} /> Create Recipe</button>
+        </div>
       </div>
 
       {loading && <p role="status" className="text-sm text-text-secondary">Loading recipes...</p>}
@@ -153,11 +154,12 @@ export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inven
       {createOpen && (
         <CreateRecipeModal
           inventoryItems={inventoryItems}
+          mode={createOpen}
           hotelId={hotelId}
           actorId={actorId}
-          onClose={() => setCreateOpen(false)}
+          onClose={() => setCreateOpen(null)}
           onCreated={() => {
-            setCreateOpen(false);
+            setCreateOpen(null);
             void load();
           }}
         />

@@ -176,7 +176,7 @@ describe.skipIf(!enabled)("native Prisma inventory history on handwritten local 
     const body = await response.json();
     expect(await loadMenuSnapshot("hotel-a")).toEqual(body);
     const items = body[0].items;
-    expect(items.find((item: any) => item.id === "normal").availablePortions).toBeNull();
+    expect(items.find((item: any) => item.id === "normal")).toMatchObject({ availablePortions: 0, stockLinkMissing: true });
     expect(items.find((item: any) => item.id === "tracked").availablePortions).toBe(5);
     expect(items.find((item: any) => item.id === "hidden").availablePortions).toBe(0);
     expect(items.find((item: any) => item.id === "partial").availablePortions).toBe(0);
