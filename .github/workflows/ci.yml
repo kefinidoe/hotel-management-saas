@@ -169,7 +169,14 @@ jobs:
         run: npx vitest run __tests__/subscriptions/manual-invoice-settlement-native.test.ts
       - name: Standalone stock race on marked migrated PostgreSQL
         working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
-        run: node --import tsx .github/scripts/ci-stock-native.ts
+        run: |
+          set -o pipefail
+          if ! node --import tsx .github/scripts/ci-stock-native.ts > "$RUNNER_TEMP/stock-native.log" 2>&1; then
+            cat "$RUNNER_TEMP/stock-native.log"
+            node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8").slice(-6000).replace(/%/g,"%25").replace(/\r/g,"%0D").replace(/\n/g,"%0A"); console.log("::error::Native stock test: "+s)' "$RUNNER_TEMP/stock-native.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/stock-native.log"
       - name: Full suite including real PostgreSQL tests
         working-directory: ${{ env.CI_DISPOSABLE_ROOT }}/source
         env:
