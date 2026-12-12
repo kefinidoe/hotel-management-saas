@@ -35,6 +35,7 @@ const reviewed = [
   "PATCH api/platform/hotels/[id]/subscription",
   "PATCH api/pricing",
   "PATCH api/pricing/[entity]",
+  "PATCH api/profile",
   "PATCH api/recipes/[id]",
   "PATCH api/settings/branding",
   "PATCH api/settings/hotel",

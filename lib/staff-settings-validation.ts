@@ -34,6 +34,7 @@ export const onboardingSchema = z.strictObject({ name: hotelName, slug: slug.opt
   if (slugValue.length < 2 || slugValue.length > 60 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slugValue)) ctx.addIssue({ code: "custom", path: ["slug"], message: "Invalid workspace slug." });
 });
 export const passwordSchema = z.strictObject({ currentPassword: z.string().min(1).max(200), newPassword: password });
+export const profileUpdateSchema = nonempty(z.strictObject({ name: hotelName.optional(), phone: optionalText(100) }));
 export const emptySchema = z.strictObject({});
 export const INVALID_JSON = Symbol("invalid-json");
 export async function readMutationBody(req: Request, allowEmpty = false): Promise<unknown> {

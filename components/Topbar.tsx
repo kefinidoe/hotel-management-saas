@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { HelpCircle, KeyRound, LogOut, Building2, Shield, X } from "lucide-react";
+import { HelpCircle, KeyRound, LogOut, Building2, Shield, UserCircle2, X } from "lucide-react";
 import { signOut } from "next-auth/react";
 import type { HotelRole } from "@prisma/client";
 import SearchBar from "@/components/SearchBar";
 import ChangePasswordModal from "@/components/ChangePasswordModal";
+import AccountProfileModal from "@/components/AccountProfileModal";
 import NotificationBell from "@/components/NotificationBell";
 import PropertyLogo from "@/components/PropertyLogo";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
@@ -27,6 +28,7 @@ export default function Topbar({
   isPlatformAdmin?: boolean;
 }) {
   const canSearchGuests = hasRole(userRole, ROLE_GROUPS.FRONT_DESK);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
@@ -53,6 +55,16 @@ export default function Topbar({
 
   return (
     <>
+      {accountOpen && (
+        <AccountProfileModal
+          activeHotelId={hotelId}
+          onClose={() => setAccountOpen(false)}
+          onOpenChangePassword={() => {
+            setAccountOpen(false);
+            setChangePasswordOpen(true);
+          }}
+        />
+      )}
       {changePasswordOpen && <ChangePasswordModal onClose={() => setChangePasswordOpen(false)} />}
       <header className="no-print sticky top-0 z-10 flex min-h-[64px] flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/95 py-3 pl-[4.5rem] pr-4 backdrop-blur-xl sm:pr-6 lg:flex-nowrap lg:px-8">
         <div className="order-2 w-full min-w-0 sm:order-1 sm:max-w-md sm:flex-1">
@@ -137,6 +149,15 @@ export default function Topbar({
                 <Shield size={18} strokeWidth={2} />
               </Link>
             )}
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              title="My account"
+              aria-label="My account"
+              className="rounded-lg p-1.5 text-text-secondary hover:bg-surface-secondary hover:text-primary-700 transition-colors"
+            >
+              <UserCircle2 size={18} strokeWidth={1.8} />
+            </button>
             <button
               type="button"
               onClick={() => setChangePasswordOpen(true)}
