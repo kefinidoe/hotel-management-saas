@@ -4,7 +4,8 @@ import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
 import { useRef, useState } from "react";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
-import { Plus, Trash2, X, Shield, AlertCircle, Check } from "lucide-react";
+import { Plus, Trash2, X, Shield, AlertCircle, Check, Share2 } from "lucide-react";
+import StaffInviteShareModal from "@/components/staff/StaffInviteShareModal";
 
 export type StaffRow = {
   id: string; // membership ID
@@ -42,16 +43,19 @@ export default function StaffClient({
   currentUserId,
   currentUserRole,
   activeHotelId,
+  activeHotelName,
 }: {
   initialStaff: StaffRow[];
   currentUserId: string | null;
   currentUserRole: string | null;
   activeHotelId: string;
+  activeHotelName?: string;
 }) {
   const { submit: submitDurable, blocked: recoveryBlocked } = useDurableMutation();
   const [staff, setStaff] = useState<StaffRow[]>(initialStaff);
   const [addOpen, setAddOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<StaffRow | null>(null);
+  const [shareTarget, setShareTarget] = useState<StaffRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -131,10 +135,19 @@ export default function StaffClient({
         return;
       }
       if (data.id !== id || data.status !== "SUSPENDED" || (newStatus === "ACTIVE" && (data.invitationPending !== true || typeof data.invitationVersion !== "string" || !data.invitationVersion.trim()))) throw new Error("Invalid staff response");
-      setStaff((prev) => prev.map((s) => s.id === id
-        ? { ...s, status: "SUSPENDED", isActive: false, invitationPending: newStatus === "ACTIVE", invitationExpired: false, invitationVersion: newStatus === "ACTIVE" ? data.invitationVersion : null }
-        : s));
+      const updatedMember: StaffRow = {
+        ...member,
+        status: "SUSPENDED",
+        isActive: false,
+        invitationPending: newStatus === "ACTIVE",
+        invitationExpired: false,
+        invitationVersion: newStatus === "ACTIVE" ? data.invitationVersion : null,
+      };
+      setStaff((prev) => prev.map((s) => (s.id === id ? updatedMember : s)));
       setActionMessage(newStatus === "ACTIVE" ? "Invitation recorded. The account holder can accept it from their workspace list; no email delivery is confirmed." : "Staff member suspended.");
+      if (newStatus === "ACTIVE") {
+        setShareTarget(updatedMember);
+      }
     } catch {
       requireReview();
     } finally {
@@ -170,11 +183,13 @@ export default function StaffClient({
       if (data.ok !== true || !["deleted", "suspended"].includes(data.mode) || (hasInvitation && data.mode !== "suspended")) throw new Error("Invalid staff response");
       if (data.mode === "deleted") {
         setStaff((prev) => prev.filter((s) => s.id !== member.id));
+        setShareTarget((prev) => (prev?.id === member.id ? null : prev));
         setActionMessage(`${member.name} was removed from this hotel workspace.`);
       } else {
         setStaff((prev) =>
           prev.map((s) => (s.id === member.id ? { ...s, status: "SUSPENDED", isActive: false, invitationPending: false, invitationExpired: false, invitationVersion: null } : s))
         );
+        setShareTarget((prev) => (prev?.id === member.id ? null : prev));
         setActionMessage(hasInvitation
           ? `The invitation for ${member.name} was revoked.`
           : `${member.name} has existing activity on record in this hotel. Their membership was suspended to protect historical logs.`);
@@ -318,6 +333,17 @@ export default function StaffClient({
                   {canManageStaff && (
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-3 whitespace-nowrap">
+                        {s.invitationPending && (
+                          <button
+                            type="button"
+                            onClick={() => setShareTarget(s)}
+                            disabled={mutationBusy || needsReview || recoveryBlocked}
+                            title={`Share invitation for ${s.name}`}
+                            className="inline-flex items-center gap-1 text-primary-700 text-xs font-medium hover:underline disabled:opacity-40 whitespace-nowrap shrink-0"
+                          >
+                            <Share2 size={14} /> Share invite
+                          </button>
+                        )}
                         {canEditThisMember && (
                           <button
                             onClick={() => setDeleteTarget(s)}
@@ -356,7 +382,19 @@ export default function StaffClient({
                 ? `Invitation recorded for ${newMember.name}. They can accept it from their workspace list; no email delivery is confirmed.`
                 : `Added ${newMember.name} to hotel staff.`
             );
+            if (newMember.invitationPending) {
+              setShareTarget(newMember);
+            }
           }}
+        />
+      )}
+
+      {/* Staff Invitation Share Helper Modal */}
+      {shareTarget && (
+        <StaffInviteShareModal
+          member={shareTarget}
+          hotelName={activeHotelName}
+          onClose={() => setShareTarget(null)}
         />
       )}
 

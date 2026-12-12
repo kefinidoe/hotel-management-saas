@@ -46,6 +46,7 @@ export default async function StaffPage() {
       currentUserId={context.userId}
       currentUserRole={context.role}
       activeHotelId={context.hotelId}
+      activeHotelName={context.hotel?.name}
     /></DurableMutationProvider>
   );
 }
