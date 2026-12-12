@@ -23,6 +23,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   GUEST_RESTORED: "Guest restored",
   GUEST_DIRECTORY_EXPORTED: "Guest directory exported",
   INVITATION_SENT: "Invitation sent",
+  PROFILE_UPDATED: "Profile updated",
   PASSWORD_CHANGED: "Password changed",
   PASSWORD_RESET_COMPLETED: "Password reset completed",
 };
@@ -59,6 +60,10 @@ export function summariseAuditMetadata(
     parts.push(`format ${meta.format.toUpperCase()}`);
   }
   if (typeof meta.exportedCount === "number") parts.push(`${meta.exportedCount} records`);
+  if (Array.isArray(meta.changedFields) && meta.changedFields.length > 0) {
+    const fields = meta.changedFields.filter((field): field is string => typeof field === "string" && field.length > 0);
+    if (fields.length > 0) parts.push(`updated ${fields.join(", ")}`);
+  }
   if (typeof meta.reason === "string" && meta.reason) parts.push(meta.reason);
   return parts.join(" · ");
 }

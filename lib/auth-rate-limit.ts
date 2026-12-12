@@ -9,6 +9,7 @@ export const AUTH_RATE_LIMITS = {
   login: { account: 5, ip: 100, seconds: 15 * 60 },
   registration: { account: 5, ip: 100, seconds: 60 * 60 },
   password: { account: 5, ip: 100, seconds: 15 * 60 },
+  profileUpdate: { account: 20, ip: 120, seconds: 15 * 60 },
   invitation: { account: 10, ip: 200, seconds: 15 * 60 },
   invitationCreate: { account: 10, actor: 30, ip: 200, seconds: 15 * 60 },
   passwordResetRequest: { account: 3, ip: 30, seconds: 15 * 60 },
