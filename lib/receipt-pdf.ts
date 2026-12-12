@@ -703,3 +703,868 @@ export async function downloadPosReceiptPdf(input: PosReceiptPdfInput) {
   const shortRef = slugifyPart(input.receiptRef).slice(0, 12);
   downloadPdfBytes(bytes, `restaurant-receipt-${shortRef}.pdf`);
 }
+
+export type BookingConfirmationPricingLine = {
+  label: string;
+  amount: number;
+};
+
+export type BookingConfirmationPdfInput = {
+  hotelName?: string;
+  reservationCode: string;
+  guestName: string;
+  guestPhone?: string | null;
+  guestEmail?: string | null;
+  status?: string | null;
+  checkInDate: string;
+  checkOutDate: string;
+  roomNumbers?: string | null;
+  adults?: number | null;
+  children?: number | null;
+  currency?: string | null;
+  pricingLines?: BookingConfirmationPricingLine[];
+  requiredAmount?: number | null;
+  paidAmount?: number | null;
+  balance?: number | null;
+  notes?: string | null;
+  generatedAt?: string;
+};
+
+export type RegistrationCardPdfInput = {
+  hotelName?: string;
+  reservationCode: string;
+  guestName: string;
+  guestPhone?: string | null;
+  guestEmail?: string | null;
+  idNumber?: string | null;
+  nationality?: string | null;
+  vehicleRegistration?: string | null;
+  checkInDate: string;
+  checkOutDate: string;
+  roomNumbers?: string | null;
+  adults?: number | null;
+  children?: number | null;
+  currency?: string | null;
+  requiredAmount?: number | null;
+  paidAmount?: number | null;
+  balance?: number | null;
+  notes?: string | null;
+  generatedAt?: string;
+};
+
+function formatStayDate(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return safePdfText(value);
+  return safePdfText(
+    parsed.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    })
+  );
+}
+
+function computeNightsCount(checkInDate: string, checkOutDate: string): number {
+  const start = new Date(checkInDate);
+  const end = new Date(checkOutDate);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 1;
+  const startDay = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+  const endDay = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+  return Math.max(1, Math.round((endDay - startDay) / 86_400_000));
+}
+
+function formatMoneyWithCurrency(value: number, currency?: string | null): string {
+  const prefix = currency && currency.trim() ? `${safePdfText(currency.trim())} ` : "";
+  return `${prefix}${formatAmount(value)}`;
+}
+
+function wrapTextToLines(
+  text: string,
+  maxWidth: number,
+  font: PDFFont,
+  size: number,
+  maxLines = 8
+): string[] {
+  const clean = safePdfText(text).replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) {
+        lines.push(current);
+        if (lines.length >= maxLines) break;
+      }
+      if (font.widthOfTextAtSize(word, size) <= maxWidth) {
+        current = word;
+      } else {
+        current = truncateToWidth(word, maxWidth, font, size);
+      }
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+  return lines;
+}
+
+export async function buildBookingConfirmationPdf(
+  input: BookingConfirmationPdfInput
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const navy = hexToRgb(BRAND_COLORS.navy);
+  const accent = hexToRgb(BRAND_COLORS.accent);
+  const teal = hexToRgb(BRAND_COLORS.primary);
+  const textDark = rgb(0.1, 0.11, 0.1);
+  const textMuted = rgb(0.42, 0.44, 0.41);
+  const surfaceLight = rgb(0.96, 0.96, 0.94);
+  const borderGray = rgb(0.88, 0.87, 0.84);
+  const successGreen = rgb(0.08, 0.5, 0.24);
+  const dangerRed = rgb(0.72, 0.11, 0.11);
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const margin = 40;
+  const contentWidth = pageWidth - margin * 2;
+  const hotelLabel = safePdfText(input.hotelName?.trim() || PRODUCT_NAME);
+  const generatedLabel = formatDateTime(input.generatedAt ?? new Date().toISOString());
+  const codeLabel = safePdfText(input.reservationCode || "RESERVATION");
+  const nights = computeNightsCount(input.checkInDate, input.checkOutDate);
+
+  let page = doc.addPage([pageWidth, pageHeight]);
+  let cursorY = pageHeight - 40;
+
+  const drawContinuationBanner = (targetPage: PDFPage) => {
+    targetPage.drawRectangle({
+      x: 0,
+      y: pageHeight - 48,
+      width: pageWidth,
+      height: 48,
+      color: navy,
+    });
+    targetPage.drawText(truncateToWidth(hotelLabel.toUpperCase(), 260, bold, 12), {
+      x: margin,
+      y: pageHeight - 28,
+      size: 12,
+      font: bold,
+      color: rgb(1, 1, 1),
+    });
+    const contText = `Booking Ref: ${codeLabel} (Continued)`;
+    targetPage.drawText(truncateToWidth(contText, 240, regular, 8.5), {
+      x: pageWidth - margin - regular.widthOfTextAtSize(truncateToWidth(contText, 240, regular, 8.5), 8.5),
+      y: pageHeight - 27,
+      size: 8.5,
+      font: regular,
+      color: accent,
+    });
+  };
+
+  const ensureSpace = (needed: number) => {
+    if (cursorY - needed < 60) {
+      page = doc.addPage([pageWidth, pageHeight]);
+      drawContinuationBanner(page);
+      cursorY = pageHeight - 78;
+    }
+  };
+
+  // Masthead
+  page.drawRectangle({
+    x: 0,
+    y: pageHeight - 88,
+    width: pageWidth,
+    height: 88,
+    color: navy,
+  });
+  page.drawRectangle({
+    x: 0,
+    y: pageHeight - 92,
+    width: pageWidth,
+    height: 4,
+    color: accent,
+  });
+  page.drawText(truncateToWidth(hotelLabel.toUpperCase(), 310, bold, 16), {
+    x: margin,
+    y: pageHeight - 38,
+    size: 16,
+    font: bold,
+    color: rgb(1, 1, 1),
+  });
+  page.drawText("BOOKING CONFIRMATION", {
+    x: margin,
+    y: pageHeight - 58,
+    size: 10,
+    font: bold,
+    color: accent,
+  });
+
+  const statusText = safePdfText((input.status || "CONFIRMED").replaceAll("_", " ")).toUpperCase();
+  const statusWidth = bold.widthOfTextAtSize(statusText, 9);
+  page.drawText(statusText, {
+    x: pageWidth - margin - statusWidth,
+    y: pageHeight - 40,
+    size: 9,
+    font: bold,
+    color: rgb(1, 1, 1),
+  });
+  const genText = `Issued: ${generatedLabel}`;
+  const genWidth = regular.widthOfTextAtSize(genText, 8);
+  page.drawText(genText, {
+    x: pageWidth - margin - genWidth,
+    y: pageHeight - 58,
+    size: 8,
+    font: regular,
+    color: rgb(0.84, 0.85, 0.9),
+  });
+
+  cursorY = pageHeight - 114;
+
+  // Guest & Stay Overview Card
+  const overviewHeight = 96;
+  page.drawRectangle({
+    x: margin,
+    y: cursorY - overviewHeight,
+    width: contentWidth,
+    height: overviewHeight,
+    color: surfaceLight,
+    borderColor: borderGray,
+    borderWidth: 0.75,
+  });
+
+  page.drawText("GUEST DETAILS", { x: margin + 12, y: cursorY - 18, size: 7.5, font: bold, color: textMuted });
+  page.drawText(truncateToWidth(input.guestName, 240, bold, 12), {
+    x: margin + 12,
+    y: cursorY - 35,
+    size: 12,
+    font: bold,
+    color: navy,
+  });
+  page.drawText(
+    truncateToWidth(`Phone: ${input.guestPhone?.trim() || "Not provided"}`, 240, regular, 8.5),
+    { x: margin + 12, y: cursorY - 53, size: 8.5, font: regular, color: textDark }
+  );
+  page.drawText(
+    truncateToWidth(`Email: ${input.guestEmail?.trim() || "Not provided"}`, 240, regular, 8.5),
+    { x: margin + 12, y: cursorY - 68, size: 8.5, font: regular, color: textMuted }
+  );
+  const partyParts = [
+    typeof input.adults === "number" ? `${input.adults} Adult(s)` : null,
+    typeof input.children === "number" && input.children > 0 ? `${input.children} Child(ren)` : null,
+  ].filter(Boolean);
+  page.drawText(
+    truncateToWidth(partyParts.length > 0 ? `Party: ${partyParts.join(", ")}` : `Ref: ${codeLabel}`, 240, regular, 8.5),
+    { x: margin + 12, y: cursorY - 83, size: 8.5, font: regular, color: textMuted }
+  );
+
+  const rightColX = margin + 278;
+  page.drawText("STAY SUMMARY", { x: rightColX, y: cursorY - 18, size: 7.5, font: bold, color: textMuted });
+  page.drawText(truncateToWidth(`Booking Ref: ${codeLabel}`, 225, bold, 10), {
+    x: rightColX,
+    y: cursorY - 35,
+    size: 10,
+    font: bold,
+    color: textDark,
+  });
+  page.drawText(
+    truncateToWidth(
+      `Check-In: ${formatStayDate(input.checkInDate)} (from 14:00)`,
+      225,
+      regular,
+      8.5
+    ),
+    { x: rightColX, y: cursorY - 53, size: 8.5, font: regular, color: textDark }
+  );
+  page.drawText(
+    truncateToWidth(
+      `Check-Out: ${formatStayDate(input.checkOutDate)} (by 10:00 AM)`,
+      225,
+      regular,
+      8.5
+    ),
+    { x: rightColX, y: cursorY - 68, size: 8.5, font: regular, color: textDark }
+  );
+  page.drawText(
+    truncateToWidth(
+      `Room(s): ${input.roomNumbers?.trim() || "To be assigned"} | ${nights} Night${nights === 1 ? "" : "s"}`,
+      225,
+      bold,
+      8.5
+    ),
+    { x: rightColX, y: cursorY - 83, size: 8.5, font: bold, color: navy }
+  );
+
+  cursorY -= overviewHeight + 18;
+
+  const hasFinancialSummary =
+    typeof input.requiredAmount === "number" && Number.isFinite(input.requiredAmount);
+
+  if (hasFinancialSummary) {
+    const required = input.requiredAmount ?? 0;
+    const paid = typeof input.paidAmount === "number" && Number.isFinite(input.paidAmount) ? input.paidAmount : 0;
+    const balance =
+      typeof input.balance === "number" && Number.isFinite(input.balance)
+        ? input.balance
+        : required - paid;
+
+    const cardGap = 10;
+    const cardWidth = (contentWidth - cardGap * 2) / 3;
+    const cardHeight = 46;
+    const summaryCards = [
+      { label: "ESTIMATED CHARGES", value: formatMoneyWithCurrency(required, input.currency), color: navy },
+      { label: "PAID / DEPOSIT", value: formatMoneyWithCurrency(paid, input.currency), color: successGreen },
+      {
+        label: balance < 0 ? "GUEST CREDIT" : "BALANCE DUE",
+        value: formatMoneyWithCurrency(Math.abs(balance), input.currency),
+        color: balance > 0 ? dangerRed : successGreen,
+      },
+    ];
+
+    summaryCards.forEach((card, index) => {
+      const x = margin + index * (cardWidth + cardGap);
+      page.drawRectangle({
+        x,
+        y: cursorY - cardHeight,
+        width: cardWidth,
+        height: cardHeight,
+        color: rgb(1, 1, 1),
+        borderColor: borderGray,
+        borderWidth: 0.75,
+      });
+      page.drawText(card.label, {
+        x: x + 10,
+        y: cursorY - 15,
+        size: 7.5,
+        font: bold,
+        color: textMuted,
+      });
+      page.drawText(truncateToWidth(card.value, cardWidth - 18, bold, 12), {
+        x: x + 10,
+        y: cursorY - 34,
+        size: 12,
+        font: bold,
+        color: card.color,
+      });
+    });
+
+    cursorY -= cardHeight + 20;
+  }
+
+  // Itemized Rate / Stay Breakdown
+  const lines = input.pricingLines ?? [];
+  if (lines.length > 0) {
+    ensureSpace(56);
+    page.drawText("STAY RATE & CHARGE SUMMARY", { x: margin, y: cursorY, size: 10, font: bold, color: navy });
+    cursorY -= 14;
+
+    const drawBreakdownHeader = () => {
+      page.drawRectangle({ x: margin, y: cursorY - 18, width: contentWidth, height: 18, color: teal });
+      page.drawText("DESCRIPTION", { x: margin + 8, y: cursorY - 12, size: 7.5, font: bold, color: rgb(1, 1, 1) });
+      const amtHeader = "AMOUNT";
+      page.drawText(amtHeader, {
+        x: margin + contentWidth - 8 - bold.widthOfTextAtSize(amtHeader, 7.5),
+        y: cursorY - 12,
+        size: 7.5,
+        font: bold,
+        color: rgb(1, 1, 1),
+      });
+      cursorY -= 20;
+    };
+
+    drawBreakdownHeader();
+
+    lines.forEach((line, index) => {
+      ensureSpace(24);
+      if (cursorY === pageHeight - 78) {
+        drawBreakdownHeader();
+      }
+      if (index % 2 === 1) {
+        page.drawRectangle({ x: margin, y: cursorY - 16, width: contentWidth, height: 18, color: surfaceLight });
+      }
+      page.drawText(truncateToWidth(line.label, contentWidth - 130, regular, 8.5), {
+        x: margin + 8,
+        y: cursorY - 11,
+        size: 8.5,
+        font: regular,
+        color: textDark,
+      });
+      const amountStr = formatMoneyWithCurrency(line.amount, input.currency);
+      page.drawText(amountStr, {
+        x: margin + contentWidth - 8 - bold.widthOfTextAtSize(amountStr, 8.5),
+        y: cursorY - 11,
+        size: 8.5,
+        font: bold,
+        color: navy,
+      });
+      cursorY -= 19;
+    });
+
+    cursorY -= 12;
+  }
+
+  // Special notes if present
+  if (input.notes && input.notes.trim()) {
+    const noteLines = wrapTextToLines(input.notes, contentWidth - 20, regular, 8.5, 5);
+    if (noteLines.length > 0) {
+      const noteBoxHeight = 28 + noteLines.length * 13;
+      ensureSpace(noteBoxHeight + 16);
+      page.drawRectangle({
+        x: margin,
+        y: cursorY - noteBoxHeight,
+        width: contentWidth,
+        height: noteBoxHeight,
+        color: surfaceLight,
+        borderColor: borderGray,
+        borderWidth: 0.75,
+      });
+      page.drawText("SPECIAL REQUESTS & NOTES", {
+        x: margin + 10,
+        y: cursorY - 15,
+        size: 7.5,
+        font: bold,
+        color: textMuted,
+      });
+      noteLines.forEach((line, idx) => {
+        page.drawText(line, {
+          x: margin + 10,
+          y: cursorY - 30 - idx * 13,
+          size: 8.5,
+          font: regular,
+          color: textDark,
+        });
+      });
+      cursorY -= noteBoxHeight + 16;
+    }
+  }
+
+  // Arrival Policies Notice
+  const policyLines = [
+    "Check-in opens at 14:00 (2:00 PM) and standard check-out is by 10:00 AM.",
+    "Please present a valid government-issued photo ID or passport upon arrival at Reception.",
+    "Rates and balances shown reflect the current property stay record and remain subject to final folio settlement.",
+  ];
+  ensureSpace(policyLines.length * 14 + 54);
+  page.drawText("ARRIVAL & PROPERTY INFORMATION", {
+    x: margin,
+    y: cursorY,
+    size: 9.5,
+    font: bold,
+    color: navy,
+  });
+  cursorY -= 15;
+  policyLines.forEach((line) => {
+    page.drawText(`- ${line}`, {
+      x: margin + 4,
+      y: cursorY,
+      size: 8.5,
+      font: regular,
+      color: textMuted,
+    });
+    cursorY -= 14;
+  });
+
+  // Footer
+  page.drawLine({
+    start: { x: margin, y: 42 },
+    end: { x: pageWidth - margin, y: 42 },
+    thickness: 0.5,
+    color: borderGray,
+  });
+  page.drawText(`Confirmed by ${hotelLabel} via ${PRODUCT_NAME}`, {
+    x: margin,
+    y: 26,
+    size: 8,
+    font: regular,
+    color: textMuted,
+  });
+
+  doc.setTitle(`${hotelLabel} Booking Confirmation ${codeLabel}`);
+  doc.setAuthor(hotelLabel);
+  doc.setSubject(`Reservation ${codeLabel}`);
+
+  return doc.save();
+}
+
+export async function downloadBookingConfirmationPdf(input: BookingConfirmationPdfInput) {
+  const bytes = await buildBookingConfirmationPdf(input);
+  const codePart = slugifyPart(input.reservationCode || "booking");
+  const guestPart = slugifyPart(input.guestName);
+  downloadPdfBytes(bytes, `booking-confirmation-${guestPart}-${codePart}.pdf`);
+}
+
+export async function buildRegistrationCardPdf(
+  input: RegistrationCardPdfInput
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const navy = hexToRgb(BRAND_COLORS.navy);
+  const accent = hexToRgb(BRAND_COLORS.accent);
+  const textDark = rgb(0.1, 0.11, 0.1);
+  const textMuted = rgb(0.42, 0.44, 0.41);
+  const surfaceLight = rgb(0.96, 0.96, 0.94);
+  const borderGray = rgb(0.84, 0.83, 0.8);
+  const successGreen = rgb(0.08, 0.5, 0.24);
+  const dangerRed = rgb(0.72, 0.11, 0.11);
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const margin = 40;
+  const contentWidth = pageWidth - margin * 2;
+  const hotelLabel = safePdfText(input.hotelName?.trim() || PRODUCT_NAME);
+  const codeLabel = safePdfText(input.reservationCode || "WALK-IN");
+  const generatedLabel = formatDateTime(input.generatedAt ?? new Date().toISOString());
+  const nights = computeNightsCount(input.checkInDate, input.checkOutDate);
+
+  const page = doc.addPage([pageWidth, pageHeight]);
+
+  // Masthead
+  page.drawRectangle({
+    x: 0,
+    y: pageHeight - 84,
+    width: pageWidth,
+    height: 84,
+    color: navy,
+  });
+  page.drawRectangle({
+    x: 0,
+    y: pageHeight - 88,
+    width: pageWidth,
+    height: 4,
+    color: accent,
+  });
+  page.drawText(truncateToWidth(hotelLabel.toUpperCase(), 320, bold, 16), {
+    x: margin,
+    y: pageHeight - 36,
+    size: 16,
+    font: bold,
+    color: rgb(1, 1, 1),
+  });
+  page.drawText("GUEST REGISTRATION CARD", {
+    x: margin,
+    y: pageHeight - 56,
+    size: 10,
+    font: bold,
+    color: accent,
+  });
+  const refBadge = `REF: ${codeLabel}`;
+  page.drawText(refBadge, {
+    x: pageWidth - margin - bold.widthOfTextAtSize(refBadge, 9.5),
+    y: pageHeight - 38,
+    size: 9.5,
+    font: bold,
+    color: rgb(1, 1, 1),
+  });
+  const genText = `Printed: ${generatedLabel}`;
+  page.drawText(genText, {
+    x: pageWidth - margin - regular.widthOfTextAtSize(genText, 8),
+    y: pageHeight - 56,
+    size: 8,
+    font: regular,
+    color: rgb(0.84, 0.85, 0.9),
+  });
+
+  let cursorY = pageHeight - 108;
+
+  // Stay & Financial Header Strip
+  const stripHeight = 68;
+  page.drawRectangle({
+    x: margin,
+    y: cursorY - stripHeight,
+    width: contentWidth,
+    height: stripHeight,
+    color: surfaceLight,
+    borderColor: borderGray,
+    borderWidth: 0.75,
+  });
+  page.drawText("ROOM(S)", { x: margin + 12, y: cursorY - 18, size: 7.5, font: bold, color: textMuted });
+  page.drawText(truncateToWidth(input.roomNumbers?.trim() || "Assigned at Check-In", 130, bold, 11), {
+    x: margin + 12,
+    y: cursorY - 35,
+    size: 11,
+    font: bold,
+    color: navy,
+  });
+  page.drawText(`${nights} Night${nights === 1 ? "" : "s"}`, {
+    x: margin + 12,
+    y: cursorY - 52,
+    size: 8.5,
+    font: regular,
+    color: textMuted,
+  });
+
+  const midColX = margin + 165;
+  page.drawText("STAY DATES", { x: midColX, y: cursorY - 18, size: 7.5, font: bold, color: textMuted });
+  page.drawText(`Check-In: ${formatStayDate(input.checkInDate)}`, {
+    x: midColX,
+    y: cursorY - 35,
+    size: 9,
+    font: bold,
+    color: textDark,
+  });
+  page.drawText(`Check-Out: ${formatStayDate(input.checkOutDate)}`, {
+    x: midColX,
+    y: cursorY - 52,
+    size: 9,
+    font: regular,
+    color: textDark,
+  });
+
+  const finColX = margin + 355;
+  page.drawText("FOLIO BALANCE SUMMARY", { x: finColX, y: cursorY - 18, size: 7.5, font: bold, color: textMuted });
+  const required = typeof input.requiredAmount === "number" && Number.isFinite(input.requiredAmount) ? input.requiredAmount : 0;
+  const paid = typeof input.paidAmount === "number" && Number.isFinite(input.paidAmount) ? input.paidAmount : 0;
+  const balance =
+    typeof input.balance === "number" && Number.isFinite(input.balance)
+      ? input.balance
+      : required - paid;
+  page.drawText(
+    truncateToWidth(`Total: ${formatMoneyWithCurrency(required, input.currency)}`, 150, regular, 8.5),
+    { x: finColX, y: cursorY - 35, size: 8.5, font: regular, color: textDark }
+  );
+  page.drawText(
+    truncateToWidth(
+      `${balance < 0 ? "Credit" : "Balance"}: ${formatMoneyWithCurrency(Math.abs(balance), input.currency)}`,
+      150,
+      bold,
+      9
+    ),
+    { x: finColX, y: cursorY - 52, size: 9, font: bold, color: balance > 0 ? dangerRed : successGreen }
+  );
+
+  cursorY -= stripHeight + 22;
+
+  // Guest Registration Form Grid (2 columns per row)
+  page.drawText("GUEST REGISTRATION DETAILS (PLEASE COMPLETE MISSING FIELDS)", {
+    x: margin,
+    y: cursorY,
+    size: 9.5,
+    font: bold,
+    color: navy,
+  });
+  cursorY -= 12;
+
+  const colGap = 12;
+  const halfWidth = (contentWidth - colGap) / 2;
+  const fieldHeight = 42;
+
+  const drawFormBox = (
+    x: number,
+    y: number,
+    width: number,
+    label: string,
+    value?: string | null
+  ) => {
+    page.drawRectangle({
+      x,
+      y: y - fieldHeight,
+      width,
+      height: fieldHeight,
+      color: rgb(1, 1, 1),
+      borderColor: borderGray,
+      borderWidth: 0.75,
+    });
+    page.drawText(label.toUpperCase(), {
+      x: x + 10,
+      y: y - 14,
+      size: 7.5,
+      font: bold,
+      color: textMuted,
+    });
+    if (value && value.trim()) {
+      page.drawText(truncateToWidth(value.trim(), width - 20, bold, 10), {
+        x: x + 10,
+        y: y - 31,
+        size: 10,
+        font: bold,
+        color: textDark,
+      });
+    } else {
+      page.drawLine({
+        start: { x: x + 10, y: y - 33 },
+        end: { x: x + width - 10, y: y - 33 },
+        thickness: 0.5,
+        color: borderGray,
+      });
+    }
+  };
+
+  drawFormBox(margin, cursorY, contentWidth, "Guest Full Name", input.guestName);
+  cursorY -= fieldHeight + 10;
+
+  drawFormBox(margin, cursorY, halfWidth, "Phone Number", input.guestPhone);
+  drawFormBox(margin + halfWidth + colGap, cursorY, halfWidth, "Email Address", input.guestEmail);
+  cursorY -= fieldHeight + 10;
+
+  drawFormBox(margin, cursorY, halfWidth, "National ID / Passport No.", input.idNumber);
+  drawFormBox(margin + halfWidth + colGap, cursorY, halfWidth, "Nationality / Country", input.nationality);
+  cursorY -= fieldHeight + 10;
+
+  const partySummary =
+    typeof input.adults === "number" || typeof input.children === "number"
+      ? `${input.adults ?? 1} Adult(s), ${input.children ?? 0} Child(ren)`
+      : null;
+  drawFormBox(margin, cursorY, halfWidth, "Vehicle Registration", input.vehicleRegistration);
+  drawFormBox(margin + halfWidth + colGap, cursorY, halfWidth, "Party Size (Adults / Children)", partySummary);
+  cursorY -= fieldHeight + 10;
+
+  drawFormBox(margin, cursorY, contentWidth, "Residential Address / Company", null);
+  cursorY -= fieldHeight + 10;
+
+  // Notes Box
+  const notesHeight = 64;
+  page.drawRectangle({
+    x: margin,
+    y: cursorY - notesHeight,
+    width: contentWidth,
+    height: notesHeight,
+    color: rgb(1, 1, 1),
+    borderColor: borderGray,
+    borderWidth: 0.75,
+  });
+  page.drawText("SPECIAL REQUESTS / ARRIVAL REMARKS", {
+    x: margin + 10,
+    y: cursorY - 14,
+    size: 7.5,
+    font: bold,
+    color: textMuted,
+  });
+  const noteLines = input.notes ? wrapTextToLines(input.notes, contentWidth - 20, regular, 9, 3) : [];
+  noteLines.forEach((line, idx) => {
+    page.drawText(line, {
+      x: margin + 10,
+      y: cursorY - 30 - idx * 13,
+      size: 9,
+      font: regular,
+      color: textDark,
+    });
+  });
+
+  cursorY -= notesHeight + 18;
+
+  // Agreement & Declaration
+  page.drawRectangle({
+    x: margin,
+    y: cursorY - 62,
+    width: contentWidth,
+    height: 62,
+    color: surfaceLight,
+    borderColor: borderGray,
+    borderWidth: 0.75,
+  });
+  page.drawText("GUEST ACKNOWLEDGEMENT & PROPERTY TERMS", {
+    x: margin + 10,
+    y: cursorY - 15,
+    size: 7.5,
+    font: bold,
+    color: navy,
+  });
+  const agreementText =
+    "I confirm that the personal details, stay dates, and room rate summary above are correct. " +
+    "I agree to abide by the property's house policies and 10:00 AM check-out schedule, and I accept responsibility for room charges and incidentals.";
+  const agreementLines = wrapTextToLines(agreementText, contentWidth - 20, regular, 8.5, 3);
+  agreementLines.forEach((line, idx) => {
+    page.drawText(line, {
+      x: margin + 10,
+      y: cursorY - 30 - idx * 12,
+      size: 8.5,
+      font: regular,
+      color: textDark,
+    });
+  });
+
+  cursorY -= 86;
+
+  // Dual Signature Block
+  page.drawLine({
+    start: { x: margin, y: cursorY },
+    end: { x: margin + 225, y: cursorY },
+    thickness: 0.85,
+    color: textDark,
+  });
+  page.drawText("Guest Signature", {
+    x: margin,
+    y: cursorY - 13,
+    size: 8.5,
+    font: bold,
+    color: textMuted,
+  });
+
+  page.drawLine({
+    start: { x: margin + 275, y: cursorY },
+    end: { x: pageWidth - margin, y: cursorY },
+    thickness: 0.85,
+    color: textDark,
+  });
+  page.drawText("Reception / Duty Clerk Signature & Check-In Time", {
+    x: margin + 275,
+    y: cursorY - 13,
+    size: 8.5,
+    font: bold,
+    color: textMuted,
+  });
+
+  cursorY -= 38;
+  page.drawLine({
+    start: { x: margin, y: cursorY },
+    end: { x: margin + 140, y: cursorY },
+    thickness: 0.75,
+    color: borderGray,
+  });
+  page.drawText("Date", {
+    x: margin,
+    y: cursorY - 12,
+    size: 8,
+    font: regular,
+    color: textMuted,
+  });
+
+  page.drawLine({
+    start: { x: margin + 275, y: cursorY },
+    end: { x: margin + 415, y: cursorY },
+    thickness: 0.75,
+    color: borderGray,
+  });
+  page.drawText("Room Key(s) Issued", {
+    x: margin + 275,
+    y: cursorY - 12,
+    size: 8,
+    font: regular,
+    color: textMuted,
+  });
+
+  // Footer
+  page.drawLine({
+    start: { x: margin, y: 42 },
+    end: { x: pageWidth - margin, y: 42 },
+    thickness: 0.5,
+    color: borderGray,
+  });
+  page.drawText(`Issued by ${hotelLabel} via ${PRODUCT_NAME}`, {
+    x: margin,
+    y: 26,
+    size: 8,
+    font: regular,
+    color: textMuted,
+  });
+
+  doc.setTitle(`${hotelLabel} Guest Registration Card ${codeLabel}`);
+  doc.setAuthor(hotelLabel);
+  doc.setSubject(`Registration ${codeLabel}`);
+
+  return doc.save();
+}
+
+export async function downloadRegistrationCardPdf(input: RegistrationCardPdfInput) {
+  const bytes = await buildRegistrationCardPdf(input);
+  const codePart = slugifyPart(input.reservationCode || "registration");
+  const guestPart = slugifyPart(input.guestName);
+  downloadPdfBytes(bytes, `registration-card-${guestPart}-${codePart}.pdf`);
+}
