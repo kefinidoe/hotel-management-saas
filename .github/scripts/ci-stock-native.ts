@@ -18,7 +18,7 @@ async function main() {
   const cat=await db.menuCategory.create({data:{hotelId:hotel.id,name:"Drinks"}});
   const menu=await db.menuItem.create({data:{hotelId:hotel.id,categoryId:cat.id,name:"Soda",price:100}});
   const stock=await db.inventoryItem.create({data:{hotelId:hotel.id,sku:`stock-${tag}`,name:"Soda",category:"Drinks",unit:"pcs",currentStock:1}});
-  await db.recipe.create({data:{hotelId:hotel.id,menuItemId:menu.id,portions:1,ingredients:{create:[{hotelId:hotel.id,inventoryItemId:stock.id,quantity:1}]}}});
+  await db.recipe.create({data:{hotelId:hotel.id,menuItemId:menu.id,portions:1,ingredients:{create:[{inventoryItemId:stock.id,quantity:1}]}}});
   const sale=()=>db.$transaction(tx=>deductRecipeStock(tx,[{menuItemId:menu.id,name:menu.name,unitPrice:100,quantity:1}],"fictional sale",user.id,hotel.id),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   const results=await Promise.allSettled([sale(),sale()]);
   assert(results.filter(r=>r.status==="fulfilled").length===1,"Expected exactly one competing stock deduction");
