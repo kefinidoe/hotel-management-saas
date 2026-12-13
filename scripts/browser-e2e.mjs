@@ -1236,8 +1236,11 @@ async function run() {
         throw new Error("Notification badge reappeared after reload despite per-user receipt");
       }
       expectDb(
-        `SELECT count(*) FROM "NotificationReceipt" nr JOIN "Hotel" h ON h.id = nr."hotelId" JOIN "User" u ON u.id = nr."userId"
-         WHERE h.name = '${fixtures.hotelA}' AND u.email = '${ownerA.email}'`,
+        `SELECT count(*) FROM "NotificationReceipt" nr
+         JOIN "Notification" n ON n.id = nr."notificationId" AND n."hotelId" = nr."hotelId"
+         JOIN "Hotel" h ON h.id = nr."hotelId"
+         JOIN "User" u ON u.id = nr."userId"
+         WHERE h.name = '${fixtures.hotelA}' AND u.email = '${fixtures.ownerA.email}' AND n.type = 'MAINTENANCE'`,
         "1",
         "per-user NotificationReceipt row created for ownerA"
       );
