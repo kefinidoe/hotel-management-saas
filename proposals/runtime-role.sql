@@ -49,6 +49,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public."Wastage",
   public."Expense",
   public."Notification",
+  public."NotificationReceipt",
   public."OccupancyType",
   public."RoomTypeOccupancy",
   public."MealPlanConfig",

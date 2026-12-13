@@ -36,7 +36,7 @@ beforeAll(async () => {
     CREATE TABLE "NotificationReceipt" ("notificationId" text, "hotelId" text, "userId" text, "readAt" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY("notificationId", "userId"), FOREIGN KEY("notificationId", "hotelId") REFERENCES "Notification"(id, "hotelId"), FOREIGN KEY("userId", "hotelId") REFERENCES "HotelMembership"("userId", "hotelId"));`);
 });
 beforeEach(async () => {
-  vi.stubEnv("NOTIFICATION_RECEIPTS_ENABLED", "true"); state.userId = "user-a"; state.hotelId = "hotel-a"; state.failWrite = false;
+  vi.unstubAllEnvs(); state.userId = "user-a"; state.hotelId = "hotel-a"; state.failWrite = false;
   await state.db.exec(`TRUNCATE "NotificationReceipt", "Notification", "HotelMembership";
     INSERT INTO "HotelMembership" VALUES ('hotel-a','user-a'), ('hotel-a','user-b'), ('hotel-b','user-b');
     INSERT INTO "Notification" (id,"hotelId","userId",type,title,message,"isRead") VALUES
@@ -73,6 +73,19 @@ describe("individual notification receipt route on handwritten SQL storage", () 
     await expect(state.db.query('INSERT INTO "NotificationReceipt" ("notificationId","hotelId","userId") VALUES ($1,$2,$3)', ['broadcast', 'hotel-b', 'user-b'])).rejects.toThrow();
     await expect(state.db.query('INSERT INTO "NotificationReceipt" ("notificationId","hotelId","userId") VALUES ($1,$2,$3)', ['broadcast', 'hotel-a', 'unknown-user'])).rejects.toThrow();
     expect((await state.db.query('SELECT * FROM "NotificationReceipt"')).rows).toHaveLength(0);
+  });
+  it("treats single personal mark-read replay as idempotent (1 then 0)", async () => {
+    expect(await (await PATCH(mark({ id: "personal-a" }))).json()).toEqual({ updated: 1 });
+    expect(await (await PATCH(mark({ id: "personal-a" }))).json()).toEqual({ updated: 0 });
+  });
+  it("acknowledges unread STOCK_ALERT globally without marking it read for another staff member", async () => {
+    await state.db.exec(`INSERT INTO "Notification" (id,"hotelId","userId",type,title,message,"isRead") VALUES ('stock-unread','hotel-a',NULL,'STOCK_ALERT','Low stock','Down to 1',false);`);
+    expect(await (await PATCH(mark({ id: "stock-unread" }))).json()).toEqual({ updated: 1 });
+    const globalRow = await state.db.query(`SELECT "isRead" FROM "Notification" WHERE id = 'stock-unread'`);
+    expect(globalRow.rows[0].isRead).toBe(true);
+    state.userId = "user-b";
+    const listB = await (await GET()).json();
+    expect(listB.notifications.find((row: any) => row.id === "stock-unread").isRead).toBe(false);
   });
   it("counts unread notifications beyond the 30 rendered items", async () => {
     await state.db.exec(`INSERT INTO "Notification" (id,"hotelId","userId",type,title,message) SELECT 'bulk-' || i,'hotel-a',NULL,'SYSTEM','Bulk','Message' FROM generate_series(1, 35) i;`);

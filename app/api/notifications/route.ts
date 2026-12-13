@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, requireModule, ROLE_GROUPS } from "@/lib/authz";
 
-// Enable only after the reviewed NotificationReceipt schema has been installed.
-// There is no automatic fallback to shared broadcast read state on SQL failure.
-function receiptsEnabled() { return process.env.NOTIFICATION_RECEIPTS_ENABLED === "true"; }
+// Per-user broadcast receipts are enabled by default now that the NotificationReceipt
+// migration is in the active schema chain. Can be disabled explicitly with "false";
+// there is no automatic fallback to shared broadcast read state on SQL failure.
+function receiptsEnabled() { return process.env.NOTIFICATION_RECEIPTS_ENABLED !== "false"; }
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
 
@@ -73,7 +74,7 @@ export async function PATCH(req: Request) {
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      const personal = await tx.notification.updateMany({ where: { hotelId, userId, ...(wantsAll ? { isRead: false } : { id: singleId }) }, data: { isRead: true } });
+      const personal = await tx.notification.updateMany({ where: { hotelId, userId, isRead: false, ...(wantsAll ? {} : { id: singleId }) }, data: { isRead: true } });
       const broadcasts = await tx.$executeRaw`
         INSERT INTO "NotificationReceipt" ("notificationId", "hotelId", "userId", "readAt")
         SELECT n.id, n."hotelId", ${userId}, CURRENT_TIMESTAMP FROM "Notification" n
@@ -87,7 +88,7 @@ export async function PATCH(req: Request) {
         FROM "NotificationReceipt" r
         WHERE n.id = r."notificationId" AND n."hotelId" = r."hotelId"
           AND n."hotelId" = ${hotelId} AND r."userId" = ${userId}
-          AND n."userId" IS NULL AND n.type = 'STOCK_ALERT' AND (${wantsAll} OR n.id = ${singleId})
+          AND n."userId" IS NULL AND n.type = 'STOCK_ALERT' AND n."isRead" = false AND (${wantsAll} OR n.id = ${singleId})
       `;
       return personal.count + broadcasts;
     });

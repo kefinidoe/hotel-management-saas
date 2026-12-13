@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Exercises the real route against a stateful in-memory Prisma-shaped double;
 // this verifies observed route behavior, not database isolation or persistence.
@@ -16,6 +16,7 @@ vi.mock("@/lib/prisma", () => {
 import { GET, PATCH } from "@/app/api/notifications/route";
 const mark = (id: string) => new Request("https://hotel.test/api/notifications", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
 beforeEach(() => {
+  vi.stubEnv("NOTIFICATION_RECEIPTS_ENABLED", "false");
   state.userId = "user-a"; state.hotelId = "hotel-a";
   const common = { isRead: false, type: "SYSTEM", title: "Notice", message: "Message", createdAt: new Date("2026-11-01T00:00:00Z") };
   state.rows = [
@@ -24,6 +25,9 @@ beforeEach(() => {
     { ...common, id: "broadcast", hotelId: "hotel-a", userId: null },
     { ...common, id: "foreign", hotelId: "hotel-b", userId: "user-a" },
   ];
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 describe("notification read semantics across staff", () => {
   it("keeps targeted notifications private and prevents writing other staff or hotels", async () => {

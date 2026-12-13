@@ -60,13 +60,14 @@ describe("db-integrity — pure helpers", () => {
     expect(checks.some((check) => check.id === "hotel.null:AuthRateLimitBucket")).toBe(false);
   });
 
-  it("tracks migrated Prisma models (receipt storage is a separate default-off proposal)", () => {
+  it("tracks every migrated Prisma model", () => {
     const schema = fs.readFileSync(path.resolve(__dirname, "../../prisma/schema.prisma"), "utf8");
-    const schemaModels = Array.from(schema.matchAll(/^model\s+(\w+)\s+\{/gm), (match) => match[1]).filter((name) => name !== "NotificationReceipt").sort();
+    const schemaModels = Array.from(schema.matchAll(/^model\s+(\w+)\s+\{/gm), (match) => match[1]).sort();
     expect([...EXPECTED_TABLES].sort()).toEqual(schemaModels);
 
     for (const requiredTable of [
       "SubscriptionInvoice",
+      "NotificationReceipt",
       "AuthRateLimitBucket",
       "HotelPricingSettings",
       "ReservationPriceSnapshot",
@@ -93,6 +94,7 @@ describe("db-integrity — pure helpers", () => {
     const expectedHotelOwned = schemaModels.filter((model) => !nonRequiredHotelTables.has(model)).sort();
     expect([...HOTEL_OWNED_TABLES].sort()).toEqual(expectedHotelOwned);
     expect(TENANT_RELATIONS.some((rel) => rel.child === "SubscriptionInvoice" && rel.parent === "Subscription")).toBe(true);
+    expect(TENANT_RELATIONS.some((rel) => rel.child === "NotificationReceipt" && rel.parent === "Notification")).toBe(true);
   });
 
   it("treats a non-zero count as a failure", () => {

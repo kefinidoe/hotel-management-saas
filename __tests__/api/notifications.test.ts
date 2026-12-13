@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getTenantFromRoute: vi.fn(),
@@ -56,6 +56,7 @@ function request(body: unknown, url = "http://localhost/api/notifications") {
 }
 
 beforeEach(() => {
+  vi.stubEnv("NOTIFICATION_RECEIPTS_ENABLED", "false");
   vi.clearAllMocks();
   mocks.getTenantFromRoute.mockResolvedValue(tenant);
   mocks.requireRole.mockReturnValue(null);
@@ -64,6 +65,10 @@ beforeEach(() => {
   mocks.findFirst.mockResolvedValue(null);
   mocks.count.mockResolvedValue(0);
   mocks.updateMany.mockResolvedValue({ count: 0 });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("notifications API", () => {

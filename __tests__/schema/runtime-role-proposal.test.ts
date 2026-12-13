@@ -13,7 +13,7 @@ afterEach(async () => { if (db) await db.close(); });
 describe("candidate runtime role on disposable PostgreSQL", () => {
   it("explicitly lists every migrated Prisma model without granting the migration ledger", () => {
     const schema = readFileSync("prisma/schema.prisma", "utf8");
-    const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((match) => match[1]).filter((name) => name !== "NotificationReceipt").sort();
+    const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((match) => match[1]).sort();
     const section = proposal.split("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE")[1].split("TO hotel_saas_runtime;")[0];
     const listed = [...section.matchAll(/public\."([^"]+)"/g)].map((match) => match[1]);
     expect([...listed, "AuditLog", "SubscriptionNotificationOutbox"].sort()).toEqual(models);

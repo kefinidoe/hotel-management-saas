@@ -952,8 +952,7 @@ model Notification {
   @@index([hotelId, createdAt])
 }
 
-// Used for broadcast read state; targeted notifications retain Notification.isRead.
-// Activation requires the reviewed additive proposal, never applied automatically.
+// Per-user broadcast read state; targeted notifications retain Notification.isRead.
 model NotificationReceipt {
   notificationId String
   hotelId        String

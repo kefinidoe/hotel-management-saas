@@ -1199,21 +1199,54 @@ async function run() {
 
   await step(
     "notifications-bell",
-    "maintenance broadcasts remain visible and fail closed when receipt storage is disabled",
+    "maintenance broadcasts can be marked read per user and persist via NotificationReceipt",
     using(ownerA, async (session) => {
       await session.page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle0" });
       // The maintenance step above ran as this owner, so a MAINTENANCE
-      // notification exists by now.
+      // broadcast notification exists by now.
       await session.page.waitForSelector('[data-testid="notification-badge"]', { timeout: 20_000 });
       await session.page.click('[title="Notifications"]');
       await waitForText(session, "Notifications");
       await waitForText(session, fixtures.ticket, 20_000);
-      // Broadcast receipts are deliberately disabled until their migration is
-      // approved; do not pretend a disabled control changes the database.
-      await waitForText(session, "Individual broadcast read state is unavailable");
-      const disabled = await session.page.evaluate(() => [...document.querySelectorAll("button")].some(button => /mark all read/i.test(button.textContent || "") && button.disabled));
-      if (!disabled) throw new Error("Broadcast read control should be disabled without receipt storage");
+      const unavailableVisible = await session.page.evaluate(() =>
+        (document.body.textContent || "").includes("Individual broadcast read state is unavailable")
+      );
+      if (unavailableVisible) {
+        throw new Error("Broadcast read state should be available once NotificationReceipt migration is active");
+      }
+      const markAllEnabled = await session.page.evaluate(() => {
+        const button = [...document.querySelectorAll("button")].find((candidate) =>
+          /mark all read/i.test(candidate.textContent || "")
+        );
+        if (!button || button.disabled) return false;
+        button.click();
+        return true;
+      });
+      if (!markAllEnabled) throw new Error("Mark all read control should be enabled");
 
+      await session.page.waitForFunction(
+        () => !document.querySelector('[data-testid="notification-badge"]'),
+        { timeout: 20_000 }
+      );
+      await session.page.reload({ waitUntil: "networkidle0" });
+      const badgeStillPresent = await session.page.evaluate(
+        () => !!document.querySelector('[data-testid="notification-badge"]')
+      );
+      if (badgeStillPresent) {
+        throw new Error("Notification badge reappeared after reload despite per-user receipt");
+      }
+      expectDb(
+        `SELECT count(*) FROM "NotificationReceipt" nr JOIN "Hotel" h ON h.id = nr."hotelId" JOIN "User" u ON u.id = nr."userId"
+         WHERE h.name = '${fixtures.hotelA}' AND u.email = '${ownerA.email}'`,
+        "1",
+        "per-user NotificationReceipt row created for ownerA"
+      );
+      expectDb(
+        `SELECT n."isRead"::text FROM "Notification" n JOIN "Hotel" h ON h.id = n."hotelId"
+         WHERE h.name = '${fixtures.hotelA}' AND n.type = 'MAINTENANCE' AND n."userId" IS NULL LIMIT 1`,
+        "false",
+        "broadcast MAINTENANCE notification remains globally unread for other staff"
+      );
     })
   );
 
