@@ -190,6 +190,10 @@
     {
       "name": "20261130120000_subscription_notification_outbox",
       "sha256": "e073cb4ad80951a6eeb0e51f94a8b50f9bbcd91fd4941ed74dbc39552e51898d"
+    },
+    {
+      "name": "20261213120000_add_notification_receipts",
+      "sha256": "8dd1ff8c72da9bdc7eeb8756b50c92f5809779a955535ee30f31de2c40de79a5"
     }
   ]
 }

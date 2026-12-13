@@ -78,8 +78,12 @@ function expectedIndexNames(models: Map<string, PrismaModel>): Set<string> {
       if (field.declaration.includes("@unique")) names.add(`${modelName}_${field.name}_key`);
     }
     for (const match of model.declaration.matchAll(/@@(id|unique|index)\s*\(\[([^\]]+)\]\)/g)) {
+      if (match[1] === "id") {
+        names.add(`${modelName}_pkey`);
+        continue;
+      }
       const fields = match[2].split(",").map((field) => field.trim().split(/\s+/)[0]);
-      const suffix = match[1] === "id" ? "pkey" : match[1] === "unique" ? "key" : "idx";
+      const suffix = match[1] === "unique" ? "key" : "idx";
       names.add(`${modelName}_${fields.join("_")}_${suffix}`);
     }
   }
@@ -194,14 +198,12 @@ describe("Prisma migration history", () => {
     expectedIndexes.add("Subscription_id_hotelId_outbox_key");
     for (const name of expectedIndexes) if (!dbIndexes.has(name)) problems.push(`missing index: ${name}`);
     for (const name of dbIndexes) if (!expectedIndexes.has(name)) problems.push(`extra index: ${name}`);
-    // The default-off receipt model is a proposal, not a deployed migration.
     // Financial control tables and indexes are intentionally SQL-only; their
     // definitions and constraints are tested in their dedicated migration suites.
     expect(problems.sort()).toEqual([
-      "missing table: NotificationReceipt", "extra table: FolioAdjustment",
+      "extra table: FolioAdjustment",
       "extra table: FolioCorrectionCapacity", "extra table: FolioFinancialMode",
-      "missing index: Notification_id_hotelId_key", "missing index: NotificationReceipt_notificationId_userId_pkey",
-      "missing index: NotificationReceipt_hotelId_userId_idx", "extra index: FolioItem_id_folioId_key",
+      "extra index: FolioItem_id_folioId_key",
       "extra index: FolioAdjustment_pkey", "extra index: FolioAdjustment_postingItemId_key",
       "extra index: FolioAdjustment_hotelId_idempotencyKey_key", "extra index: Subscription_id_hotelId_integrity_key",
       "extra index: FolioFinancialMode_pkey", "extra index: FolioCorrectionCapacity_pkey",
@@ -228,7 +230,7 @@ describe("Prisma migration history", () => {
   it("keeps every required tenant ID non-null and has composite tenant ownership constraints", async () => {
     const { models } = parsePrisma(fs.readFileSync(SCHEMA_PATH, "utf8"));
     const tenantTables = [...models.entries()]
-      .filter(([name, model]) => name !== "NotificationReceipt" && model.fields.some((field) => field.name === "hotelId" && !field.isOptional))
+      .filter(([, model]) => model.fields.some((field) => field.name === "hotelId" && !field.isOptional))
       .map(([name]) => name);
     for (const table of tenantTables) {
       const result = await db.query<{ is_nullable: string }>(`
@@ -263,6 +265,8 @@ describe("Prisma migration history", () => {
       "RecipeIngredient_inventoryItemId_hotelId_fkey",
       "OrderItem_orderId_hotelId_fkey",
       "OrderItem_menuItemId_hotelId_fkey",
+      "NotificationReceipt_notificationId_hotelId_fkey",
+      "NotificationReceipt_userId_hotelId_fkey",
     ]) expect(names.has(name), `missing tenant-scoped foreign key ${name}`).toBe(true);
   });
 });

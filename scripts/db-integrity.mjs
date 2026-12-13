@@ -61,6 +61,7 @@ export const EXPECTED_TABLES = [
   "MenuCategory",
   "MenuItem",
   "Notification",
+  "NotificationReceipt",
   "OccupancyRateRule",
   "OccupancyType",
   "Order",
@@ -123,6 +124,7 @@ export const HOTEL_OWNED_TABLES = [
   "Wastage",
   "Expense",
   "Notification",
+  "NotificationReceipt",
   "HotelMealPricing",
   "MealPlanRate",
   "OccupancyRateRule",
@@ -152,6 +154,7 @@ export const NULLABLE_HOTEL_ID = new Set(["AuditLog"]);
 export const TENANT_RELATIONS = [
   { child: "SubscriptionInvoice", column: "subscriptionId", parent: "Subscription" },
   { child: "SubscriptionNotificationOutbox", column: "subscriptionId", parent: "Subscription" },
+  { child: "NotificationReceipt", column: "notificationId", parent: "Notification" },
   { child: "Room", column: "roomTypeId", parent: "RoomType" },
   { child: "Reservation", column: "guestId", parent: "Guest" },
   { child: "ReservationRoom", column: "reservationId", parent: "Reservation" },
