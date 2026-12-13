@@ -46,6 +46,7 @@ export default async function ReservationsPage() {
       rooms={initialRooms}
       roomTypes={roomTypes.map((type) => ({ ...type, baseRate: Number(type.baseRate), extraAdultFee: Number(type.extraAdultFee) }))}
       currency={tenant.hotel.currency}
+      hotelName={tenant.hotel.name}
       currentUserRole={tenant.role}
       hotelId={tenant.hotelId}
       actorId={tenant.userId}

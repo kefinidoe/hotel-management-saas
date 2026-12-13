@@ -272,9 +272,17 @@ describe("ReservationsClient response and drag/drop hardening", () => {
 
   it("keeps a cancellation failure associated with its initiating week after navigation", async () => {
     const mutationRequest = deferred<Response>();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     fetchMock
       .mockResolvedValueOnce(jsonResponse([validReservation]))
+      .mockResolvedValueOnce(jsonResponse({
+        ...validReservation,
+        guest: { id: "guest-1", fullName: validReservation.guestName, phone: null, email: null, idNumber: null, nationality: null, vehicleRegistration: null },
+        rooms: [{ id: "rr-1", roomId: room.id, rate: 5000, room: { id: room.id, number: room.number } }],
+        folios: [],
+        priceSnapshots: [],
+        priceChanges: [],
+        stayExtensions: [],
+      }))
       .mockReturnValueOnce(mutationRequest.promise)
       .mockResolvedValueOnce(jsonResponse([]));
     render(
@@ -282,11 +290,14 @@ describe("ReservationsClient response and drag/drop hardening", () => {
         currentUserRole={"RECEPTIONIST" as never} />,
     );
     fireEvent.click(await screen.findByText(validReservation.guestName));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await screen.findByTestId("reservation-details-drawer");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel reservation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
 
     fireEvent.click(screen.getByRole("button", { name: "Next week" }));
     await screen.findByText("No reservations overlap this week.");
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
     await act(async () => {
       mutationRequest.resolve(jsonResponse({ error: "This reservation can no longer be cancelled." }, 409));
       await mutationRequest.promise;
