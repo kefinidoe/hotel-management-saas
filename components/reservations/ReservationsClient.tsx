@@ -11,6 +11,7 @@ import { startOfWeek, addDays, isoDay } from "@/lib/dates";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 import type { RoomStatus } from "@prisma/client";
 import CreateReservationModal from "./CreateReservationModal";
+import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import { apiErrorMessage, requestJson } from "@/lib/client-api";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 
@@ -134,6 +135,7 @@ export default function ReservationsClient({
   rooms,
   roomTypes,
   currency,
+  hotelName,
   currentUserRole,
   hotelId,
   actorId,
@@ -141,6 +143,7 @@ export default function ReservationsClient({
   rooms: Room[];
   roomTypes: { id: string; name: string; baseRate: number; mealPlan: string | null }[];
   currency: string;
+  hotelName?: string;
   currentUserRole: HotelRole;
   hotelId: string;
   actorId: string;
@@ -157,6 +160,7 @@ export default function ReservationsClient({
   const [needsMutationRefresh, setNeedsMutationRefresh] = useState(false);
   const [savingReservationId, setSavingReservationId] = useState<string | null>(null);
   const [createFor, setCreateFor] = useState<{ roomId: string; date: Date; weekOffset: number; weekLabel: string } | null>(null);
+  const [selectedReservationId, setSelectedReservationId] = useState<string | null>(null);
   const calendarRequestSequence = useRef(0);
   const weekOffsetRef = useRef(0);
   const uncertainWeek = useRef<number | null>(null);
@@ -181,6 +185,7 @@ export default function ReservationsClient({
     const nextWeekOffset = weekOffsetRef.current + delta;
     weekOffsetRef.current = nextWeekOffset;
     calendarRequestSequence.current += 1;
+    setSelectedReservationId(null);
     setReservations([]);
     setError(null);
     setLoading(true);
@@ -334,7 +339,7 @@ export default function ReservationsClient({
 
   async function cancelReservation(id: string) {
     const reservation = reservations.find(row => row.id === id);
-    if (loading || error || needsMutationRefresh || !reservation || savingReservationId || !confirm("Cancel this reservation?")) return;
+    if (loading || error || needsMutationRefresh || !reservation || savingReservationId) return;
     const actionWeekOffset = weekOffset;
     const actionWeekLabel = formatWeekLabel(weekStart);
     setSavingReservationId(id);
@@ -342,9 +347,12 @@ export default function ReservationsClient({
     try {
       const response = await durable.submit("RESERVATION_UPDATE", `/api/reservations/${encodeURIComponent(id)}`, "PUT", { status: "CANCELLED", expected: reviewedState(reservation) });
       if (!response.ok) { const data = await response.json().catch(() => null); throw new Error(data?.error || "Could not cancel the reservation."); }
+      setSelectedReservationId(null);
       await load();
+      router.refresh();
     } catch (mutationError) {
       uncertainWeek.current = actionWeekOffset; setNeedsMutationRefresh(true);
+      setSelectedReservationId(null);
       reportMutationError(
         `${apiErrorMessage(mutationError, "Could not cancel the reservation.")} Use the saved request recovery panel or independently verify the outcome before clearing it. Refresh the affected week before further changes.`,
         actionWeekOffset,
@@ -355,13 +363,17 @@ export default function ReservationsClient({
     }
   }
 
+  const selectedReservation = selectedReservationId
+    ? reservations.find((row) => row.id === selectedReservationId) ?? null
+    : null;
+
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <WorkspaceHeading section="Operations">Reservations</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
-            Drag a booking to a different day or room. Click an empty slot to create a new one.
+            Drag a booking to a different day or room, click any booking for details, or click an empty slot to create a new one.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -473,20 +485,31 @@ export default function ReservationsClient({
                         })
                       );
                     }}
+                    role="button"
+                    tabIndex={0}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (canEditReservation(reservation.status) && !savingReservationId) {
-                        void cancelReservation(reservation.id);
+                      if (!savingReservationId) {
+                        setSelectedReservationId(reservation.id);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!savingReservationId) {
+                          setSelectedReservationId(reservation.id);
+                        }
                       }
                     }}
                     title={
                       canEditReservation(reservation.status)
-                        ? `${reservation.guestName} — ${reservation.code} (click to cancel)`
-                        : `${reservation.guestName} — ${reservation.code} (manage from Front Desk)`
+                        ? `${reservation.guestName} — ${reservation.code} (click for details, or drag to reschedule)`
+                        : `${reservation.guestName} — ${reservation.code} (click for details)`
                     }
                     className={clsx(
                       "absolute top-1.5 bottom-1.5 rounded-control px-2 py-1 text-xs font-medium truncate",
-                      canEditReservation(reservation.status) ? "cursor-grab" : "cursor-default",
+                      canEditReservation(reservation.status) ? "cursor-grab" : "cursor-pointer",
                       statusBarClasses(reservation.status)
                     )}
                     style={{
@@ -511,6 +534,26 @@ export default function ReservationsClient({
       </div>
 
       {loading && <p className="text-sm text-text-secondary mt-3">Loading...</p>}
+
+      {selectedReservation && (
+        <ReservationDetailsDrawer
+          reservation={selectedReservation}
+          currency={currency}
+          hotelName={hotelName}
+          hotelId={hotelId}
+          actorId={actorId}
+          canEdit={canEditReservation(selectedReservation.status)}
+          canReprice={canApplyDiscount}
+          saving={savingReservationId === selectedReservation.id}
+          mutationDisabled={loading || Boolean(error) || needsMutationRefresh}
+          onClose={() => setSelectedReservationId(null)}
+          onCancelReservation={cancelReservation}
+          onRepriced={() => {
+            void load();
+            router.refresh();
+          }}
+        />
+      )}
 
       {createFor && (
         <CreateReservationModal

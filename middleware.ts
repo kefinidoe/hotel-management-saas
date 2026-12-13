@@ -32,9 +32,15 @@ function getCleanSecret(raw?: string): string | undefined {
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  // Preserve the existing public auth-route middleware behavior. NextAuth and
-  // application auth handlers remain responsible for their own protections.
-  if (pathname.startsWith("/api/auth/")) return NextResponse.next();
+  // Preserve the existing public auth-route middleware behavior and expose the
+  // read-only health check probe without requiring a session. Mutating requests
+  // to /api/health remain subject to origin and authentication enforcement.
+  if (
+    pathname.startsWith("/api/auth/") ||
+    (pathname === "/api/health" && (req.method === "GET" || req.method === "HEAD"))
+  ) {
+    return NextResponse.next();
+  }
 
   if (pathname.startsWith("/api/") && MUTATING_METHODS.has(req.method)) {
     // Require a canonical Origin or the strict same-origin fetch-metadata fallback.

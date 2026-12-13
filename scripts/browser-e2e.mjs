@@ -1024,20 +1024,20 @@ async function run() {
       await sleep(1200);
       await waitForText(session, fixtures.futureGuest.name, 25_000);
 
-      // A pending/confirmed booking is cancelled by clicking its bar in the grid,
-      // and the app asks for confirmation first.
-      session.page.once("dialog", (dialog) => void dialog.accept());
+      // Clicking a booking bar opens the Reservation Details Drawer, where
+      // cancellation requires an explicit two-step confirmation.
       const clicked = await session.page.evaluate((guest) => {
         const bars = [...document.querySelectorAll("div[title]")];
-        const bar = bars.find(
-          (candidate) =>
-            (candidate.textContent || "").trim() === guest && /click to cancel/i.test(candidate.getAttribute("title") || "")
-        );
+        const bar = bars.find((candidate) => (candidate.textContent || "").trim() === guest);
         if (!bar) return false;
         bar.dispatchEvent(new MouseEvent("click", { bubbles: true }));
         return true;
       }, fixtures.futureGuest.name);
-      if (!clicked) throw new Error(`No cancellable booking bar for ${fixtures.futureGuest.name}`);
+      if (!clicked) throw new Error(`No booking bar for ${fixtures.futureGuest.name}`);
+      await waitForText(session, "Cancel reservation");
+      await clickInModal(session, "Cancel reservation");
+      await waitForText(session, "Confirm cancellation");
+      await clickInModal(session, "Confirm cancellation");
       await waitDb(
         `SELECT r.status FROM "Reservation" r JOIN "Guest" g ON g.id = r."guestId" WHERE g."fullName" = '${fixtures.futureGuest.name}'`,
         "CANCELLED",
