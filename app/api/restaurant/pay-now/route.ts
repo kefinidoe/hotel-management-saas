@@ -13,7 +13,7 @@ import {
   readCartRequest,
   resolveCartLines,
 } from "@/lib/restaurant";
-import { deductRecipeStock, MissingStockLinkError } from "@/lib/recipe-stock";
+import { deductRecipeStock, InsufficientStockError, MissingStockLinkError } from "@/lib/recipe-stock";
 import { isRecipeLockConflict } from "@/lib/recipe-menu-lock";
 import { syncLowStockAlerts } from "@/lib/notifications";
 
@@ -280,6 +280,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(successBody(result), { status: 201 });
   } catch (error) {
+    if (error instanceof InsufficientStockError) return NextResponse.json({ error: error.message, code: "INSUFFICIENT_STOCK", outcome: "NOT_COMMITTED" }, { status: 400 });
     if (error instanceof MissingStockLinkError) return NextResponse.json({ error: error.message, code: "STOCK_LINK_REQUIRED", outcome: "NOT_COMMITTED" }, { status: 400 });
     if (error instanceof PosNotCommittedError) {
       return NextResponse.json(

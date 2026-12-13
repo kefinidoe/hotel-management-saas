@@ -1450,6 +1450,16 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
     expect(db.stockMovements.map(m => Number(m.quantity))).toEqual([-2, -3]);
   });
 
+  it("definitively rejects an insufficient-stock pay-now request without recording a payment", async () => {
+    db.inventoryItems.get("inv-a-soda").currentStock = 1;
+    const makeRequest = () => new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "insufficient-soda-test" }, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-soda", quantity: 5 }] }) });
+    const response = await payNowRoute(makeRequest());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "INSUFFICIENT_STOCK", outcome: "NOT_COMMITTED", error: expect.stringContaining("need 5 pcs, have 1 pcs") });
+    expect(db.payments.size).toBe(0); expect(db.folios.size).toBe(0); expect(db.stockMovements).toHaveLength(0);
+    expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(1);
+  });
+
   it("rolls back both sale paths if a stock link is missing", async () => {
     db.recipes.delete("recipe-soda");
     const pay = new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "missing-soda-pay" }, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-soda", quantity: 1 }] }) });
