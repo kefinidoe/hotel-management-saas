@@ -781,6 +781,114 @@ async function run() {
   );
 
   await step(
+    "inventory-item",
+    "add an inventory item and see its stock",
+    using(ownerA, async (session) => {
+      await session.page.goto(`${BASE}/dashboard/inventory`, { waitUntil: "networkidle0" });
+      await clickText(session, "Add Item");
+      await fillSelector(session, 'input[placeholder="e.g. Maize Flour"]', fixtures.inventoryItem);
+      await fillSelector(session, 'input[placeholder="e.g. Dry Goods"]', "Dry Goods");
+      await session.page.select('div.fixed.inset-0 select', 'pcs');
+      await fillField(session, "Opening Stock (pcs)", "10");
+      await clickInModal(session, "Add Item");
+      await waitForText(session, fixtures.inventoryItem, 25_000);
+      expectDb(
+        `SELECT count(*) FROM "InventoryItem" i JOIN "Hotel" h ON h.id = i."hotelId" WHERE h.name = '${fixtures.hotelA}' AND i.name = '${fixtures.inventoryItem}'`,
+        "1",
+        "inventory row"
+      );
+    })
+  );
+
+  await step(
+    "pos-sale",
+    "add a menu item and take a counter payment in the restaurant POS",
+    using(ownerA, async (session) => {
+      await session.page.goto(`${BASE}/dashboard/restaurant`, { waitUntil: "networkidle0" });
+      await clickText(session, "Manage Menu");
+
+      // A new hotel may have no menu category yet, and the item form is tied to
+      // one; add the category through the same dialog first.
+      const categoryCount = await session.page.$$eval("div.fixed.inset-0 select option", (options) => options.length);
+      if (categoryCount === 0) {
+        await fillSelector(session, 'input[placeholder="e.g. Desserts"]', fixtures.menuCategory);
+        await clickInModal(session, "Add Category");
+        await session.page.waitForFunction(
+          (name) =>
+            [...document.querySelectorAll("div.fixed.inset-0 select option")].some((option) =>
+              (option.textContent || "").includes(name)
+            ),
+          { timeout: 20_000 },
+          fixtures.menuCategory
+        );
+      }
+
+      await fillSelector(session, 'input[placeholder="Item name"]', fixtures.menuItem);
+      await fillSelector(session, 'input[placeholder^="Price"]', "250");
+      await clickInModal(session, "Add Item");
+      await sleep(600);
+      await fillSelector(session, 'input[placeholder="Item name"]', `${fixtures.menuItem} Meal`);
+      await fillSelector(session, 'input[placeholder^="Price"]', "300");
+      await clickInModal(session, "Add Item");
+      await sleep(600);
+      await closeModal(session);
+      await session.page.goto(`${BASE}/dashboard/inventory`, { waitUntil: "networkidle0" });
+      await clickText(session, "Recipes");
+      await clickText(session, "Link Stock Product");
+      await session.page.waitForFunction(name => [...document.querySelectorAll('div.fixed.inset-0 select option')].some(o => o.textContent.includes(name)), {timeout: 20000}, fixtures.menuItem);
+      const linkSelects = await session.page.$$('div.fixed.inset-0 select');
+      const menuValue = await linkSelects[0].evaluate((select, name) => [...select.options].find(o => o.textContent.endsWith(`— ${name}`))?.value, fixtures.menuItem);
+      const stockValue = await linkSelects[1].evaluate((select, name) => [...select.options].find(o => o.textContent === name)?.value, fixtures.inventoryItem);
+      if (!menuValue || !stockValue) throw new Error("Standalone product link options missing");
+      await linkSelects[0].select(menuValue);
+      await linkSelects[1].select(stockValue);
+      await clickInModal(session, "Link Product");
+      await session.page.waitForFunction(() => !document.querySelector('div.fixed.inset-0'), {timeout: 20000});
+      await session.page.goto(`${BASE}/dashboard/restaurant`, { waitUntil: "networkidle0" });
+
+      // The item lands in the category that was selected in the dialog.
+      if (categoryCount === 0) await clickText(session, fixtures.menuCategory, { exact: false }).catch(() => {});
+      await clickText(session, fixtures.menuItem, { exact: false });
+      await fillSelector(session, 'input[placeholder="e.g. 4"]', "4");
+      await clickText(session, "Pay Now");
+      await clickText(session, "Take Payment", { exact: false });
+      await sleep(2000);
+      const text = await pageText(session);
+      if (/error|failed|could not/i.test(text) && !/0 error/i.test(text)) {
+        // Only fail when a visible error banner is present.
+        if (/text-danger/.test(await session.page.content())) {
+          throw new Error(`POS payment reported an error: ${text.replace(/\s+/g, " ").slice(0, 300)}`);
+        }
+      }
+      await waitForText(session, "received from", 25_000);
+      await waitDb(`SELECT count(*) FROM "Payment" p JOIN "Hotel" h ON h.id = p."hotelId" WHERE h.name = '${fixtures.hotelA}' AND p.amount = 250`, "1", "POS payment row");
+      expectDb(`SELECT i."currentStock"::numeric(10,2) FROM "InventoryItem" i JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}'`, "9.00", "standalone product stock after sale");
+      expectDb(`SELECT count(*) FROM "StockMovement" s JOIN "InventoryItem" i ON i.id=s."inventoryItemId" JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}' AND s.type='MEAL_SALE' AND s.quantity=-1`, "1", "standalone product sale movement");
+    })
+  );
+
+  await step(
+    "restaurant-room-charge",
+    "charge a linked product to an in-house guest and verify stock and folio",
+    using(ownerA, async (session) => {
+      await session.page.goto(`${BASE}/dashboard/restaurant`, { waitUntil: "networkidle0" });
+      await clickText(session, fixtures.menuItem, { exact: false });
+      await clickText(session, "Charge to Room");
+      await session.page.waitForFunction(name => [...document.querySelectorAll('select option')].some(option => option.textContent.includes(name)), {timeout: 25000}, fixtures.guest.name);
+      const folioSelect = await session.page.$('select');
+      const target = await folioSelect.evaluate((select, name) => [...select.options].find(option => option.textContent.includes(name))?.value, fixtures.guest.name);
+      if (!target) throw new Error("Open guest folio unavailable for room charge");
+      await folioSelect.select(target);
+      await clickText(session, "Post to Room", { exact: false });
+      await waitForText(session, "charged to", 25000);
+      expectDb(`SELECT i."currentStock"::numeric(10,2) FROM "InventoryItem" i JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}'`, "8.00", "stock after room charge");
+      expectDb(`SELECT count(*) FROM "StockMovement" s JOIN "InventoryItem" i ON i.id=s."inventoryItemId" JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}' AND s.type='MEAL_SALE' AND s.quantity=-1`, "2", "pay-now and room-charge stock movements");
+      expectDb(`SELECT count(*) FROM "Order" o JOIN "Folio" f ON f.id=o."folioId" JOIN "Guest" g ON g.id=f."guestId" JOIN "Hotel" h ON h.id=o."hotelId" WHERE h.name='${fixtures.hotelA}' AND g."fullName"='${fixtures.guest.name}' AND o."idempotencyOperation"='CHARGE_TO_ROOM'`, "1", "room-charge order");
+      expectDb(`SELECT count(*) FROM "FolioItem" i JOIN "Folio" f ON f.id=i."folioId" JOIN "Guest" g ON g.id=f."guestId" JOIN "Hotel" h ON h.id=f."hotelId" WHERE h.name='${fixtures.hotelA}' AND g."fullName"='${fixtures.guest.name}' AND i.type='RESTAURANT' AND i.total=250`, "1", "room-charge folio item");
+    })
+  );
+
+  await step(
     "folio-payment-checkout",
     "partially settle the folio and check out with a manager override",
     using(ownerA, async (session) => {
@@ -899,93 +1007,6 @@ async function run() {
         `SELECT count(*) FROM "AuditLog" a JOIN "Hotel" h ON h.id=a."hotelId" JOIN "MaintenanceTicket" t ON t.id=a."entityId" AND t."hotelId"=h.id WHERE h.name='${fixtures.hotelA}' AND t.title='${fixtures.ticket}' AND a.action='MAINTENANCE_UPDATE_REQUEST'`,
         "1", "maintenance update recovery audit"
       );
-    })
-  );
-
-  await step(
-    "inventory-item",
-    "add an inventory item and see its stock",
-    using(ownerA, async (session) => {
-      await session.page.goto(`${BASE}/dashboard/inventory`, { waitUntil: "networkidle0" });
-      await clickText(session, "Add Item");
-      await fillSelector(session, 'input[placeholder="e.g. Maize Flour"]', fixtures.inventoryItem);
-      await fillSelector(session, 'input[placeholder="e.g. Dry Goods"]', "Dry Goods");
-      await session.page.select('div.fixed.inset-0 select', 'pcs');
-      await fillField(session, "Opening Stock (pcs)", "10");
-      await clickInModal(session, "Add Item");
-      await waitForText(session, fixtures.inventoryItem, 25_000);
-      expectDb(
-        `SELECT count(*) FROM "InventoryItem" i JOIN "Hotel" h ON h.id = i."hotelId" WHERE h.name = '${fixtures.hotelA}' AND i.name = '${fixtures.inventoryItem}'`,
-        "1",
-        "inventory row"
-      );
-    })
-  );
-
-  await step(
-    "pos-sale",
-    "add a menu item and take a counter payment in the restaurant POS",
-    using(ownerA, async (session) => {
-      await session.page.goto(`${BASE}/dashboard/restaurant`, { waitUntil: "networkidle0" });
-      await clickText(session, "Manage Menu");
-
-      // A new hotel may have no menu category yet, and the item form is tied to
-      // one; add the category through the same dialog first.
-      const categoryCount = await session.page.$$eval("div.fixed.inset-0 select option", (options) => options.length);
-      if (categoryCount === 0) {
-        await fillSelector(session, 'input[placeholder="e.g. Desserts"]', fixtures.menuCategory);
-        await clickInModal(session, "Add Category");
-        await session.page.waitForFunction(
-          (name) =>
-            [...document.querySelectorAll("div.fixed.inset-0 select option")].some((option) =>
-              (option.textContent || "").includes(name)
-            ),
-          { timeout: 20_000 },
-          fixtures.menuCategory
-        );
-      }
-
-      await fillSelector(session, 'input[placeholder="Item name"]', fixtures.menuItem);
-      await fillSelector(session, 'input[placeholder^="Price"]', "250");
-      await clickInModal(session, "Add Item");
-      await sleep(600);
-      await fillSelector(session, 'input[placeholder="Item name"]', `${fixtures.menuItem} Meal`);
-      await fillSelector(session, 'input[placeholder^="Price"]', "300");
-      await clickInModal(session, "Add Item");
-      await sleep(600);
-      await closeModal(session);
-      await session.page.goto(`${BASE}/dashboard/inventory`, { waitUntil: "networkidle0" });
-      await clickText(session, "Recipes");
-      await clickText(session, "Link Stock Product");
-      await session.page.waitForFunction(name => [...document.querySelectorAll('div.fixed.inset-0 select option')].some(o => o.textContent.includes(name)), {timeout: 20000}, fixtures.menuItem);
-      const linkSelects = await session.page.$$('div.fixed.inset-0 select');
-      const menuValue = await linkSelects[0].evaluate((select, name) => [...select.options].find(o => o.textContent.endsWith(`— ${name}`))?.value, fixtures.menuItem);
-      const stockValue = await linkSelects[1].evaluate((select, name) => [...select.options].find(o => o.textContent === name)?.value, fixtures.inventoryItem);
-      if (!menuValue || !stockValue) throw new Error("Standalone product link options missing");
-      await linkSelects[0].select(menuValue);
-      await linkSelects[1].select(stockValue);
-      await clickInModal(session, "Link Product");
-      await session.page.waitForFunction(() => !document.querySelector('div.fixed.inset-0'), {timeout: 20000});
-      await session.page.goto(`${BASE}/dashboard/restaurant`, { waitUntil: "networkidle0" });
-
-      // The item lands in the category that was selected in the dialog.
-      if (categoryCount === 0) await clickText(session, fixtures.menuCategory, { exact: false }).catch(() => {});
-      await clickText(session, fixtures.menuItem, { exact: false });
-      await fillSelector(session, 'input[placeholder="e.g. 4"]', "4");
-      await clickText(session, "Pay Now");
-      await clickText(session, "Take Payment", { exact: false });
-      await sleep(2000);
-      const text = await pageText(session);
-      if (/error|failed|could not/i.test(text) && !/0 error/i.test(text)) {
-        // Only fail when a visible error banner is present.
-        if (/text-danger/.test(await session.page.content())) {
-          throw new Error(`POS payment reported an error: ${text.replace(/\s+/g, " ").slice(0, 300)}`);
-        }
-      }
-      await waitForText(session, "received from", 25_000);
-      await waitDb(`SELECT count(*) FROM "Payment" p JOIN "Hotel" h ON h.id = p."hotelId" WHERE h.name = '${fixtures.hotelA}' AND p.amount = 250`, "1", "POS payment row");
-      expectDb(`SELECT i."currentStock"::numeric(10,2) FROM "InventoryItem" i JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}'`, "9.00", "standalone product stock after sale");
-      expectDb(`SELECT count(*) FROM "StockMovement" s JOIN "InventoryItem" i ON i.id=s."inventoryItemId" JOIN "Hotel" h ON h.id=i."hotelId" WHERE h.name='${fixtures.hotelA}' AND i.name='${fixtures.inventoryItem}' AND s.type='MEAL_SALE' AND s.quantity=-1`, "1", "standalone product sale movement");
     })
   );
 

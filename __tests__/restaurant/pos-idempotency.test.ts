@@ -1460,6 +1460,35 @@ describe("Phase 4B: Restaurant POS Pay-Now Idempotency & Concurrency Hardening",
     expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(1);
   });
 
+  it("rejects an insufficient room charge and permits the exact request after stock is replenished", async () => {
+    db.inventoryItems.get("inv-a-soda").currentStock = 1;
+    const folioId = seedRoomFolio();
+    const body = { folioId, items: [{ menuItemId: "item-a-soda", quantity: 5 }] };
+    const failed = await chargeToRoomRoute(roomChargeRequest("room-insufficient-retry", body));
+    expect(failed.status).toBe(400);
+    expect(await failed.json()).toMatchObject({ outcome: "NOT_COMMITTED", error: expect.stringContaining("need 5 pcs, have 1 pcs") });
+    expect(db.orders.size).toBe(0); expect(db.folioItems.size).toBe(0);
+    expect(db.stockMovements).toHaveLength(0); expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(1);
+    db.inventoryItems.get("inv-a-soda").currentStock = 6;
+    const retry = await chargeToRoomRoute(roomChargeRequest("room-insufficient-retry", body));
+    expect(retry.status).toBe(201);
+    expect((await chargeToRoomRoute(roomChargeRequest("room-insufficient-retry", body))).status).toBe(201);
+    expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(1);
+    expect(db.orders.size).toBe(1); expect(db.stockMovements.map(m => Number(m.quantity))).toEqual([-5]);
+  });
+
+  it("reports insufficient stock for an exact pending pay-now retry without leaving records", async () => {
+    db.inventoryItems.get("inv-a-soda").currentStock = 1;
+    const request = () => new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "pending-insufficient-test" }, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-soda", quantity: 5 }] }) });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await payNowRoute(request());
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "INSUFFICIENT_STOCK", outcome: "NOT_COMMITTED" });
+    }
+    expect(db.payments.size).toBe(0); expect(db.orders.size).toBe(0);
+    expect(db.stockMovements).toHaveLength(0); expect(db.inventoryItems.get("inv-a-soda").currentStock).toBe(1);
+  });
+
   it("rolls back both sale paths if a stock link is missing", async () => {
     db.recipes.delete("recipe-soda");
     const pay = new Request("http://localhost:3000/api/restaurant/pay-now", { method: "POST", headers: { "Content-Type": "application/json", "X-Idempotency-Key": "missing-soda-pay" }, body: JSON.stringify({ paymentMethodId: "pm-a-cash", items: [{ menuItemId: "item-a-soda", quantity: 1 }] }) });

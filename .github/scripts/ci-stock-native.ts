@@ -28,6 +28,33 @@ async function main() {
   try { await db.$transaction(async tx=>{await deductRecipeStock(tx,[{menuItemId:menu.id,name:menu.name,unitPrice:100,quantity:1}],"rollback",user.id,hotel.id);throw new Error("intentional rollback");}); throw new Error("Rollback did not throw"); } catch(e) { assert(e instanceof Error && e.message==="intentional rollback","Unexpected rollback error"); }
   assert((await db.inventoryItem.findUniqueOrThrow({where:{id:stock.id}})).currentStock.toString()==="1","Rollback changed stock");
   assert(await db.stockMovement.count({where:{hotelId:hotel.id,inventoryItemId:stock.id,type:"MEAL_SALE"}})===1,"Rollback retained movement");
+  // Two recipes consume the same ingredient. Combine their portions before
+  // checking stock and record exactly one movement for the aggregate.
+  const flour=await db.inventoryItem.create({data:{hotelId:hotel.id,sku:`flour-${tag}`,name:"Fictional flour",category:"Food",unit:"g",currentStock:1000}});
+  const dishA=await db.menuItem.create({data:{hotelId:hotel.id,categoryId:cat.id,name:"Fictional dish A",price:200}});
+  const dishB=await db.menuItem.create({data:{hotelId:hotel.id,categoryId:cat.id,name:"Fictional dish B",price:300}});
+  await db.recipe.create({data:{hotelId:hotel.id,menuItemId:dishA.id,portions:2,ingredients:{create:[{inventoryItemId:flour.id,quantity:400}]}}});
+  await db.recipe.create({data:{hotelId:hotel.id,menuItemId:dishB.id,portions:1,ingredients:{create:[{inventoryItemId:flour.id,quantity:150}]}}});
+  const sharedLines=[{menuItemId:dishA.id,name:dishA.name,unitPrice:200,quantity:2},{menuItemId:dishB.id,name:dishB.name,unitPrice:300,quantity:2}];
+  await db.$transaction(tx=>deductRecipeStock(tx,sharedLines,"shared ingredient",user.id,hotel.id));
+  assert((await db.inventoryItem.findUniqueOrThrow({where:{id:flour.id}})).currentStock.toString()==="300","Shared ingredient aggregate incorrect");
+  const sharedMovements=await db.stockMovement.findMany({where:{hotelId:hotel.id,inventoryItemId:flour.id,type:"MEAL_SALE"}});
+  assert(sharedMovements.length===1 && sharedMovements[0].quantity.toString()==="-700", "Shared ingredient movement incorrect");
+  let rejected=false;
+  try {await db.$transaction(tx=>deductRecipeStock(tx,sharedLines,"insufficient",user.id,hotel.id));} catch(e) {rejected=e instanceof Error && e.message.includes("Not enough");}
+  assert(rejected,"Insufficient aggregate stock was not rejected");
+  assert((await db.inventoryItem.findUniqueOrThrow({where:{id:flour.id}})).currentStock.toString()==="300","Insufficient sale changed stock");
+  assert(await db.stockMovement.count({where:{hotelId:hotel.id,inventoryItemId:flour.id,type:"MEAL_SALE"}})===1,"Insufficient sale left movement");
+  const unlinked=await db.menuItem.create({data:{hotelId:hotel.id,categoryId:cat.id,name:"Unlinked test item",price:100}});
+  rejected=false;
+  try {await db.$transaction(tx=>deductRecipeStock(tx,[{menuItemId:unlinked.id,name:unlinked.name,unitPrice:100,quantity:1}],"unlinked",user.id,hotel.id));} catch(e) {rejected=e instanceof Error && e.message.includes("Stock is not linked");}
+  assert(rejected,"Unlinked product was not rejected");
+  const other=await db.hotel.create({data:{name:"Other fictional hotel",slug:`other-stock-${tag}`}});
+  rejected=false;
+  try {await db.$transaction(tx=>deductRecipeStock(tx,[{menuItemId:menu.id,name:menu.name,unitPrice:100,quantity:1}],"cross tenant",user.id,other.id));} catch {rejected=true;}
+  assert(rejected,"Cross-hotel menu sale was not rejected");
+  assert((await db.inventoryItem.findUniqueOrThrow({where:{id:stock.id}})).currentStock.toString()==="1","Cross-hotel attempt changed stock");
+  console.log("PASS: native shared-ingredient aggregation, insufficient stock, missing link and tenant refusal");
   console.log("PASS: native standalone stock competition and transactional rollback on marked disposable PostgreSQL");
 }
 main().finally(()=>db.$disconnect()).catch(error=>{console.error(error);process.exitCode=1;});
