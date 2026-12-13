@@ -7,6 +7,7 @@ import { lockRecipeMenus } from "@/lib/recipe-menu-lock";
 type TxClient = Prisma.TransactionClient;
 
 export class MissingStockLinkError extends Error {}
+export class InsufficientStockError extends Error {}
 
 /**
  * Deducts recipe ingredients for every cart line whose menu item has a
@@ -95,8 +96,8 @@ export async function deductRecipeStock(
     if (!item.isActive) throw new Error(`Ingredient "${item.name}" is inactive and unavailable for this order.`);
     if (!new Decimal(item.currentStock).isFinite()) throw new Error(`Ingredient "${item.name}" has invalid stock and is unavailable for this order.`);
     if (new Decimal(item.currentStock).lt(qty)) {
-      throw new Error(
-        `Not enough "${item.name}" in stock to complete this order (need ${qty.toFixed(1)} ${item.unit}, have ${Number(item.currentStock).toFixed(1)} ${item.unit}).`
+      throw new InsufficientStockError(
+        `Not enough "${item.name}" in stock to complete this order (need ${qty.toString()} ${item.unit}, have ${new Decimal(item.currentStock).toString()} ${item.unit}).`
       );
     }
   }
@@ -108,7 +109,7 @@ export async function deductRecipeStock(
       where: { id: itemId, hotelId: cleanHotelId, isActive: true, currentStock: { gte: qty } },
       data: { currentStock: { decrement: qty }, stockVersion: { increment: 1 } },
     });
-    if (updated.count !== 1) throw new Error(`Ingredient "${item.name}" is inactive or has insufficient stock to complete this order.`);
+    if (updated.count !== 1) throw new InsufficientStockError(`Ingredient "${item.name}" is inactive or has insufficient stock to complete this order.`);
     const locked = await tx.inventoryItem.findUniqueOrThrow({
       where: { id_hotelId: { id: itemId, hotelId: cleanHotelId } },
     });
