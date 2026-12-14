@@ -75,6 +75,11 @@ export default function InventoryClient({
   const { submit: submitDurable, blocked: recoveryBlocked } = useDurableMutation();
   const [items, setItems] = useState(initialItems);
   const [tab, setTab] = useState<Tab>(() => resolveInitialTab(initialTab));
+  useEffect(() => {
+    if (initialTab || typeof window === "undefined") return;
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested) setTab(resolveInitialTab(requested));
+  }, [initialTab]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | StockStatus>("ALL");
   const [addOpen, setAddOpen] = useState(false);
