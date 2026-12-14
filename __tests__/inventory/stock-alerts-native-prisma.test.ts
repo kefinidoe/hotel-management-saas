@@ -88,4 +88,16 @@ describe.skipIf(!enabled)('low-stock alert synchronization on disposable Postgre
     finally {log.mockRestore(); await db.$executeRawUnsafe(`ALTER TABLE "Notification" DROP CONSTRAINT fixture_refuse`);}
     expect(await sync('h')).toBe(1); expect(await db.notification.count()).toBe(1);
   });
+  it('clears stale low-stock alerts when restocked, disabled, or reorder level drops to zero',async()=>{
+    expect(await sync('h')).toBe(1);
+    expect(await db.notification.count({where:{hotelId:'h',isRead:false}})).toBe(1);
+    await db.$executeRawUnsafe(`UPDATE "InventoryItem" SET "currentStock"=10 WHERE id='low'`);
+    expect(await sync('h')).toBe(0);
+    expect(await db.notification.count({where:{hotelId:'h',isRead:false}})).toBe(0);
+    await db.$executeRawUnsafe(`UPDATE "InventoryItem" SET "currentStock"=1 WHERE id='low'`);
+    expect(await sync('h')).toBe(1);
+    await db.$executeRawUnsafe(`UPDATE "InventoryItem" SET "isActive"=false WHERE id='low'`);
+    expect(await sync('h')).toBe(0);
+    expect(await db.notification.count({where:{hotelId:'h',isRead:false}})).toBe(0);
+  });
 });

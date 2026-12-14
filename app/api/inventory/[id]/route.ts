@@ -201,6 +201,7 @@ export async function PATCH(
     },
   });
 
+  await syncLowStockAlerts(tenant.hotelId);
   return NextResponse.json(updated);
 }
 
@@ -258,13 +259,18 @@ export async function DELETE(
       await tx.inventoryItem.delete({ where: { id_hotelId: { id, hotelId: tenant.hotelId } } });
       return { status: 200, body: { id, mode: "deleted" } };
     };
-    if (reviewed) return await inventoryRequest(req, tenant.hotelId, tenant.userId, "INVENTORY_REMOVE", { id, ...reviewed }, remove, {
-      fingerprintVersion: "inventory-removal-v1", expectedStatus: 200, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-      validateReplay: async (_tx, saved) => {
-        if (!saved || typeof saved !== "object" || Array.isArray(saved) || (saved as { id?: unknown }).id !== id || !["deleted", "deactivated"].includes(String((saved as { mode?: unknown }).mode))) throw new InvalidInventoryReplayEvidenceError();
-      },
-    });
+    if (reviewed) {
+      const response = await inventoryRequest(req, tenant.hotelId, tenant.userId, "INVENTORY_REMOVE", { id, ...reviewed }, remove, {
+        fingerprintVersion: "inventory-removal-v1", expectedStatus: 200, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        validateReplay: async (_tx, saved) => {
+          if (!saved || typeof saved !== "object" || Array.isArray(saved) || (saved as { id?: unknown }).id !== id || !["deleted", "deactivated"].includes(String((saved as { mode?: unknown }).mode))) throw new InvalidInventoryReplayEvidenceError();
+        },
+      });
+      if (response.ok) await syncLowStockAlerts(tenant.hotelId);
+      return response;
+    }
     const result = await prisma.$transaction(remove, { isolationLevel: "ReadCommitted" });
+    if (result.status === 200) await syncLowStockAlerts(tenant.hotelId);
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     // A foreign-key or transaction conflict must not be presented as removal.

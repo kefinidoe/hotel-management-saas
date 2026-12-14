@@ -75,6 +75,65 @@ export async function reconcileLowStockAlerts(hotelId: string): Promise<number> 
         if (!stock.isFinite() || !reorder.isFinite()) throw new Error("Non-finite inventory alert input");
         if (reorder.gt(0) && stock.lte(reorder)) below.push({name:row.name,unit:row.unit,stock,reorder});
       }
+      const belowTitles = [...new Set(below.map((item) => `Low stock: ${item.name}`))];
+      const staleTitleFilter =
+        belowTitles.length > 0
+          ? { startsWith: "Low stock: ", notIn: belowTitles }
+          : { startsWith: "Low stock: " };
+
+      // Resolve any stale low-stock alerts whose item was restocked above
+      // reorderLevel, had reorderLevel lowered/zeroed, was deactivated/deleted,
+      // or was renamed.
+      await tx.notification.updateMany({
+        where: {
+          hotelId,
+          type: "STOCK_ALERT",
+          isRead: false,
+          title: staleTitleFilter,
+        },
+        data: { isRead: true },
+      });
+
+      const staleBroadcasts = await tx.notification.findMany({
+        where: {
+          hotelId,
+          userId: null,
+          type: "STOCK_ALERT",
+          title: staleTitleFilter,
+        },
+        select: { id: true },
+      });
+
+      if (staleBroadcasts.length > 0) {
+        const tables = await tx.$queryRaw<Array<{ count: number }>>`
+          SELECT COUNT(*)::int AS count
+          FROM information_schema.tables
+          WHERE table_schema = current_schema()
+            AND table_name IN ('NotificationReceipt', 'HotelMembership')
+        `;
+        if (Number(tables[0]?.count ?? 0) === 2) {
+          const staleIds = staleBroadcasts.map((row) => row.id);
+          await tx.$executeRaw`
+            INSERT INTO "NotificationReceipt" ("notificationId", "hotelId", "userId", "readAt")
+            SELECT n.id, n."hotelId", m."userId", CURRENT_TIMESTAMP
+            FROM "Notification" n
+            JOIN "HotelMembership" m ON m."hotelId" = n."hotelId"
+            WHERE n."hotelId" = ${hotelId}
+              AND n.id = ANY(${staleIds}::text[])
+              AND n."userId" IS NULL
+              AND n.type = 'STOCK_ALERT'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM "NotificationReceipt" r
+                WHERE r."notificationId" = n.id
+                  AND r."hotelId" = n."hotelId"
+                  AND r."userId" = m."userId"
+              )
+            ON CONFLICT ("notificationId", "userId") DO NOTHING
+          `;
+        }
+      }
+
       if (below.length === 0) return 0;
       const existing = await tx.notification.findMany({
         where: {hotelId,type:"STOCK_ALERT",isRead:false,title:{in:below.map(item=>`Low stock: ${item.name}`)}},

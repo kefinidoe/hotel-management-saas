@@ -11,7 +11,8 @@ import { ROLE_GROUPS } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-export default async function InventoryPage() {
+export default async function InventoryPage(props?: { searchParams?: Promise<{ tab?: string }> }) {
+  const resolvedSearchParams = props?.searchParams ? await props.searchParams : undefined;
   const tenant = await requirePageRole(ROLE_GROUPS.MANAGEMENT, "INVENTORY");
 
   const { instantStart: startOfToday, instantEnd: endOfToday } = hotelBusinessDay(tenant.hotel.timezone);
@@ -108,5 +109,5 @@ export default async function InventoryPage() {
     todaysPurchases: todaysPurchasesValue,
   };
 
-  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><InventoryClient currency={tenant.hotel.currency} initialItems={initialItems} kpis={kpis} hotelId={tenant.hotelId} actorId={tenant.userId} /></DurableMutationProvider>;
+  return <DurableMutationProvider hotelId={tenant.hotelId} actorId={tenant.userId}><InventoryClient currency={tenant.hotel.currency} initialItems={initialItems} kpis={kpis} hotelId={tenant.hotelId} actorId={tenant.userId} initialTab={resolvedSearchParams?.tab} /></DurableMutationProvider>;
 }

@@ -48,22 +48,33 @@ function isInventoryItem(value: unknown): value is InventoryItemRow {
 const TABS = ["Stock Overview", "Recipes", "Purchases", "Wastage", "Stock Movements"] as const;
 type Tab = (typeof TABS)[number];
 
+function resolveInitialTab(initialTab?: string): Tab {
+  const normalized = initialTab?.trim().toLowerCase();
+  if (normalized === "recipes") return "Recipes";
+  if (normalized === "purchases") return "Purchases";
+  if (normalized === "wastage") return "Wastage";
+  if (normalized === "movements" || normalized === "stock-movements") return "Stock Movements";
+  return "Stock Overview";
+}
+
 export default function InventoryClient({
   currency = "currency unavailable",
   initialItems,
   kpis,
   hotelId,
   actorId,
+  initialTab,
 }: {
   currency?: string;
   initialItems: InventoryItemRow[];
   kpis: Kpis;
   hotelId: string;
   actorId: string;
+  initialTab?: string;
 }) {
   const { submit: submitDurable, blocked: recoveryBlocked } = useDurableMutation();
   const [items, setItems] = useState(initialItems);
-  const [tab, setTab] = useState<Tab>("Stock Overview");
+  const [tab, setTab] = useState<Tab>(() => resolveInitialTab(initialTab));
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | StockStatus>("ALL");
   const [addOpen, setAddOpen] = useState(false);
@@ -103,7 +114,10 @@ export default function InventoryClient({
     try {
       const rows = await requestJson<unknown>("/api/inventory", { signal: controller.signal, cache: "no-store", headers: { "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId } });
       if (!Array.isArray(rows) || !rows.every(isInventoryItem)) throw new Error("Invalid inventory response.");
-      if (generation === stockRequests.current.generation) setItems(rows);
+      if (generation === stockRequests.current.generation) {
+        setItems(rows);
+        window.dispatchEvent(new Event("hms:notifications-refresh"));
+      }
     } catch (error) {
       if (generation === stockRequests.current.generation && !controller.signal.aborted) setStockError(`${apiErrorMessage(error, "Could not refresh stock.")} Displayed quantities may be stale.`);
     } finally {
@@ -120,6 +134,7 @@ export default function InventoryClient({
       if (!response.ok || !data || typeof data !== "object" || Array.isArray(data) || (data as {ok?: unknown}).ok !== true || !Number.isSafeInteger((data as {created?: unknown}).created) || Number((data as {created?: unknown}).created) < 0) throw new Error("Alert refresh was not confirmed.");
       const created = (data as {created:number}).created;
       setAlertMessage(`Alert check completed: ${created} new notification${created === 1 ? "" : "s"}. Alerts reflect a stock snapshot and may become stale.`);
+      window.dispatchEvent(new Event("hms:notifications-refresh"));
     } catch {
       setAlertMessage("Alert refresh was not confirmed. Check inventory data and retry; no stock operation was repeated.");
     } finally { alertInFlight.current = false; setAlertBusy(false); }
