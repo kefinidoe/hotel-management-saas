@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { NO_INDEX_ROBOTS } from "@/lib/seo";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requirePlatformRole, TenantAuthError } from "@/lib/tenant-context";
@@ -8,6 +10,10 @@ import { PRODUCT_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = {
+  title: "Platform Administration",
+  robots: NO_INDEX_ROBOTS,
+};
 export default async function PlatformLayout({
   children,
 }: {
@@ -133,3 +139,4 @@ export default async function PlatformLayout({
     </div>
   );
 }
+

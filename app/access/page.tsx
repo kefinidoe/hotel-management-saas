@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { NO_INDEX_ROBOTS } from "@/lib/seo";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
@@ -8,6 +10,10 @@ export const dynamic = "force-dynamic";
 
 // This chooses a starting page only. Each destination independently checks
 // the current session and its own platform or hotel permissions.
+export const metadata: Metadata = {
+  title: "Workspace Access",
+  robots: NO_INDEX_ROBOTS,
+};
 export default async function AccessPage() {
   let destination: string | null = null;
   try {
@@ -45,3 +51,4 @@ export default async function AccessPage() {
     </main>
   );
 }
+
