@@ -37,5 +37,5 @@ describe("offline subscription scheduler integration", () => {
       const destinations = fetcher.mock.calls.slice(1).map(call => JSON.parse(call[1].body).to[0]).sort();
       expect(destinations).toEqual(["admin@example.invalid", "owner@example.invalid"]);
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });

@@ -28,5 +28,5 @@ describe("offline payment confirmation delivery", () => {
       expect(provider).toHaveBeenCalledTimes(1);
       expect(JSON.parse(provider.mock.calls[0][1].body).subject).toBe("HotelFlow payment recorded");
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });

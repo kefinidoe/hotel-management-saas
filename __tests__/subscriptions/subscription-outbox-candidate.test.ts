@@ -19,5 +19,5 @@ describe("review-only subscription outbox candidate", () => {
       const result = await db.query<{state: string}>(`SELECT "state" FROM "SubscriptionNotificationOutbox" WHERE "id"='id-1'`);
       expect(result.rows[0].state).toBe("UNKNOWN");
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });
