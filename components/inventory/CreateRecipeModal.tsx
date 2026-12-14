@@ -15,6 +15,8 @@ export default function CreateRecipeModal({
   onClose,
   onCreated,
   mode = "recipe",
+  linkedMenuItemIds = [],
+  initialMenuItemId = "",
 }: {
   inventoryItems: InventoryItemRow[];
   hotelId: string;
@@ -22,9 +24,11 @@ export default function CreateRecipeModal({
   onClose: () => void;
   onCreated: () => void;
   mode?: "recipe" | "product";
+  linkedMenuItemIds?: string[];
+  initialMenuItemId?: string;
 }) {
   const [menuItems, setMenuItems] = useState<MenuItemOption[]>([]);
-  const [menuItemId, setMenuItemId] = useState("");
+  const [menuItemId, setMenuItemId] = useState(initialMenuItemId);
   const [portions, setPortions] = useState("1");
   const [rows, setRows] = useState<IngredientRow[]>([{ inventoryItemId: "", quantity: mode === "product" ? "1" : "" }]);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,10 @@ export default function CreateRecipeModal({
       setError(mode === "product" ? "Select a menu item and a stock item with a quantity per sale." : "Pick a menu item and at least one ingredient.");
       return;
     }
+    if (new Set(ingredients.map((item) => item.inventoryItemId)).size !== ingredients.length) {
+      setError("Select each stock item once per recipe — combine duplicate rows into a single quantity.");
+      return;
+    }
     inFlight.current = true;
     setLoading(true);
     try {
@@ -105,19 +113,42 @@ export default function CreateRecipeModal({
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label className="text-xs text-text-secondary">Menu Item</label>
-            <select
-              value={menuItemId}
-              onChange={(e) => setMenuItemId(e.target.value)}
-              required
-              className="w-full rounded-control border border-border px-3 py-2 text-sm"
-            >
-              <option value="">Select a menu item...</option>
-              {menuItems.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.categoryName} — {m.name}
-                </option>
-              ))}
-            </select>
+            {(() => {
+              const linkedSet = new Set(linkedMenuItemIds);
+              const available = menuItems.filter((m) => !linkedSet.has(m.id));
+              const alreadyLinked = menuItems.filter((m) => linkedSet.has(m.id));
+              return (
+                <>
+                  <select
+                    value={menuItemId}
+                    onChange={(e) => setMenuItemId(e.target.value)}
+                    required
+                    className="w-full rounded-control border border-border px-3 py-2 text-sm"
+                  >
+                    <option value="">Select a menu item...</option>
+                    {available.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.categoryName} — {m.name}
+                      </option>
+                    ))}
+                    {alreadyLinked.length > 0 && (
+                      <optgroup label="Already linked (delete existing link to relink)">
+                        {alreadyLinked.map((m) => (
+                          <option key={m.id} value={m.id} disabled>
+                            {m.categoryName} — {m.name} (already linked)
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                  {menuItems.length > 0 && available.length === 0 && (
+                    <p className="text-xs text-text-secondary mt-1">
+                      Every current menu item already has a stock link or recipe.
+                    </p>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {mode === "recipe" && <div>
@@ -141,6 +172,7 @@ export default function CreateRecipeModal({
             <div className="space-y-2">
               {rows.map((row, idx) => {
                 const inv = inventoryItems.find((i) => i.id === row.inventoryItemId);
+                const chosenElsewhere = new Set(rows.filter((_, i) => i !== idx).map((r) => r.inventoryItemId).filter(Boolean));
                 return (
                   <div key={idx} className="flex items-center gap-2">
                     <select
@@ -150,7 +182,7 @@ export default function CreateRecipeModal({
                     >
                       <option value="">{mode === "product" ? "Select stock item..." : "Ingredient..."}</option>
                       {inventoryItems.map((i) => (
-                        <option key={i.id} value={i.id}>
+                        <option key={i.id} value={i.id} disabled={chosenElsewhere.has(i.id)}>
                           {i.name}
                         </option>
                       ))}
@@ -164,6 +196,11 @@ export default function CreateRecipeModal({
                       placeholder={inv ? inv.unit : "qty"}
                       className="w-24 rounded-control border border-border px-2 py-2 text-sm"
                     />
+                    {inv && (
+                      <span className="text-xs text-text-secondary shrink-0 min-w-[2rem]" aria-label="Selected stock unit">
+                        {inv.unit}
+                      </span>
+                    )}
                     {mode === "recipe" && <button type="button" onClick={() => removeRow(idx)} className="text-danger" aria-label="Remove ingredient">
                       <Trash2 size={15} />
                     </button>}

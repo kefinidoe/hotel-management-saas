@@ -7,6 +7,7 @@ import { roundMoneyDecimal } from "@/lib/billing";
 import { inventoryRequest } from "@/lib/inventory-idempotency";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { checkInventoryContext } from "@/lib/financial-mutation-validation";
+import { syncLowStockAlerts } from "@/lib/notifications";
 import { assertInventoryItemsFinite, InvalidInventoryReadError } from "@/lib/inventory-read-integrity";
 import { getStockStatus } from "@/lib/inventory";
 
@@ -123,7 +124,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    return await inventoryRequest(req, tenant.hotelId, tenant.userId, "OPENING_BALANCE", body, async (tx) => {
+    const response = await inventoryRequest(req, tenant.hotelId, tenant.userId, "OPENING_BALANCE", body, async (tx) => {
       const created = await tx.inventoryItem.create({
         data: {
           hotelId: tenant.hotelId,
@@ -157,6 +158,8 @@ export async function POST(req: Request) {
 
       return { status: 201, body: { ...created, openingMovementId } };
     }, { fingerprintVersion: "inventory-evidence-v1", expectedStatus: 201, validateReplay: (tx, saved) => assertOpeningReplayEvidence(tx, tenant.hotelId, tenant.userId, body, saved) });
+    if (response.ok) await syncLowStockAlerts(tenant.hotelId);
+    return response;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ error: "An item with that SKU already exists." }, { status: 409 });
     throw error;

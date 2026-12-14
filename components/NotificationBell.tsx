@@ -69,6 +69,9 @@ export default function NotificationBell() {
   // fetch happens on mount and the panel re-uses it when opened.
   useEffect(() => {
     void load();
+    const onRefresh = () => { void load(); };
+    window.addEventListener("hms:notifications-refresh", onRefresh);
+    return () => window.removeEventListener("hms:notifications-refresh", onRefresh);
   }, [load]);
 
   useEffect(() => {

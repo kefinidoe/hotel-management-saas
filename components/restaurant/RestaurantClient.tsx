@@ -3,6 +3,7 @@
 import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Minus, Plus, Printer, Receipt, Trash2, ShoppingCart, UtensilsCrossed, Settings2, X } from "lucide-react";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -1231,6 +1232,10 @@ export default function RestaurantClient({
   }
 
   const items = menu.find((c) => c.id === activeCategory)?.items ?? [];
+  const unlinkedMenuCount = menu.reduce(
+    (count, category) => count + category.items.filter((item) => item.stockLinkMissing).length,
+    0,
+  );
 
   return (
     <div>
@@ -1251,6 +1256,16 @@ export default function RestaurantClient({
         )}
       </div>
 
+      {canManageMenu && unlinkedMenuCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-3 text-sm text-amber-950">
+          <span>
+            {unlinkedMenuCount} menu {unlinkedMenuCount === 1 ? "item has" : "items have"} no stock link or recipe yet and cannot be sold at POS.
+          </span>
+          <Link href="/dashboard/inventory?tab=recipes" className="font-semibold text-primary-700 hover:underline">
+            Link in Inventory → Recipes
+          </Link>
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
         <div>
           <div className="flex flex-wrap gap-2 mb-5 p-1.5 rounded-2xl border border-border bg-surface/80 shadow-sm">

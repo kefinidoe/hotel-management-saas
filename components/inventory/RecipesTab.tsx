@@ -131,6 +131,11 @@ export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inven
               </div>
 
               <div className="mt-4 pt-4 border-t border-border space-y-1">
+                {r.ingredients.some((ing) => ing.isActive === false) && (
+                  <p className="text-xs text-danger mb-2">
+                    Contains inactive stock item — update or remove this recipe to resume POS sales.
+                  </p>
+                )}
                 {r.ingredients.map((ing) => (
                   <div key={ing.inventoryItemId} className="flex justify-between text-xs text-text-secondary">
                     <span>{ing.name}{ing.isActive === false ? " (inactive)" : ""}</span>
@@ -157,6 +162,7 @@ export default function RecipesTab({ inventoryItems, hotelId, actorId }: { inven
           mode={createOpen}
           hotelId={hotelId}
           actorId={actorId}
+          linkedMenuItemIds={recipes?.map((r) => r.menuItemId) ?? []}
           onClose={() => setCreateOpen(null)}
           onCreated={() => {
             setCreateOpen(null);
