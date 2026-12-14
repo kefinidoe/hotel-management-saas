@@ -1,7 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import HotelFlowBrand from "@/components/HotelFlowBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: `How ${PRODUCT_NAME} collects, protects, and manages hotel property, guest, and staff workspace records.`,
+  alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "Privacy Policy",
+    description: `How ${PRODUCT_NAME} collects, protects, and manages hotel property, guest, and staff workspace records.`,
+    url: "/privacy",
+  },
+};
 export default function PrivacyPolicyPage() {
   return (
     <main className="min-h-screen bg-bg px-4 py-10 sm:px-8">
@@ -63,3 +74,4 @@ export default function PrivacyPolicyPage() {
     </main>
   );
 }
+

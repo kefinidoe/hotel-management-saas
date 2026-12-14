@@ -1,7 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import HotelFlowBrand from "@/components/HotelFlowBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description: `Terms governing hospitality property workspaces, financial ledgers, and subscriptions on ${PRODUCT_NAME}.`,
+  alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "Terms of Service",
+    description: `Terms governing hospitality property workspaces, financial ledgers, and subscriptions on ${PRODUCT_NAME}.`,
+    url: "/terms",
+  },
+};
 export default function TermsOfServicePage() {
   return (
     <main className="min-h-screen bg-bg px-4 py-10 sm:px-8">
@@ -63,3 +74,4 @@ export default function TermsOfServicePage() {
     </main>
   );
 }
+
