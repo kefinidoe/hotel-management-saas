@@ -11,7 +11,7 @@ import { ROLE_GROUPS } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-export default async function InventoryPage(props?: { searchParams?: Promise<{ tab?: string }> }) {
+export default async function InventoryPage(props: { searchParams?: Promise<{ tab?: string }> } = {}) {
   const resolvedSearchParams = props?.searchParams ? await props.searchParams : undefined;
   const tenant = await requirePageRole(ROLE_GROUPS.MANAGEMENT, "INVENTORY");
 
