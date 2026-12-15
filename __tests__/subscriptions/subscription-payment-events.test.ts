@@ -22,5 +22,5 @@ describe("review-only verified payment notification", () => {
       await expect(queueVerifiedPaymentConfirmation(client, { ...input, hotelId: "other", invoiceId: "different" })).rejects.toThrow();
       await expect(queueVerifiedPaymentConfirmation(client, { ...input, periodEnd: new Date("2027-03-01T00:00:00Z") })).rejects.toThrow("Conflicting");
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });

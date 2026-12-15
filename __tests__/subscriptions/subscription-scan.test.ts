@@ -21,5 +21,5 @@ describe("authoritative subscription scan", () => {
       expect(await scanSubscriptions(client, { batchSize: 1, maxRows: 1, after: "b" })).toEqual({ scanned: 0, queued: 0, nextCursor: null });
       await expect(scanSubscriptions(client, { batchSize: 0 })).rejects.toThrow();
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });

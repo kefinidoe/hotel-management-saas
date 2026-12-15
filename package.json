@@ -47,6 +47,7 @@
     "native-engine:verify": "node scripts/native-engine-verify.mjs",
     "owner:env": "node scripts/owner-test-env.mjs",
     "finance:release-check": "node scripts/finance-release-check.mjs",
+    "release:preflight": "node scripts/release-preflight.mjs",
     "finance:runtime-role-check": "node scripts/finance-runtime-role-check.mjs",
     "finance:history-assessment": "node scripts/financial-history-assessment.mjs",
     "finance:compare-evidence": "node scripts/reconcile-financial-evidence.mjs",
