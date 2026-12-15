@@ -73,4 +73,51 @@ describe("release-preflight environment & readiness evaluator", () => {
     expect(report.verdict).toBe("WARN");
     expect(report.checks.find((c) => c.id === "email_delivery")?.status).toBe("WARN");
   });
+
+  it("flags incomplete subscription scheduler config and validates full custom-domain subscription setup", () => {
+    const incomplete = evaluatePreflightEnv({
+      NODE_ENV: "production",
+      NEXTAUTH_URL: "https://pms.examplehotel.com",
+      NEXTAUTH_SECRET: "a".repeat(48),
+      SAAS_ENVIRONMENT: "saas",
+      SAAS_DATABASE_IDENTIFIER: approvedRemoteRef,
+      DATABASE_URL: `postgresql://hotel_saas_runtime.${approvedRemoteRef}:StrongRuntimePass@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require`,
+      DIRECT_URL: `postgresql://postgres.${approvedRemoteRef}:StrongDirectPass@db.${approvedRemoteRef}.supabase.co:5432/postgres?sslmode=require`,
+      RESEND_API_KEY: "re_test_key_redacted",
+      AUTH_EMAIL_FROM: "HotelFlow Security <no-reply@mail.examplehotel.com>",
+      SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED: "true",
+      SUBSCRIPTION_EMAIL_ENABLED: "true",
+      SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS: "5",
+      CRON_SECRET: "too-short",
+    });
+
+    expect(incomplete.verdict).toBe("FAIL");
+    expect(incomplete.checks.find((c) => c.id === "subscription_email_delivery")?.status).toBe("FAIL");
+    expect(incomplete.checks.find((c) => c.id === "subscription_scheduler_interval")?.status).toBe("FAIL");
+    expect(incomplete.checks.find((c) => c.id === "cron_secret")?.status).toBe("FAIL");
+
+    const ready = evaluatePreflightEnv({
+      NODE_ENV: "production",
+      NEXTAUTH_URL: "https://pms.examplehotel.com",
+      NEXTAUTH_SECRET: "a".repeat(48),
+      SAAS_ENVIRONMENT: "saas",
+      SAAS_DATABASE_IDENTIFIER: approvedRemoteRef,
+      DATABASE_URL: `postgresql://hotel_saas_runtime.${approvedRemoteRef}:StrongRuntimePass@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require`,
+      DIRECT_URL: `postgresql://postgres.${approvedRemoteRef}:StrongDirectPass@db.${approvedRemoteRef}.supabase.co:5432/postgres?sslmode=require`,
+      RESEND_API_KEY: "re_test_key_redacted",
+      AUTH_EMAIL_FROM: "HotelFlow Security <no-reply@mail.examplehotel.com>",
+      SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED: "true",
+      SUBSCRIPTION_EMAIL_ENABLED: "true",
+      SUBSCRIPTION_EMAIL_FROM: "HotelFlow Billing <billing@mail.examplehotel.com>",
+      SUBSCRIPTION_ADMIN_EMAIL: "billing-ops@examplehotel.com",
+      SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS: "60",
+      CRON_SECRET: "strong-cron-secret-value-1234",
+    });
+
+    expect(ready.verdict).toBe("PASS");
+    expect(ready.checks.find((c) => c.id === "subscription_email_delivery")?.status).toBe("PASS");
+    expect(ready.checks.find((c) => c.id === "cron_secret")?.status).toBe("PASS");
+    expect(JSON.stringify(ready)).not.toContain("billing-ops@examplehotel.com");
+    expect(JSON.stringify(ready)).not.toContain("strong-cron-secret-value-1234");
+  });
 });

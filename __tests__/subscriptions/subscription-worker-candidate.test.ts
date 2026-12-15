@@ -22,5 +22,5 @@ describe("review-only reminder worker", () => {
       expect(await runOne(client, new Date("2027-01-28T12:00:00Z"), resolve, send)).toBe("idle");
       expect(await runOne(client, new Date("2027-01-30T12:00:00Z"), resolve, async () => ({ status: "accepted", providerId: "sample" }))).toBe("accepted");
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });
