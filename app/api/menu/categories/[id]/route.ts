@@ -54,7 +54,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       });
       await tx.menuCategory.delete({ where: { id_hotelId: { id, hotelId: tenant.hotelId } } });
       return category;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ id: deleted.id, name: deleted.name });
   } catch (error) {
     if (error instanceof CategoryDeleteError) {

@@ -5,7 +5,7 @@ import { maskMaintenanceAssignee } from "@/lib/maintenance-assignee";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { AuditPersistenceError, recordAudit } from "@/lib/audit";
 import { createHash } from "node:crypto";
-import { roomLifecycleConflict } from "@/lib/room-lifecycle-errors";
+import { roomLifecycleConflict, roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 import { z } from "zod";
 
 const updateTicketSchema = z.strictObject({
@@ -140,13 +140,22 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     if (key && saved) await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "MAINTENANCE_UPDATE_REQUEST", entity: "MaintenanceTicket", entityId: id, metadata: { idempotencyKey: key, requestFingerprint: fingerprint } }, tx, { strict: true });
     return { ticket: saved ? await maskMaintenanceAssignee(saved, tenant.hotelId, tx) : saved } as const;
-  }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
+  }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }).catch((error: unknown) => {
     if (roomLifecycleConflict(error) || (error instanceof AuditPersistenceError && roomLifecycleConflict(error.cause))) {
       return { error: "Room changed concurrently. Refresh and try again.", status: 409 } as const;
+    }
+    if (roomTransactionTimedOut(error)) {
+      console.error("Maintenance update transaction expired:", error);
+      return { error: "Maintenance update timed out. Refresh and try again.", status: 503 } as const;
     }
     throw error;
   });
   if ("denied" in result && result.denied) return result.denied;
-  if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+  if ("error" in result) {
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status, ...(typeof result.status === "number" && result.status >= 500 ? { headers: { "Cache-Control": "no-store" } } : {}) },
+    );
+  }
   return NextResponse.json(result.ticket);
 }

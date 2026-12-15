@@ -107,7 +107,7 @@ export async function GET(req: Request) {
       });
     }
     return result;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
   } catch (error) {
     console.error("Reservation calendar snapshot unavailable:", error);
     return NextResponse.json({ error: "Reservation calendar financial information is unavailable. Review the records before continuing." }, { status: 503, headers: { "Cache-Control": "no-store" } });

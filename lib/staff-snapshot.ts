@@ -17,5 +17,5 @@ export async function loadStaffSnapshot(hotelId: string, includeInactive: boolea
     // creation audit as a pending invitation for an active membership.
     const invitations = await staffInvitationStates(memberships.filter(m => m.status === MembershipStatus.SUSPENDED).map(m => m.id), hotelId, tx);
     return { memberships, invitations };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 }

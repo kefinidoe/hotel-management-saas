@@ -345,7 +345,8 @@ export async function POST(
         // this endpoint has to close. READ COMMITTED makes every statement after
         // the lock observe what was actually committed.
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-        timeout: 15_000,
+        maxWait: 10_000,
+        timeout: 30_000,
       }
     );
 

@@ -21,7 +21,7 @@ export async function GET() {
     const roomTypes = await prisma.$transaction(async tx => {
       await assertRoomTypeNumbers(tx, tenant.hotelId);
       return tx.roomType.findMany({ where: { hotelId: tenant.hotelId }, orderBy: { name: "asc" } });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
     return NextResponse.json(roomTypes.map((rt) => ({ ...rt, baseRate: Number(rt.baseRate) })), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const unavailable = pricingUnavailableResponse(error, "GET /api/room-types");
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
       ...(body.amenities !== undefined && { amenities: body.amenities }),
     },
     });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 });
   return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) }, { status: 201 });
   } catch (error) {
     const unavailable = pricingUnavailableResponse(error, "POST /api/room-types");

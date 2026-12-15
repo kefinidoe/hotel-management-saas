@@ -65,7 +65,7 @@ export async function PATCH(req: Request) {
         metadata: body,
       }, tx, { strict: true });
       return saved;
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ ok: true, settings });
   } catch (error) {
     if (error instanceof PricingConfigError) {

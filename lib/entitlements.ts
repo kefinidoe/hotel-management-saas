@@ -848,7 +848,7 @@ export async function withUsageLimitLock<T>(
       };
     }
     return { allowed: true as const, value: await operation(tx) };
-  }, { isolationLevel: "Serializable", timeout: 15_000 });
+  }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
 }
 
 /**

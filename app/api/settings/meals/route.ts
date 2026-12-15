@@ -37,7 +37,7 @@ export async function GET(req: Request) {
     const rows = await prisma.$transaction(async (tx) => {
       await assertMealSettingsNumbers(tx, tenant.hotelId);
       return tx.hotelMealPricing.findMany({ where: { hotelId: tenant.hotelId } });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
     return NextResponse.json(UNIVERSAL_MEAL_PLANS.map((mealPlan) => {
       const row = rows.find((entry) => entry.mealPlan === mealPlan);
       return { mealPlan, adultSurcharge: Number(row?.adultSurcharge ?? 0), childSurcharge: Number(row?.childSurcharge ?? 0), isActive: row?.isActive ?? (mealPlan === "ROOM_ONLY") };
@@ -70,7 +70,7 @@ export async function PUT(req: Request) {
       await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "MEAL_PRICING_UPDATED", entity: "HotelMealPricing", entityId: row.id, metadata: { mealPlan, adultSurcharge, childSurcharge, isActive } }, tx, { strict: true });
       return row;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ mealPlan: saved.mealPlan, adultSurcharge: Number(saved.adultSurcharge), childSurcharge: Number(saved.childSurcharge), isActive: saved.isActive });
   } catch (error) {
     console.error("Failed to save hotel meal prices", error);

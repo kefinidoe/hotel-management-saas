@@ -338,7 +338,8 @@ export async function POST(req: Request) {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15000,
+        maxWait: 10_000,
+        timeout: 30_000,
       },
     );
 

@@ -35,7 +35,7 @@ export async function POST(req: Request) {
         metadata: { rates: body.rates },
       }, tx, { strict: true });
       return saved;
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ ok: true, rates });
   } catch (error) {
     if (error instanceof PricingConfigError) {

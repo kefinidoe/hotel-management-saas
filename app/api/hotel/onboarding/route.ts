@@ -238,7 +238,7 @@ export async function POST(req: Request) {
       }
 
       return { hotel, membership, subscription };
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     // 4. Set Active Hotel Cookie & Return Context
     const response = NextResponse.json(

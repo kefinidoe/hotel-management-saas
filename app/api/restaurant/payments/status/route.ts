@@ -103,7 +103,7 @@ export async function GET(req: Request) {
           : new Date().toISOString(),
         isIdempotentReplay: true,
       }, { headers: { "Cache-Control": "no-store" } });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
   } catch (error) {
     console.error("Failed to query payment status by idempotency key:", error);
     return NextResponse.json(

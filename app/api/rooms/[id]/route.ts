@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
+import { roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 
 const ACTIVE_RESERVATION_STATUSES = ["PENDING", "CONFIRMED", "CHECKED_IN"] as const;
 
@@ -47,7 +48,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       },
     },
     });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 
   if (!room) {
     return NextResponse.json({ error: "Room not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -109,11 +110,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         if (changed.count !== 1) throw new RoomRemovalError("Room status changed. Refresh and try again.", 409);
         await recordAudit({ hotelId, userId: tenant.userId, action: "ROOM_OUT_OF_ORDER", entity: "Room", entityId: id, metadata: { from: current.status, to: "OUT_OF_ORDER" } }, tx, { strict: true });
         return { status: "OUT_OF_ORDER" };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 });
       return NextResponse.json({ id, status: held.status });
     } catch (error) {
       if (error instanceof RoomRemovalError) return NextResponse.json({ error: error.message }, { status: error.status });
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return NextResponse.json({ error: "Room changed concurrently. Refresh and try again." }, { status: 409 });
+      if (roomTransactionTimedOut(error)) return NextResponse.json({ error: "Room hold timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
       console.error("Room hold failed:", error);
       return NextResponse.json({ error: "Could not place room out of order." }, { status: 500 });
     }
@@ -178,7 +180,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
       room = result.value;
     } else {
-      room = await prisma.$transaction(updateRoom, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      room = await prisma.$transaction(updateRoom, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 });
     }
     return NextResponse.json({
       ...room,
@@ -191,6 +193,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (isRoomWriteConflict(error)) return NextResponse.json({ error: "Room pricing changed concurrently. Refresh and try again." }, { status: 409 });
     if (error?.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || error?.code === "USAGE_LIMIT_UNAVAILABLE") {
       return NextResponse.json({ error: error.code, message: error.message }, { status: 503 });
+    }
+    if (roomTransactionTimedOut(error)) {
+      return NextResponse.json({ error: "Room update timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
     if (error?.code === "P2002") {
       return NextResponse.json(
@@ -272,7 +277,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15_000,
+        maxWait: 10_000,
+        timeout: 30_000,
       }
     );
 
@@ -286,6 +292,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
         { error: "The room changed at the same time. Refresh and try again." },
         { status: 409 }
       );
+    }
+    if (roomTransactionTimedOut(error)) {
+      return NextResponse.json({ error: "Room removal timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
     console.error("Room removal failed:", error);
     return NextResponse.json({ error: "Could not remove the room." }, { status: 500 });

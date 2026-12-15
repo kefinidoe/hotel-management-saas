@@ -197,5 +197,5 @@ export async function activateManualSubscription(
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
     };
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
 }

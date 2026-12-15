@@ -137,7 +137,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         },
       },
     });
-  }, { isolationLevel: "ReadCommitted" });
+  }, { isolationLevel: "ReadCommitted", maxWait: 10_000, timeout: 30_000 });
 
   if (updated === "inventory-changed") return NextResponse.json({ error: "An ingredient is inactive or no longer available. Refresh inventory and retry." }, { status: 409 });
   if (!updated) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
@@ -162,7 +162,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   const deleted = await prisma.$transaction(async (tx) => {
     if (!(await lockRecipeMenus(tx, tenant.hotelId, [recipe.menuItemId], true))) return { count: 0 };
     return tx.recipe.deleteMany({ where: { ...recipeTenantFilter(id, tenant.hotelId), menuItemId: recipe.menuItemId } });
-  }, { isolationLevel: "ReadCommitted" });
+  }, { isolationLevel: "ReadCommitted", maxWait: 10_000, timeout: 30_000 });
   if (deleted.count === 0) return NextResponse.json({ error: "Recipe not found." }, { status: 404 });
   return NextResponse.json({ ok: true });
 }

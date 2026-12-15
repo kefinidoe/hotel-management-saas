@@ -24,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const roomType = await prisma.$transaction(async tx => {
       await assertRoomTypeNumbers(tx, hotelId, id);
       return tx.roomType.findUnique({ where: { id_hotelId: { id, hotelId } } });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
     if (!roomType) return NextResponse.json({ error: "Room type not found." }, { status: 404 });
     return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -76,7 +76,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       });
       await assertRoomTypeNumbers(tx, hotelId, id);
       return tx.roomType.findUnique({ where: { id_hotelId: { id, hotelId } } });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 });
     if (!roomType) return NextResponse.json({ error: "Room type not found." }, { status: 404 });
     return NextResponse.json({ ...roomType, baseRate: Number(roomType.baseRate) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -112,7 +112,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       if (existing.rooms.length > 0) return "in-use" as const;
       await tx.roomType.delete({ where: { id_hotelId: { id, hotelId } } });
       return "deleted" as const;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 });
     if (result === "not-found") return NextResponse.json({ error: "Room type not found." }, { status: 404 });
     if (result === "in-use") return NextResponse.json({ error: "Can't delete a room type that still has rooms assigned to it." }, { status: 400 });
     return NextResponse.json({ ok: true });

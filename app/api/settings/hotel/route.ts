@@ -41,7 +41,7 @@ export async function PATCH(req: Request) {
       const updated = await tx.hotel.update({ where: { id: tenant.hotelId }, data: validation.data, select: { useModularPricing: true } });
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "MODULAR_PRICING_MODE_UPDATED", entity: "Hotel", entityId: tenant.hotelId, metadata: { previous: previous.useModularPricing, next: updated.useModularPricing } }, tx, { strict: true });
       return updated;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json(hotel);
   } catch (error) {
     console.error("Could not update pricing mode", error);

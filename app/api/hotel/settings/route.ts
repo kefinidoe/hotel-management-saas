@@ -202,7 +202,7 @@ export async function PATCH(req: Request) {
       );
 
       return { updated, repriced };
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
 
     return NextResponse.json({
       hotel: updated,

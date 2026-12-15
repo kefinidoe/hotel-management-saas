@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { InvalidInventoryReplayEvidenceError } from "@/lib/inventory-replay-evidence";
+import { roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 
 // Stable for JSON payloads, including nested objects with different key order.
 function canonical(value: any): any {
@@ -62,10 +63,11 @@ export async function inventoryRequest(
       return { status: result.status, body: response };
     }
     return result;
-    }, options?.isolationLevel ? { isolationLevel: options.isolationLevel } : undefined);
+    }, { ...(options?.isolationLevel ? { isolationLevel: options.isolationLevel } : {}), maxWait: 10_000, timeout: 30_000 });
   } catch (error) {
     if (error instanceof InvalidInventoryReplayEvidenceError) return NextResponse.json({ error: "Saved inventory result does not match its record. Investigate before retrying.", code: "INVENTORY_REPLAY_INCONSISTENT" }, { status: 409, headers: { "Cache-Control": "no-store" } });
     if (error instanceof InvalidStockBalanceError) return NextResponse.json({ error: "The stock balance is invalid. Stop stock operations and contact an administrator for investigation." }, { status: 409 });
+    if (roomTransactionTimedOut(error)) return NextResponse.json({ error: "The request timed out. Refresh and verify before retrying." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     throw error;
   }
   return NextResponse.json(outcome.body, { status: outcome.status });

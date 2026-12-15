@@ -45,7 +45,7 @@ export async function GET(req: Request) {
         tx.occupancyRateRule.findMany({ where, orderBy: { occupancyType: "asc" } }),
       ]);
       return hotel ? { ...hotel, mealPlanRates, occupancyRateRules, activationAvailable: true } : null;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
     if (!result) return NextResponse.json({ error: "Hotel not found." }, { status: 404 });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "DYNAMIC_PRICING_RULE_CREATED", entity: data.kind, entityId: saved.id }, tx, { strict: true });
       return saved;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json(row, { status: 201 });
   } catch (error) { return failure(error); }
 }
@@ -117,7 +117,7 @@ export async function PATCH(req: Request) {
       await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "DYNAMIC_PRICING_RULE_UPDATED", entity: data.kind, entityId: data.id }, tx, { strict: true });
       return { id: data.id };
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json(result);
   } catch (error) { return failure(error); }
 }
@@ -137,7 +137,7 @@ export async function DELETE(req: Request) {
       if (deleted.count !== 1) throw new NotFound();
       await markHotelPricingWrite(tx, tenant.hotelId);
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "DYNAMIC_PRICING_RULE_DELETED", entity: data.kind, entityId: data.id }, tx, { strict: true });
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ ok: true });
   } catch (error) { return failure(error); }
 }

@@ -16,5 +16,5 @@ export function readExpenseList(db: PrismaClient, hotelId: string, requesterId: 
       include: { requestedBy: { select: { name: true, memberships: { where: { hotelId }, select: { id: true }, take: 1 } } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 200,
     });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 }

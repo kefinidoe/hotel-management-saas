@@ -64,5 +64,5 @@ export async function loadMenuSnapshot(hotelId: string) {
         return { ...base, availablePortions: computeAvailablePortions(lines, recipe.portions).portions };
       }),
     }));
-  }, { isolationLevel: "RepeatableRead" });
+  }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
 }

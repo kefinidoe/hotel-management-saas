@@ -200,7 +200,7 @@ export async function POST(req: Request) {
       },
       include: { ingredients: true },
       });
-    }, { isolationLevel: "ReadCommitted" });
+    }, { isolationLevel: "ReadCommitted", maxWait: 10_000, timeout: 30_000 });
     if (!recipe) return NextResponse.json({ error: "The menu item or an ingredient is inactive or no longer available. Refresh and retry." }, { status: 409 });
     return NextResponse.json(recipe, { status: 201 });
   } catch (error) {

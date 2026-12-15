@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { AuditPersistenceError, recordAudit } from "@/lib/audit";
-import { roomLifecycleConflict } from "@/lib/room-lifecycle-errors";
+import { roomLifecycleConflict, roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 import { INVITATION_ACTIONS, isPendingInvitationFor, latestInvitationActionFor, recordInvitationCreated, recordInvitationResolved } from "@/lib/invitations";
 import { HotelRole, MembershipStatus } from "@prisma/client";
 import { mutationFingerprint } from "@/lib/inventory-idempotency";
@@ -131,10 +131,11 @@ export async function PATCH(
         const response = { id: current.id, invitationPending: true, invitationVersion, status: "SUSPENDED", message: "Invitation recorded. The account holder can accept it from their workspace list; no email delivery is confirmed." };
         await storeInvitationRecovery(tx, recovery, response);
         return { response };
-      }, { isolationLevel: "Serializable" });
+      }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     } catch (error) {
       if (error instanceof StaffMutationError) return NextResponse.json({ error: error.message }, { status: error.status });
       if (isStaffWriteConflict(error)) return NextResponse.json({ error: "Staff membership changed concurrently. Refresh and verify before retrying." }, { status: 409 });
+      if (roomTransactionTimedOut(error)) return NextResponse.json({ error: "Staff invitation timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
       throw error;
     }
     if (!invited) return NextResponse.json({ error: "Membership is no longer eligible for invitation." }, { status: 409 });
@@ -338,10 +339,11 @@ export async function PATCH(
     }
   } else {
     try {
-      updatedMembership = await prisma.$transaction((tx) => updateStaff(tx), { isolationLevel: "Serializable" });
+      updatedMembership = await prisma.$transaction((tx) => updateStaff(tx), { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     } catch (error: any) {
       if (error instanceof StaffMutationError) return NextResponse.json({ error: error.message }, { status: error.status });
       if (isStaffWriteConflict(error)) return NextResponse.json({ error: "Staff membership changed concurrently. Refresh and try again." }, { status: 409 });
+      if (roomTransactionTimedOut(error)) return NextResponse.json({ error: "Staff update timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
       if (error?.message === "PENDING_INVITATION") return NextResponse.json({ error: "Suspended memberships require an invitation accepted by the account holder." }, { status: 403 });
       throw error;
     }
@@ -507,10 +509,11 @@ export async function DELETE(
         const response = { id: targetMembership.id, ok: true, mode: "suspended", name: targetMembership.user.name, message: "Invitation revoked." };
         await storeInvitationRecovery(tx, revokeRecovery, response);
         return { response };
-      }, { isolationLevel: "Serializable" });
+      }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     } catch (error) {
       if (error instanceof StaffMutationError) return NextResponse.json({ error: error.message }, { status: error.status });
       if (isStaffWriteConflict(error)) return NextResponse.json({ error: "Staff membership changed concurrently. Refresh and verify before retrying." }, { status: 409 });
+      if (roomTransactionTimedOut(error)) return NextResponse.json({ error: "Invitation revoke timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
       throw error;
     }
     if (!revoked) return NextResponse.json({ error: "Invitation is no longer pending." }, { status: 409 });
@@ -561,7 +564,7 @@ export async function DELETE(
         return { response };
       }
       return { hasHistory };
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
 
     if ("response" in result) return NextResponse.json(result.response);
     return NextResponse.json(result.hasHistory ? {
@@ -574,6 +577,7 @@ export async function DELETE(
   } catch (error) {
     if (error instanceof StaffMutationError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (isStaffWriteConflict(error)) return NextResponse.json({ error: "Staff membership changed concurrently. Refresh and try again." }, { status: 409 });
+    if (roomTransactionTimedOut(error)) return NextResponse.json({ error: "Staff removal timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     throw error;
   }
 }

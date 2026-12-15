@@ -29,5 +29,5 @@ export async function loadHousekeepingSnapshot(hotelId: string) {
       }),
       staff: members.map(m => ({ id: m.userId, name: m.user.name, role: m.role })),
     };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 }
