@@ -50,7 +50,7 @@ export async function GET() {
     }),
       ]);
       return { wastages, memberships };
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
   } catch (error) {
     if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Wastage history contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     throw error;

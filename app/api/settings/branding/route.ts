@@ -43,7 +43,7 @@ export async function PATCH(req: Request) {
       const hotel = await tx.hotel.update({ where: { id: tenant.hotelId }, data: parsed.data, select: { name: true, logoUrl: true } });
       await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "HOTEL_BRANDING_UPDATED", entity: "Hotel", entityId: tenant.hotelId, metadata: { fields: ["name", "logoUrl"] } }, tx, { strict: true });
       return hotel;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json(updated);
   } catch (error) {
     console.error("Could not update hotel branding", error);

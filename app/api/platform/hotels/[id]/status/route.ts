@@ -106,7 +106,7 @@ export async function PATCH(
           reason: reason || "Administrative lifecycle update", platformRole: admin.platformRole },
       } });
       return { hotel, updatedHotel, auditLog } as const;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     if ("error" in outcome) return NextResponse.json({ error: outcome.error, message: outcome.message }, { status: outcome.status });
     const { hotel, updatedHotel, auditLog } = outcome;
 

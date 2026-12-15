@@ -29,7 +29,7 @@ export default async function ReservationsPage() {
       select: { id: true, name: true, baseRate: true, mealPlan: true, maxAdults: true, maxChildren: true, extraAdultFee: true },
     }),
     ]);
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 
   const typesById = new Map(roomTypes.map(type => [type.id, type]));
   if (rooms.some(room => !typesById.has(room.roomTypeId))) {

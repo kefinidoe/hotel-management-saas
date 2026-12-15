@@ -91,7 +91,7 @@ export async function PATCH(req: Request) {
           AND n."userId" IS NULL AND n.type = 'STOCK_ALERT' AND n."isRead" = false AND (${wantsAll} OR n.id = ${singleId})
       `;
       return personal.count + broadcasts;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ updated });
   } catch (error) {
     console.error("Could not record individual notification read state:", error);

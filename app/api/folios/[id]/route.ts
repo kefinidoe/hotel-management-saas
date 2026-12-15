@@ -94,7 +94,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     paid: totals.paid,
     balance: totals.balance,
   };
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
   } catch (error) {
     if (error instanceof FinancialPrecisionError) return NextResponse.json({ error: "Folio totals exceed supported precision. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     if ((error instanceof InvalidFinancialNumericError || error instanceof InvalidFinancialLinkError)) return NextResponse.json({ error: "Folio contains invalid financial amounts or links. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });

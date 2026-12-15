@@ -38,7 +38,7 @@ export async function GET() {
     },
     orderBy: { number: "asc" },
     });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 
   return NextResponse.json(
     rooms.map((r) => ({

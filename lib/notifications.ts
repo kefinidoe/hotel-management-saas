@@ -152,7 +152,7 @@ export async function reconcileLowStockAlerts(hotelId: string): Promise<number> 
       }
       if (created.length) await tx.notification.createMany({data:created});
       return created.length;
-    }, { isolationLevel: "ReadCommitted" });
+    }, { isolationLevel: "ReadCommitted", maxWait: 10_000, timeout: 30_000 });
 }
 
 export async function syncLowStockAlerts(hotelId: string): Promise<number> {

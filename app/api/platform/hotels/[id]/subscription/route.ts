@@ -300,7 +300,7 @@ export async function PATCH(
         });
 
         return voided;
-      });
+      }, { maxWait: 10_000, timeout: 30_000 });
 
       return NextResponse.json({
         success: true,
@@ -578,7 +578,7 @@ export async function PATCH(
       });
 
       return updated;
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     const evaluated = evaluateSubscriptionStatus({
       status: updatedSub.status,

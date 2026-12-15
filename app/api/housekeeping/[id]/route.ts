@@ -4,8 +4,8 @@ import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/l
 import { prisma } from "@/lib/prisma";
 import { findActiveHotelStaff } from "@/lib/hotel-staff";
 import { HOUSEKEEPING_TRANSITIONS } from "@/lib/housekeeping-transitions";
-import { recordAudit } from "@/lib/audit";
-import { roomLifecycleConflict } from "@/lib/room-lifecycle-errors";
+import { AuditPersistenceError, recordAudit } from "@/lib/audit";
+import { roomLifecycleConflict, roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 import { mutationFingerprint } from "@/lib/inventory-idempotency";
 import { notify } from "@/lib/notifications";
 
@@ -89,8 +89,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     if (body.maintenanceIssue) {
       if (current.status !== "READY_FOR_INSPECTION") return { error: "Only a room awaiting inspection can be failed for a maintenance defect. Refresh and try again.", status: 409 } as const;
-      const room = await tx.room.findUnique({ where: { id_hotelId: { id: current.roomId, hotelId: tenant.hotelId } }, select: { status: true, isActive: true } });
-      if (!room?.isActive || room.status !== "CLEANING") return { error: "The room is no longer awaiting inspection. Refresh and review its status.", status: 409 } as const;
+      if (linkedRoom.status !== "CLEANING") return { error: "The room is no longer awaiting inspection. Refresh and review its status.", status: 409 } as const;
       const [stay, openTicket] = await Promise.all([
         tx.reservationRoom.findFirst({ where: { hotelId: tenant.hotelId, roomId: current.roomId, reservation: { hotelId: tenant.hotelId, status: "CHECKED_IN" } }, select: { id: true } }),
         tx.maintenanceTicket.findFirst({ where: { hotelId: tenant.hotelId, roomId: current.roomId, status: { not: "COMPLETED" } }, select: { id: true } }),
@@ -109,14 +108,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     let roomStatus: string | undefined;
     if (changesStatus && body.status) {
       if (!HOUSEKEEPING_TRANSITIONS[current.status]?.includes(body.status)) return { error: "This cleaning transition is not allowed. Refresh the task and follow cleaning and inspection in order.", status: 409 } as const;
-      const room = await tx.room.findUnique({ where: { id_hotelId: { id: current.roomId, hotelId: tenant.hotelId } }, select: { status: true, isActive: true } });
-      if (!room?.isActive || !["DIRTY", "CLEANING"].includes(room.status)) return { error: "The room is no longer available for this cleaning task. Refresh and review its status.", status: 409 } as const;
+      if (!["DIRTY", "CLEANING"].includes(linkedRoom.status)) return { error: "The room is no longer available for this cleaning task. Refresh and review its status.", status: 409 } as const;
       const [stay, maintenance] = await Promise.all([
         tx.reservationRoom.findFirst({ where: { hotelId: tenant.hotelId, roomId: current.roomId, reservation: { hotelId: tenant.hotelId, status: "CHECKED_IN" } }, select: { id: true } }),
         tx.maintenanceTicket.findFirst({ where: { hotelId: tenant.hotelId, roomId: current.roomId, status: { not: "COMPLETED" } }, select: { id: true } }),
       ]);
       if (stay || maintenance) return { error: "The room has an active stay or an open maintenance ticket. Resolve it before changing cleaning status.", status: 409 } as const;
-      roomStatus = room.status;
+      roomStatus = linkedRoom.status;
     }
     const updated = await tx.housekeepingTask.updateMany({
       where: { id, hotelId: tenant.hotelId },
@@ -143,13 +141,22 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     const task = await tx.housekeepingTask.findFirst({ where: { id, hotelId: tenant.hotelId } });
     return finish(task);
-  }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
-    if (roomLifecycleConflict(error)) {
+  }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }).catch((error: unknown) => {
+    if (roomLifecycleConflict(error) || (error instanceof AuditPersistenceError && roomLifecycleConflict(error.cause))) {
       return { error: "Room changed concurrently. Refresh and try again.", status: 409 } as const;
+    }
+    if (roomTransactionTimedOut(error)) {
+      console.error("Housekeeping update transaction expired:", error);
+      return { error: "Housekeeping update timed out. Refresh and try again.", status: 503 } as const;
     }
     throw error;
   });
-  if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+  if ("error" in result) {
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status, ...(typeof result.status === "number" && result.status >= 500 ? { headers: { "Cache-Control": "no-store" } } : {}) },
+    );
+  }
   if ("inspectionTicketCreated" in result && result.inspectionTicketCreated) {
     await notify({ hotelId: tenant.hotelId, type: "MAINTENANCE", title: "Maintenance: inspection defect", message: "Housekeeping reported a maintenance defect during inspection; the room is held for repair." });
   }

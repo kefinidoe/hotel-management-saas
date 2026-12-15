@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import { notify } from "@/lib/notifications";
 import { AuditPersistenceError, recordAudit } from "@/lib/audit";
-import { roomLifecycleConflict } from "@/lib/room-lifecycle-errors";
+import { roomLifecycleConflict, roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 import { maskMaintenanceAssignee } from "@/lib/maintenance-assignee";
 import { z } from "zod";
 import { createHash } from "node:crypto";
@@ -30,8 +30,16 @@ export async function GET(req: Request) {
   const expectedHotel = req.headers.get("x-expected-hotel-id");
   const expectedActor = req.headers.get("x-expected-actor-id");
   if ((expectedHotel && expectedHotel !== tenant.hotelId) || (expectedActor && expectedActor !== tenant.userId)) return NextResponse.json({ error: "The active hotel or user changed. Refresh the maintenance board." }, { status: 409, headers: { "Cache-Control": "no-store" } });
-  const snapshot = await loadMaintenanceSnapshot(tenant.hotelId);
-  return NextResponse.json(snapshot.tickets, { headers: { "Cache-Control": "no-store" } });
+  try {
+    const snapshot = await loadMaintenanceSnapshot(tenant.hotelId);
+    return NextResponse.json(snapshot.tickets, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (roomTransactionTimedOut(error)) {
+      console.error("Maintenance snapshot transaction expired:", error);
+      return NextResponse.json({ error: "Maintenance board is temporarily unavailable. Please try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+    throw error;
+  }
 }
 
 export async function POST(req: Request) {
@@ -110,14 +118,23 @@ export async function POST(req: Request) {
     }
     await recordAudit({ hotelId: tenant.hotelId, userId: tenant.userId, action: "MAINTENANCE_CREATED", entity: "MaintenanceTicket", entityId: created.id, metadata: { roomId, roomHeld: holdRoom, ...(key ? { idempotencyKey: key, requestFingerprint: fingerprint } : {}) } }, tx, { strict: true });
     return { ticket: created, roomHeld: holdRoom, replay: false } as const;
-  }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
+  }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }).catch((error: unknown) => {
     if (roomLifecycleConflict(error) || (error instanceof AuditPersistenceError && roomLifecycleConflict(error.cause))) {
       return { error: "The ticket or room changed concurrently. Retry the same request.", status: 409 } as const;
+    }
+    if (roomTransactionTimedOut(error)) {
+      console.error("Maintenance create transaction expired:", error);
+      return { error: "Maintenance request timed out. Refresh and try again.", status: 503 } as const;
     }
     throw error;
   });
   if ("denied" in result && result.denied) return result.denied;
-  if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+  if ("error" in result) {
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status, ...(typeof result.status === "number" && result.status >= 500 ? { headers: { "Cache-Control": "no-store" } } : {}) },
+    );
+  }
   const ticket = result.ticket;
   if (result.replay) return NextResponse.json(ticket, { status: 200 });
 

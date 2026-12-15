@@ -269,7 +269,7 @@ export async function DELETE(
       if (response.ok) await syncLowStockAlerts(tenant.hotelId);
       return response;
     }
-    const result = await prisma.$transaction(remove, { isolationLevel: "ReadCommitted" });
+    const result = await prisma.$transaction(remove, { isolationLevel: "ReadCommitted", maxWait: 10_000, timeout: 30_000 });
     if (result.status === 200) await syncLowStockAlerts(tenant.hotelId);
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {

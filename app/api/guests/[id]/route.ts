@@ -4,7 +4,7 @@ import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/l
 import { folioTotals } from "@/lib/billing";
 import { z } from "zod";
 import { recordAudit } from "@/lib/audit";
-import { roomLifecycleConflict } from "@/lib/room-lifecycle-errors";
+import { roomLifecycleConflict, roomTransactionTimedOut } from "@/lib/room-lifecycle-errors";
 import { ROOM_BLOCKING_RESERVATION_STATUSES } from "@/lib/reservation-status";
 import { mutationFingerprint } from "@/lib/inventory-idempotency";
 import { checkGuestRequestContext } from "@/lib/guest-request-context";
@@ -218,13 +218,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
       return { guest: updated } as const;
     },
-    { isolationLevel: "Serializable" }
+    { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }
   ).catch((error: unknown) => {
     if (roomLifecycleConflict(error)) {
       return {
         error: "Guest record changed concurrently. Refresh and try again.",
         status: 409,
       } as const;
+    }
+    if (roomTransactionTimedOut(error)) {
+      return { error: "Guest update timed out. Refresh and try again.", status: 503 } as const;
     }
     throw error;
   });
@@ -375,13 +378,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       );
       return saveOutcome(guest);
     },
-    { isolationLevel: "Serializable" }
+    { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }
   ).catch((error: unknown) => {
     if (roomLifecycleConflict(error)) {
       return {
         error: "Guest or stay changed concurrently. Refresh and try again.",
         status: 409,
       } as const;
+    }
+    if (roomTransactionTimedOut(error)) {
+      return { error: "Guest archive timed out. Refresh and try again.", status: 503 } as const;
     }
     throw error;
   });

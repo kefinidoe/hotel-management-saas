@@ -383,7 +383,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          timeout: 15_000,
+          maxWait: 10_000,
+          timeout: 30_000,
         }
       )
     );
@@ -553,7 +554,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15_000,
+        maxWait: 10_000,
+        timeout: 30_000,
       }
     );
 

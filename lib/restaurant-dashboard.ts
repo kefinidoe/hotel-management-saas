@@ -120,7 +120,7 @@ export async function getRestaurantActivity(hotelId: string, timeZone: string): 
       },
     }),
     ]);
-  }, { isolationLevel: "RepeatableRead" });
+  }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
 
   return {
     todayTotal: Number(todaySales._sum.total ?? 0),

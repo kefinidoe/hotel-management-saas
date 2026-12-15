@@ -26,7 +26,7 @@ export default async function RoomsPage() {
       orderBy: { name: "asc" },
     }),
     ]);
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 
   const initialRooms = rooms.map((r) => ({
     id: r.id,

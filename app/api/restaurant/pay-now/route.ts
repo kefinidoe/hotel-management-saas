@@ -272,7 +272,8 @@ export async function POST(req: Request) {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15000,
+        maxWait: 10_000,
+        timeout: 30_000,
       }
     );
 
@@ -311,7 +312,7 @@ export async function POST(req: Request) {
             await assertRestaurantPaymentEvidence(tx, hotelId, payment.id);
             const details = await tx.payment.findUniqueOrThrow({ where: { id: payment.id }, include: { folio: { include: { guest: true } }, paymentMethod: true } });
             return { ...payment, details };
-          }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+          }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 
           if (winningPayment && winningPayment.hotelId === hotelId) {
             if (winningPayment.requestFingerprint === fingerprint && winningPayment.cashierId === tenant.userId) {

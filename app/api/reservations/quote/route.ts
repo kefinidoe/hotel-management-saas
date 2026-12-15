@@ -106,7 +106,7 @@ export async function POST(req: Request) {
         const currentRoom = await tx.room.findUnique({ where: { id_hotelId: { id: room!.id, hotelId: tenant.hotelId } }, select: { roomTypeId: true, isActive: true } });
         if (!currentRoom?.isActive) throw new CustomPricingError("Room is no longer available.");
         return priceCustomReservation(tx, { hotelId: tenant.hotelId, currency: hotel.currency, roomTypeId: currentRoom.roomTypeId, mealId: String(body.mealPlanId), occupancyId: String(body.occupancyTypeId), adults: Number(body.adults), children: Number(body.children), checkIn, checkOut, discount });
-      }, { isolationLevel: "RepeatableRead" });
+      }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
       return NextResponse.json({ ...result, roomId: room.id, roomNumber: room.number, availableOccupancies: [], availableMealPlans: [] });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Pricing changed concurrently. Refresh and try again." }, { status: 409, headers: { "Cache-Control": "no-store" } });
@@ -148,7 +148,7 @@ export async function POST(req: Request) {
           mealRates: rows.map((row) => ({ ...row, adultSurcharge: String(row.adultSurcharge), childSurcharge: String(row.childSurcharge) })),
           checkIn, checkOut, adults: Number(body.adults ?? 1), children: Number(body.children ?? 0), discount,
         });
-      }, { isolationLevel: "RepeatableRead" });
+      }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
       return NextResponse.json({ ...result, roomId: room.id, roomNumber: room.number, availableOccupancies: [], availableMealPlans: [] });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) return NextResponse.json({ error: "Pricing changed concurrently. Refresh and try again." }, { status: 409, headers: { "Cache-Control": "no-store" } });

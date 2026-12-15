@@ -136,7 +136,7 @@ export async function POST(
 
   try {
     if (decision === "decline") {
-      const result = await prisma.$transaction(resolve, { isolationLevel: "Serializable" });
+      const result = await prisma.$transaction(resolve, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
       return NextResponse.json(result.replay ?? result.response);
     }
     const result = await withUsageLimitLock(membership.hotelId, "maxStaff", 1, resolve);
@@ -151,6 +151,7 @@ export async function POST(
     if (error?.message === "INVITATION_KEY_CONFLICT" || error?.message === "INVITATION_REPLAY_INVALID") return NextResponse.json({ error: "Saved invitation outcome conflicts or is invalid. Verify it independently." }, { status: 409 });
     if (error?.message === "INVITATION_NOT_AVAILABLE") return NextResponse.json({ error: "Invitation not found." }, { status: 404 });
     if (error?.code === "P2034" || error?.code === "40001") return NextResponse.json({ error: "Invitation changed concurrently. Refresh and verify before retrying." }, { status: 409 });
+    if (error?.code === "P2028" || error?.code === "P2024") return NextResponse.json({ error: "Invitation request timed out. Refresh and try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     if (error?.code === "SUBSCRIPTION_STATUS_UNAVAILABLE" || error?.code === "USAGE_LIMIT_UNAVAILABLE") {
       return NextResponse.json({ error: error.code, message: error.message }, { status: 503 });
     }

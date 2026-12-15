@@ -58,7 +58,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (keyed) {
     return await inventoryRequest(req, tenant.hotelId, tenant.userId, "EXPENSE_REVIEW", { id, status }, perform, { fingerprintVersion: "expense-audit-v1", expectedStatus: 200, validateReplay: (tx, response) => verifyExpenseReplay(tx, response, { hotelId: tenant.hotelId, actorId: tenant.userId, action: "EXPENSE_REVIEWED", key, fingerprint, id, status }) });
   }
-  const outcome = await prisma.$transaction(perform);
+  const outcome = await prisma.$transaction(perform, { maxWait: 10_000, timeout: 30_000 });
   return NextResponse.json(outcome.body, { status: outcome.status });
   } catch (error) {
     if (error instanceof InvalidExpenseNumericError) return NextResponse.json({ error: "Expense amount is inconsistent. Review the record before proceeding." }, { status: 409, headers: { "Cache-Control": "no-store" } });

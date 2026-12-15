@@ -104,7 +104,7 @@ export async function proposedAdjustmentHistory(req: Request, { params }: { para
       const rows = await checkedAdjustmentHistory(tx, tenant.hotelId, id);
       if (rows.length && !folio.isClosed) throw new Error("Adjusted folio is not closed.");
       return { isClosed: folio.isClosed, adjustments: rows.slice(0, 100).map(row => ({ id: row.id, sourceItemId: row.sourceItemId, postingItemId: row.postingItemId, amount: row.amount.toFixed(2), sourceTotal: row.sourceTotal!.toFixed(2), reason: row.reason, actorId: row.actorId, createdAt: row.createdAt.toISOString() })), hasMore: rows.length > 100 };
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
     if (!history) return response("Folio not found.", 404);
     return NextResponse.json(history, { headers });
   } catch {

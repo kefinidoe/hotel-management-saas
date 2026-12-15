@@ -54,7 +54,7 @@ export async function GET(req: Request) {
   });
 
       return rows;
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
   } catch (error) {
     if (error instanceof InvalidInventoryReadError) return NextResponse.json({ error: "Stock movement history contains invalid numeric data. Contact an administrator for investigation." }, { status: 503, headers: { "Cache-Control": "no-store" } });
     throw error;

@@ -74,7 +74,7 @@ export async function POST(
         metadata: body,
       }, tx, { strict: true });
       return saved;
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ ok: true, record: created }, { status: 201 });
   } catch (error) {
     return errorResponse(error, "Could not save this pricing setting.");
@@ -116,7 +116,7 @@ export async function PATCH(
         metadata: body,
       }, tx, { strict: true });
       return saved;
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ ok: true, record: updated });
   } catch (error) {
     return errorResponse(error, "Could not update this pricing setting.");
@@ -149,7 +149,7 @@ export async function DELETE(
         entity,
         entityId: id,
       }, tx, { strict: true });
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return errorResponse(error, "Could not delete this pricing setting.");

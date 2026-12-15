@@ -325,7 +325,8 @@ export async function POST(
         // READ COMMITTED for the same reason as repricing: the snapshot has to be
         // taken after the advisory lock is granted, not while waiting for it.
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-        timeout: 15_000,
+        maxWait: 10_000,
+        timeout: 30_000,
       }
     );
 

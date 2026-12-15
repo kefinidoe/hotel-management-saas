@@ -297,7 +297,8 @@ export async function POST(req: Request) {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 10_000,
+        maxWait: 10_000,
+        timeout: 30_000,
       }
     );
 
@@ -357,7 +358,7 @@ export async function POST(req: Request) {
               }
             }
             return null;
-            }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+            }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
             if (replay) return replay;
           } catch (lookupError) {
             if (lookupError instanceof FinancialPrecisionError) return NextResponse.json({ error: "Folio totals exceed supported precision. Investigate before retrying payment." }, { status: 409 });

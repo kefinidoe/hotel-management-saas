@@ -36,7 +36,7 @@ export async function GET() {
       });
       const pendingInvitations = await listPendingInvitations(session.user.id, tx);
       return { memberships, pendingInvitations, platformRole: user.platformRole };
-    }, { isolationLevel: "RepeatableRead" });
+    }, { isolationLevel: "RepeatableRead", timeout: 30_000 });
 
     return NextResponse.json({
       actorId: session.user.id,

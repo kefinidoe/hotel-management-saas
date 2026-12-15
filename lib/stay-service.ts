@@ -383,7 +383,8 @@ export async function executeCheckIn(tenant: TenantContext, options: CheckInOpti
     },
     {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      timeout: 15_000,
+      maxWait: 10_000,
+      timeout: 30_000,
     }
   );
 }
@@ -680,7 +681,8 @@ export async function executeCheckOut(tenant: TenantContext, options: CheckOutOp
     },
     {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      timeout: 15_000,
+      maxWait: 10_000,
+      timeout: 30_000,
     }
   );
 }

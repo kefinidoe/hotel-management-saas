@@ -209,7 +209,7 @@ export async function POST(req: Request) {
           message: "Invitation recorded. The account holder can accept it from their workspace list; no email delivery is confirmed." };
         if (key && fingerprint) await tx.inventoryRequest.create({ data: { hotelId: tenant.hotelId, operation: "STAFF_INVITATION_CREATE", requestKey: key, fingerprint, statusCode: 202, response } });
         return response;
-      });
+      }, { maxWait: 10_000, timeout: 30_000 });
       return NextResponse.json(newMembership, { status: 202 });
     }
 

@@ -23,5 +23,5 @@ export async function loadMaintenanceSnapshot(hotelId: string) {
       rooms: rooms.filter(room => room.isActive).map(room => ({ id: room.id, number: room.number })),
       staff: members.map(member => ({ id: member.userId, name: member.user.name, role: member.role })),
     };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
 }
