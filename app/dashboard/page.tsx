@@ -102,8 +102,6 @@ export default async function DashboardPage() {
     financials,
     staffCount,
     menuItemsCount,
-    revenueAnalytics,
-    liveOccupancy,
   ] = await Promise.all([
     prisma.room.count({ where: { hotelId, isActive: true } }),
     prisma.room.count({ where: { hotelId, isActive: true, status: "OCCUPIED" } }),
@@ -129,6 +127,11 @@ export default async function DashboardPage() {
     prisma.menuItem.count({
       where: { hotelId, isActive: true },
     }),
+  ]);
+
+  // Run heavier RepeatableRead analytics transactions after single-statement KPI queries
+  // to avoid saturating the database connection pool on remote PgBouncer.
+  const [revenueAnalytics, liveOccupancy] = await Promise.all([
     canViewFinancials
       ? getDashboardRevenueAnalytics(prisma, hotelId, context.hotel.timezone)
       : Promise.resolve(null),

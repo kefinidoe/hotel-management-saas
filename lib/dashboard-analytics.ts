@@ -175,6 +175,12 @@ function compareFloors(a: string | null, b: string | null): number {
   return normA.localeCompare(normB, undefined, { numeric: true, sensitivity: "base" });
 }
 
+const DASHBOARD_ANALYTICS_TX_OPTIONS = {
+  isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+  maxWait: 10_000,
+  timeout: 30_000,
+};
+
 function supportsFullAnalyticsClient(db: PrismaClient): boolean {
   const candidate = db as unknown as {
     $transaction?: unknown;
@@ -280,10 +286,7 @@ export async function getDashboardRevenueAnalytics(
 
         return { valid: true as const, payments, folioItems };
       },
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-        timeout: 15_000,
-      }
+      DASHBOARD_ANALYTICS_TX_OPTIONS
     );
 
     if (!snapshot.valid) {
@@ -432,55 +435,59 @@ export async function getDashboardLiveOccupancy(
     return null;
   }
 
-  const [rooms, checkedInLinks] = await db.$transaction(
-    async (tx) => {
-      const roomRows = await tx.room.findMany({
-        where: { hotelId, isActive: true },
-        select: {
-          id: true,
-          number: true,
-          floor: true,
-          status: true,
-          notes: true,
-          roomType: { select: { name: true } },
-        },
-        orderBy: { number: "asc" },
-      });
+  let rooms;
+  let checkedInLinks;
+  try {
+    [rooms, checkedInLinks] = await db.$transaction(
+      async (tx) => {
+        const roomRows = await tx.room.findMany({
+          where: { hotelId, isActive: true },
+          select: {
+            id: true,
+            number: true,
+            floor: true,
+            status: true,
+            notes: true,
+            roomType: { select: { name: true } },
+          },
+          orderBy: { number: "asc" },
+        });
 
-      const occupantLinks =
-        includeGuestDetails && roomRows.length > 0
-          ? await tx.reservationRoom.findMany({
-              where: {
-                hotelId,
-                room: { hotelId, isActive: true },
-                reservation: {
+        const occupantLinks =
+          includeGuestDetails && roomRows.length > 0
+            ? await tx.reservationRoom.findMany({
+                where: {
                   hotelId,
-                  status: "CHECKED_IN",
-                  guest: { hotelId },
-                },
-              },
-              select: {
-                roomId: true,
-                reservation: {
-                  select: {
-                    code: true,
-                    checkInDate: true,
-                    checkOutDate: true,
-                    guest: { select: { fullName: true } },
+                  room: { hotelId, isActive: true },
+                  reservation: {
+                    hotelId,
+                    status: "CHECKED_IN",
+                    guest: { hotelId },
                   },
                 },
-              },
-              orderBy: { reservation: { checkInDate: "desc" } },
-            })
-          : [];
+                select: {
+                  roomId: true,
+                  reservation: {
+                    select: {
+                      code: true,
+                      checkInDate: true,
+                      checkOutDate: true,
+                      guest: { select: { fullName: true } },
+                    },
+                  },
+                },
+                orderBy: { reservation: { checkInDate: "desc" } },
+              })
+            : [];
 
-      return [roomRows, occupantLinks] as const;
-    },
-    {
-      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-      timeout: 15_000,
-    }
-  );
+        return [roomRows, occupantLinks] as const;
+      },
+      DASHBOARD_ANALYTICS_TX_OPTIONS
+    );
+  } catch (error) {
+    console.error("Dashboard live occupancy unavailable:", error);
+    return null;
+  }
 
   const occupantMap = new Map<string, DashboardLiveRoomOccupant>();
   for (const link of checkedInLinks) {
