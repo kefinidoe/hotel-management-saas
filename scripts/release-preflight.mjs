@@ -250,6 +250,96 @@ export function evaluatePreflightEnv(env = process.env, options = {}) {
     }
   }
 
+  // 4b. Subscription outbox, reminder scheduler & cron checks
+  const outboxEnabled = trimEnv(env.SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED) === "true";
+  const subEmailEnabled = trimEnv(env.SUBSCRIPTION_EMAIL_ENABLED) === "true";
+  const subAdminEmail = trimEnv(env.SUBSCRIPTION_ADMIN_EMAIL);
+  const rawInterval = trimEnv(env.SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS);
+  const cronSecret = trimEnv(env.CRON_SECRET);
+
+  if (rawInterval) {
+    const intervalNum = Number(rawInterval);
+    if (!Number.isInteger(intervalNum) || intervalNum < 10 || intervalNum > 3600) {
+      add(
+        "subscription_scheduler_interval",
+        FAIL,
+        "SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS must be an integer between 10 and 3600."
+      );
+    } else {
+      add(
+        "subscription_scheduler_interval",
+        PASS,
+        `SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS is configured (${intervalNum}s).`
+      );
+    }
+  }
+
+  if (cronSecret) {
+    if (cronSecret.length < 16) {
+      add("cron_secret", FAIL, "CRON_SECRET must be at least 16 characters when configured.");
+    } else {
+      add("cron_secret", PASS, "CRON_SECRET length meets cron endpoint requirements.");
+    }
+  }
+
+  if (!outboxEnabled && !subEmailEnabled) {
+    add(
+      "subscription_email_delivery",
+      INFO,
+      "Subscription outbox and automated reminder delivery are currently disabled."
+    );
+  } else if (subEmailEnabled && !outboxEnabled) {
+    add(
+      "subscription_email_delivery",
+      FAIL,
+      "SUBSCRIPTION_EMAIL_ENABLED=true requires SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED=true."
+    );
+  } else if (!subEmailEnabled) {
+    add(
+      "subscription_email_delivery",
+      WARN,
+      "Subscription outbox is enabled in dry-run mode (SUBSCRIPTION_EMAIL_ENABLED=false); reminders are queued only and not sent."
+    );
+  } else if (!resendKey || !subFrom || !subAdminEmail) {
+    add(
+      "subscription_email_delivery",
+      FAIL,
+      "SUBSCRIPTION_EMAIL_ENABLED=true requires RESEND_API_KEY, SUBSCRIPTION_EMAIL_FROM, and SUBSCRIPTION_ADMIN_EMAIL."
+    );
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subAdminEmail) || /[\r\n]/.test(subAdminEmail)) {
+    add("subscription_email_delivery", FAIL, "SUBSCRIPTION_ADMIN_EMAIL is not a valid email address.");
+  } else {
+    const subSenderEmail = extractSenderEmail(subFrom);
+    if (!subSenderEmail) {
+      add(
+        "subscription_email_delivery",
+        FAIL,
+        "SUBSCRIPTION_EMAIL_FROM is not a valid email or Name <email> format."
+      );
+    } else {
+      const subDomain = subSenderEmail.split("@")[1]?.toLowerCase() || "";
+      if (FREE_WEBMAIL_DOMAINS.has(subDomain)) {
+        add(
+          "subscription_email_delivery",
+          FAIL,
+          `SUBSCRIPTION_EMAIL_FROM domain '${subDomain}' cannot be verified in Resend; configure a custom business domain.`
+        );
+      } else if (subDomain === "resend.dev") {
+        add(
+          "subscription_email_delivery",
+          WARN,
+          "Subscription reminders use Resend sandbox sender (resend.dev); delivery is restricted to your Resend account email."
+        );
+      } else {
+        add(
+          "subscription_email_delivery",
+          PASS,
+          `Subscription reminders configured with custom domain '${subDomain}' and admin recipient.`
+        );
+      }
+    }
+  }
+
   // 5. Feature flag hygiene
   if (trimEnv(env.NOTIFICATION_RECEIPTS_ENABLED) === "false") {
     add("notification_receipts_flag", WARN, "NOTIFICATION_RECEIPTS_ENABLED is set to false (rollback mode); per-user broadcast read receipts are disabled.");
@@ -307,6 +397,27 @@ function main() {
   const liveChecks = [];
 
   if (args.includes("--connect")) {
+    if (trimEnv(process.env.SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED) === "true") {
+      const tsxCmd = resolve(
+        REPO_ROOT,
+        "node_modules",
+        ".bin",
+        process.platform === "win32" ? "tsx.cmd" : "tsx"
+      );
+      const outboxRes = spawnSync(
+        tsxCmd,
+        [resolve(REPO_ROOT, "scripts/subscription-scheduler.ts"), "--status"],
+        { cwd: REPO_ROOT, encoding: "utf8", env: process.env }
+      );
+      liveChecks.push({
+        id: "live_subscription_outbox",
+        status: (outboxRes.status ?? 1) === 0 ? PASS : FAIL,
+        detail:
+          (outboxRes.status ?? 1) === 0
+            ? "SubscriptionNotificationOutbox table is present and readable."
+            : (outboxRes.stderr || outboxRes.stdout || "Subscription outbox table check failed.").trim(),
+      });
+    }
     for (const [id, script, scriptArgs] of [
       ["live_startup_ledger", "scripts/startup-ledger-check.mjs", []],
       ["live_audit_role", "scripts/audit-runtime-role-check.mjs", ["--connect"]],

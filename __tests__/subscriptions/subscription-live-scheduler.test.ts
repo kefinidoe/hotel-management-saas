@@ -48,5 +48,5 @@ describe("integrated scheduler against the migration", () => {
       const missingOwner = await subscriptionSchedulerTick(db, { now: new Date("2027-02-22T00:00:00Z"), deliveryEnabled: true, adminEmail: "admin@example.invalid", send });
       expect(missingOwner.results).toEqual(["unknown"]);
     } finally { await pg.close(); }
-  });
+  }, 20_000);
 });

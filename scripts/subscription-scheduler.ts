@@ -1,19 +1,104 @@
 /** Explicitly started local worker; never starts as part of Next.js. */
 import { loadEnvConfig } from "@next/env";
-
 loadEnvConfig(process.cwd());
 
+import {
+  readSubscriptionSchedulerConfig,
+  sanitizeSchedulerError,
+} from "../lib/subscription-email/runner-config";
+
+type OutboxSummaryRow = {
+  state: string;
+  eventType: string;
+  count: number;
+};
+
+async function printOutboxStatus() {
+  const { prisma } = await import("@/lib/prisma");
+  try {
+    const staleCutoff = new Date(Date.now() - 30 * 60_000);
+    const [summary, staleRows] = await Promise.all([
+      prisma.$queryRawUnsafe<OutboxSummaryRow[]>(
+        `SELECT "state", "eventType", COUNT(*)::int AS "count"
+         FROM "SubscriptionNotificationOutbox"
+         GROUP BY "state", "eventType"
+         ORDER BY "state", "eventType"`
+      ),
+      prisma.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT COUNT(*)::int AS "count"
+         FROM "SubscriptionNotificationOutbox"
+         WHERE "state" = 'CLAIMED' AND "claimedAt" < $1`,
+        staleCutoff
+      ),
+    ]);
+
+    console.log(
+      JSON.stringify(
+        {
+          event: "subscription_outbox_status",
+          staleClaimsOver30m: staleRows[0]?.count ?? 0,
+          buckets: summary,
+        },
+        null,
+        2
+      )
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 async function main() {
-  if (process.env.SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED !== "true") throw new Error("Outbox is disabled; do not start the scheduler until its migration is approved and installed.");
-  const interval = Number(process.env.SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS ?? 60);
-  if (!Number.isInteger(interval) || interval < 10 || interval > 3600) throw new Error("Scheduler interval must be 10–3600 seconds");
-  const enabled = process.env.SUBSCRIPTION_EMAIL_ENABLED === "true";
-  if (enabled && (!process.env.RESEND_API_KEY?.trim() || !process.env.SUBSCRIPTION_EMAIL_FROM?.trim() || !process.env.SUBSCRIPTION_ADMIN_EMAIL?.trim())) throw new Error("Email configuration is incomplete");
+  const args = process.argv.slice(2);
+  const allowed = new Set(["--once", "--status", "--help", "-h"]);
+  for (const arg of args) {
+    if (!allowed.has(arg)) {
+      console.error(`Unknown option: ${arg}. Run with --help for usage.`);
+      process.exitCode = 2;
+      return;
+    }
+  }
+
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log("Usage: npm run subscription:scheduler [-- [--once] [--status]]");
+    console.log("  default   Run continuous polling loop every SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS.");
+    console.log("  --once    Execute a single scan/delivery pass and exit.");
+    console.log("  --status  Print read-only outbox counts by state and eventType (no PII).");
+    return;
+  }
+
+  const config = readSubscriptionSchedulerConfig(process.env);
+  if (!config.outboxEnabled) {
+    throw new Error(
+      "Outbox is disabled; set SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED=true only after its migration is installed."
+    );
+  }
+
+  if (args.includes("--status")) {
+    await printOutboxStatus();
+    return;
+  }
+
+  const runOnce = args.includes("--once");
+  if (!runOnce && config.intervalError) {
+    throw new Error(config.intervalError);
+  }
+  if (config.emailEnabled && config.emailConfigError) {
+    throw new Error(config.emailConfigError);
+  }
 
   const [{ prisma }, { subscriptionSchedulerTick }, { sendSubscriptionEmail }] = await Promise.all([
-    import("@/lib/prisma"), import("@/lib/subscription-email/scheduler"), import("@/lib/subscription-email/resend-core"),
+    import("@/lib/prisma"),
+    import("@/lib/subscription-email/scheduler"),
+    import("@/lib/subscription-email/resend-core"),
   ]);
-  const db = { async query<T>(sql: string, params: unknown[] = []) { return { rows: await prisma.$queryRawUnsafe<T[]>(sql, ...params) }; } };
+
+  const db = {
+    async query<T>(sql: string, params: unknown[] = []) {
+      return { rows: await prisma.$queryRawUnsafe<T[]>(sql, ...params) };
+    },
+  };
+
   let stopped = false;
   let sleepTimer: ReturnType<typeof setTimeout> | null = null;
   let wakeSleep: (() => void) | null = null;
@@ -31,25 +116,64 @@ async function main() {
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+
   let cursor: string | undefined;
   try {
     while (!stopped) {
       try {
-        const result = await subscriptionSchedulerTick(db, { now: new Date(), deliveryEnabled: enabled, adminEmail: process.env.SUBSCRIPTION_ADMIN_EMAIL, scanAfter: cursor, send: message => sendSubscriptionEmail(message, { enabled, apiKey: process.env.RESEND_API_KEY, from: process.env.SUBSCRIPTION_EMAIL_FROM }) });
+        const result = await subscriptionSchedulerTick(db, {
+          now: new Date(),
+          deliveryEnabled: config.emailEnabled,
+          adminEmail: config.adminEmail || undefined,
+          scanAfter: cursor,
+          send: (message) =>
+            sendSubscriptionEmail(message, {
+              enabled: config.emailEnabled,
+              apiKey: config.apiKey,
+              from: config.from,
+            }),
+        });
         cursor = result.nextCursor ?? undefined;
-        console.log(JSON.stringify({ event: "subscription_scheduler_tick", scanned: result.scanned, queued: result.queued, quarantined: result.quarantined, processed: result.results.length, scanContinues: !!cursor }));
-      } catch { console.error("Subscription scheduler tick failed; inspect database and configuration safely before retrying."); }
+        console.log(
+          JSON.stringify({
+            event: "subscription_scheduler_tick",
+            deliveryEnabled: config.emailEnabled,
+            scanned: result.scanned,
+            queued: result.queued,
+            quarantined: result.quarantined,
+            processed: result.results.length,
+            scanContinues: !!cursor,
+          })
+        );
+        if (runOnce) break;
+      } catch (error) {
+        console.error(
+          "Subscription scheduler tick failed:",
+          sanitizeSchedulerError(error)
+        );
+        if (runOnce) {
+          process.exitCode = 1;
+          break;
+        }
+      }
+
       if (!stopped) {
-        await new Promise<void>(resolve => {
+        await new Promise<void>((resolve) => {
           wakeSleep = resolve;
           sleepTimer = setTimeout(() => {
             sleepTimer = null;
             wakeSleep = null;
             resolve();
-          }, interval * 1000);
+          }, config.intervalSeconds * 1000);
         });
       }
     }
-  } finally { await prisma.$disconnect(); }
+  } finally {
+    await prisma.$disconnect();
+  }
 }
-main().catch(error => { console.error(error instanceof Error ? error.message : "Scheduler startup failed"); process.exitCode = 1; });
+
+main().catch((error) => {
+  console.error(sanitizeSchedulerError(error));
+  process.exitCode = 1;
+});
