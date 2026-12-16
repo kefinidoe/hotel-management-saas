@@ -4,8 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import HotelSettingsClient from "@/components/settings/HotelSettingsClient";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/components/settings/BrandingSettings", () => ({ default: () => null }));
-vi.mock("@/components/settings/ModularPricingSettings", () => ({ default: () => null }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("binds settings edits to the displayed hotel and actor and reports unapproved billing changes", async () => {
   const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "This change would alter subscription billing using an unapproved price schedule." }), { status: 409 }));
@@ -19,4 +17,14 @@ it("binds settings edits to the displayed hotel and actor and reports unapproved
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).currency).toBe("USD");
   expect(screen.queryByText("Hotel settings updated successfully.")).toBeNull();
   expect(screen.getByText(/does not convert past transactions/i)).toBeTruthy();
+});
+
+it("links to dedicated branding and meal pages without duplicating forms", () => {
+  const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+  render(<HotelSettingsClient actorId="user-a" userRole="HOTEL_OWNER" initialHotel={{ id: "hotel-a", name: "Alpha", slug: "alpha", email: null, phone: null, address: null, currency: "KES", timezone: "UTC", status: "ACTIVE", updatedAt: "2026-01-01T00:00:00.000Z" }} />);
+  expect(screen.getByRole("link", { name: /Property Branding/ }).getAttribute("href")).toBe("/dashboard/settings/branding");
+  expect(screen.getByRole("link", { name: /Meal Pricing/ }).getAttribute("href")).toBe("/dashboard/settings/meals");
+  expect(screen.getByText(/saved separately/)).toBeTruthy();
+  expect(screen.queryByText("Meal Plans & Modular Pricing")).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
 });
