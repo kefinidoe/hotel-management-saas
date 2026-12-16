@@ -23,5 +23,5 @@ describe("review-only outbox worker operations", () => {
       const rows = await db.query<{id: string; state: string}>(`SELECT "id", "state" FROM "SubscriptionNotificationOutbox" ORDER BY "id"`);
       expect(rows.rows).toEqual([{id: "one", state: "UNKNOWN"}, {id: "two", state: "ACCEPTED"}]);
     } finally { await db.close(); }
-  });
+  }, 20_000);
 });

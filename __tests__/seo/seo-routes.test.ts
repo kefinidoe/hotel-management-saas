@@ -79,7 +79,7 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
     expect(metadata.metadataBase?.toString()).toBe("https://pms.hotelflow.test/");
     expect(metadata.openGraph).toMatchObject({
       type: "website",
-      siteName: "HotelFlow",
+      siteName: "Imarisha Lodge",
       url: "/",
     });
     expect(metadata.twitter).toMatchObject({

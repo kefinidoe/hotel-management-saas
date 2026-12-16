@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from "./brand";
+
 const ROLE_LABELS: Record<string, string> = {
   HOTEL_OWNER: "Hotel Owner",
   HOTEL_ADMIN: "Hotel Admin",
@@ -78,17 +80,17 @@ export function buildStaffInvitationSharePack(params: {
   const recipientEmail = params.staffEmail.trim();
   const roleLabel = formatStaffRoleLabel(params.role);
   const departmentLabel = params.department?.trim() || null;
-  const hotelLabel = params.hotelName?.trim() || "this HotelFlow workspace";
+  const hotelLabel = params.hotelName?.trim() || `this ${PRODUCT_NAME} workspace`;
   const loginUrl = buildLoginUrl(params.origin);
   const acceptUrl = buildWorkspaceSelectUrl(params.origin);
   const deptPhrase = departmentLabel ? ` (${departmentLabel})` : "";
   const accountHint = recipientEmail ? ` (${recipientEmail})` : "";
 
-  const subject = `Invitation to join ${hotelLabel} on HotelFlow`;
+  const subject = `Invitation to join ${hotelLabel} on ${PRODUCT_NAME}`;
   const message = [
     `Hi ${recipientName},`,
     "",
-    `You have been invited to join ${hotelLabel} as ${roleLabel}${deptPhrase} on HotelFlow.`,
+    `You have been invited to join ${hotelLabel} as ${roleLabel}${deptPhrase} on ${PRODUCT_NAME}.`,
     "",
     "How to accept (valid for 7 days):",
     `1. Sign in with your existing account${accountHint} at ${loginUrl}`,

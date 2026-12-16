@@ -42,7 +42,7 @@ async function main() {
     const db = { query: (sql: string, params?: unknown[]) => pool.query(sql, params) };
     const first = await subscriptionSchedulerTick(db as never, { now, deliveryEnabled: true, adminEmail: "admin@example.invalid", send });
     assert.equal(first.results.filter((x) => x === "accepted").length, 1);
-    assert.equal(messages.length, 1); assert.equal(messages[0].recipient, owner.email); assert.equal(messages[0].subject, "HotelFlow payment recorded");
+    assert.equal(messages.length, 1); assert.equal(messages[0].recipient, owner.email); assert.equal(messages[0].subject, "Imarisha Lodge payment recorded");
     const again = await subscriptionSchedulerTick(db as never, { now, deliveryEnabled: true, adminEmail: "admin@example.invalid", send });
     assert.equal(again.results.filter((x) => x === "accepted").length, 0); assert.equal(messages.length, 1);
     console.log("PASS: expired access restricted; actual activation restored access, created invoice, audit and outbox; scheduler delivered once to a mocked provider.");

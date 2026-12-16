@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/brand";
 import type { ClaimedEvent } from "./outbox-operations";
 import type { Message } from "./worker";
 
@@ -19,7 +20,7 @@ export function resolveEvent(event: ClaimedEvent, current: CurrentState | null, 
   if (!["ACTIVE", "TRIALING"].includes(current.hotelStatus)) return null;
   if (event.eventType === "PAYMENT_CONFIRMED") {
     if (!invoice || invoice.status !== "PAID" || invoice.hotelId !== event.hotelId || invoice.subscriptionId !== event.subscriptionId || event.eventKey !== `PAYMENT_CONFIRMED/${invoice.id}` || !(invoice.paidAt instanceof Date) || !Number.isFinite(invoice.paidAt.getTime())) return null;
-    return { recipient: recipient.trim(), subject: "HotelFlow payment recorded", text: `A payment was recorded for ${current.hotelName}. Sign in to HotelFlow to review your subscription and invoice.` };
+    return { recipient: recipient.trim(), subject: `${PRODUCT_NAME} payment recorded`, text: `A payment was recorded for ${current.hotelName}. Sign in to ${PRODUCT_NAME} to review your subscription and invoice.` };
   }
   const trial = event.eventType === "TRIAL_REMINDER" || event.eventType === "TRIAL_EXPIRED";
   const paid = event.eventType === "PAID_REMINDER" || event.eventType === "PAID_EXPIRED";
@@ -32,6 +33,6 @@ export function resolveEvent(event: ClaimedEvent, current: CurrentState | null, 
   if (!Number.isFinite(storedEnd.getTime()) || end.getTime() !== storedEnd.getTime()) return null;
   const isExpiry = event.eventType.endsWith("EXPIRED");
   if (isExpiry ? now.getTime() < end.getTime() : now.getTime() >= end.getTime()) return null;
-  const heading = trial ? "HotelFlow trial" : "HotelFlow subscription";
-  return { recipient: recipient.trim(), subject: `${heading} ${isExpiry ? "has expired" : "reminder"}`, text: `${heading} for ${current.hotelName} ${isExpiry ? "has reached its expiry date" : "is approaching its expiry date"}. Sign in to HotelFlow to review your subscription.` };
+  const heading = trial ? `${PRODUCT_NAME} trial` : `${PRODUCT_NAME} subscription`;
+  return { recipient: recipient.trim(), subject: `${heading} ${isExpiry ? "has expired" : "reminder"}`, text: `${heading} for ${current.hotelName} ${isExpiry ? "has reached its expiry date" : "is approaching its expiry date"}. Sign in to ${PRODUCT_NAME} to review your subscription.` };
 }
