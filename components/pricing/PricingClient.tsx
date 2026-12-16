@@ -1,6 +1,7 @@
 "use client";
 
 import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
+import DynamicPricingRules from "@/components/settings/DynamicPricingRules";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
@@ -118,6 +119,7 @@ const TABS = [
   { key: "occupancies", label: "Occupancy options" },
   { key: "meals", label: "Meal plans" },
   { key: "adjustments", label: "Seasonal & weekend" },
+  { key: "dynamic", label: "Dynamic pricing" },
   { key: "extras", label: "Extra beds & children" },
   { key: "taxes", label: "Taxes & service" },
   { key: "settings", label: "Settings" },
@@ -145,6 +147,7 @@ function money(amount: number, currency: string) {
 export default function PricingClient({ initialBundle }: { initialBundle: Bundle }) {
   const [bundle, setBundle] = useState<Bundle | null>(initialBundle);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("rates");
+  const [dynamicVisited, setDynamicVisited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -215,7 +218,7 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
         </div>
         <div className="text-right text-xs text-text-muted">
           <p>
-            Model:{" "}
+            Base model:{" "}
             <span className="font-medium text-text-primary">
               {bundle.settings.pricingModel === "ROOM_TYPE_OCCUPANCY"
                 ? "Occupancy rates"
@@ -223,6 +226,7 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
             </span>
           </p>
           <p>{bundle.settings.useTaxes ? "Taxes configured" : "No taxes configured"}</p>
+          <p>Dynamic pricing may override the base model.</p>
         </div>
       </div>
 
@@ -237,12 +241,13 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1 border-b border-border pb-2">
+      <nav aria-label="Pricing sections" className="flex flex-wrap gap-1 border-b border-border pb-2">
         {TABS.map((entry) => (
           <button
             key={entry.key}
             type="button"
-            onClick={() => setTab(entry.key)}
+            onClick={() => { if (entry.key === "dynamic") setDynamicVisited(true); setTab(entry.key); }}
+            aria-pressed={tab === entry.key}
             className={`rounded-control px-3 py-1.5 text-sm ${
               tab === entry.key
                 ? "bg-primary-700 text-white"
@@ -252,7 +257,12 @@ export default function PricingClient({ initialBundle }: { initialBundle: Bundle
             {entry.label}
           </button>
         ))}
-      </div>
+      </nav>
+
+      {/* Keep drafts and in-flight save feedback mounted when switching sections. */}
+      {dynamicVisited && <div hidden={tab !== "dynamic"}>
+        <DynamicPricingRules />
+      </div>}
 
       {tab === "rates" && (
         <RoomRatesPanel bundle={bundle} onSave={save} busy={busy} currency={currency} />
