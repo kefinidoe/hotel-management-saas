@@ -128,17 +128,157 @@ export default function ClosedFolioCorrection({ hotelId, actorId, folioId, sourc
     finally { if (current()) { busyRef.current = false; setBusy(false); } }
   }
 
-  return <section aria-label="Closed folio correction review">
-    <h3>Closed-folio correction</h3>
-    <p>A correction changes ledger balance. It does not refund or disburse money.</p>
-    {error && <p role="alert">{error}</p>}
-    {history && <div><h4>Correction history</h4>{history.adjustments.length === 0 ? <p>No recorded corrections.</p> : <ul>{history.adjustments.map(a => <li key={a.id}>{a.amount} · {a.reason} · {a.actorId} · source {a.sourceItemId} · posting {a.postingItemId}</li>)}</ul>}{history.hasMore && <p>History is truncated; investigate before creating a correction.</p>}</div>}
-    {pending ? <div><p>Saved correction for folio {pending.folioId}; retain the same request until verified.</p><button type="button" disabled={busy || pending.folioId !== folioId} onClick={() => void execute()}>{pending.confirmed ? "Verify correction history" : "Retry same correction"}</button></div> : <form onSubmit={event => { event.preventDefault(); void execute({ sourceItemId: source, direction, amount, reason: reason.trim() }); }}>
-      <label>Original charge <select value={source} onChange={e => { setError(null); setSource(e.target.value); }}><option value="">Select charge</option>{sources.map(item => <option key={item.id} value={item.id}>{item.description}</option>)}</select></label>
-      <label>Correction direction <select value={direction} onChange={e => { setError(null); setDirection(e.target.value as Direction); }}><option value="REDUCE_DEBT">Reduce debt</option><option value="REDUCE_CREDIT">Reduce credit</option></select></label>
-      <label>Amount <input value={amount} onChange={e => { setError(null); setAmount(e.target.value); }} /></label>
-      <label>Reason <textarea value={reason} onChange={e => { setError(null); setReason(e.target.value); }} /></label>
-      <button disabled={!ready || busy || !!error || !history?.isClosed || history.hasMore} type="submit">Record correction</button>
-    </form>}
-  </section>;
+  return (
+    <section
+      aria-label="Closed folio correction review"
+      className="border-t border-border pt-4 space-y-3"
+    >
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-navy">Closed-folio correction</h3>
+        <p className="text-xs leading-relaxed text-text-secondary">
+          A correction changes ledger balance. It does not refund or disburse money.
+        </p>
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2"
+        >
+          {error}
+        </p>
+      )}
+
+      {!ready && !history && !error && (
+        <p role="status" className="text-xs text-text-secondary">
+          Loading correction history…
+        </p>
+      )}
+
+      {history && (
+        <div className="border border-border rounded-control px-3 py-2.5 text-sm space-y-2 bg-surface-secondary/50">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+            Correction history
+          </h4>
+          {history.adjustments.length === 0 ? (
+            <p className="text-xs text-text-secondary">No recorded corrections.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {history.adjustments.map((a) => (
+                <li
+                  key={a.id}
+                  className="py-1.5 text-xs text-text-primary tabular-nums first:pt-0 last:pb-0 break-words"
+                >
+                  {a.amount} · {a.reason} · {a.actorId} · source {a.sourceItemId} · posting{" "}
+                  {a.postingItemId}
+                </li>
+              ))}
+            </ul>
+          )}
+          {history.hasMore && (
+            <p className="text-xs font-medium text-warning">
+              History is truncated; investigate before creating a correction.
+            </p>
+          )}
+        </div>
+      )}
+
+      {pending ? (
+        <div className="rounded-control border border-warning/30 bg-warning-bg/50 px-3 py-3 text-sm space-y-2.5 no-print">
+          <p className="text-xs text-text-primary leading-relaxed">
+            Saved correction for folio <span className="font-mono">{pending.folioId}</span>; retain the same request until verified.
+          </p>
+          <button
+            type="button"
+            disabled={busy || pending.folioId !== folioId}
+            onClick={() => void execute()}
+            className="btn-secondary w-full"
+          >
+            {pending.confirmed ? "Verify correction history" : "Retry same correction"}
+          </button>
+        </div>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void execute({ sourceItemId: source, direction, amount, reason: reason.trim() });
+          }}
+          className="space-y-3 no-print"
+        >
+          <label className="block text-xs font-medium text-text-secondary">
+            Original charge
+            <select
+              value={source}
+              onChange={(e) => {
+                setError(null);
+                setSource(e.target.value);
+              }}
+              className="mt-1 block w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-primary"
+            >
+              <option value="">Select charge</option>
+              {sources.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.description}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-text-secondary">
+              Correction direction
+              <select
+                value={direction}
+                onChange={(e) => {
+                  setError(null);
+                  setDirection(e.target.value as Direction);
+                }}
+                className="mt-1 block w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-primary"
+              >
+                <option value="REDUCE_DEBT">Reduce debt</option>
+                <option value="REDUCE_CREDIT">Reduce credit</option>
+              </select>
+            </label>
+
+            <label className="block text-xs font-medium text-text-secondary">
+              Amount
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => {
+                  setError(null);
+                  setAmount(e.target.value);
+                }}
+                className="mt-1 block w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-primary tabular-nums placeholder:text-text-muted"
+              />
+            </label>
+          </div>
+
+          <label className="block text-xs font-medium text-text-secondary">
+            Reason
+            <textarea
+              rows={2}
+              placeholder="Reason for ledger correction (min 5 characters)"
+              value={reason}
+              onChange={(e) => {
+                setError(null);
+                setReason(e.target.value);
+              }}
+              className="mt-1 block w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-text-primary placeholder:text-text-muted"
+            />
+          </label>
+
+          <button
+            disabled={!ready || busy || !!error || !history?.isClosed || history.hasMore}
+            type="submit"
+            className="btn-secondary w-full"
+          >
+            Record correction
+          </button>
+        </form>
+      )}
+    </section>
+  );
 }
