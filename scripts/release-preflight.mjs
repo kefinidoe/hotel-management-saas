@@ -398,15 +398,10 @@ function main() {
 
   if (args.includes("--connect")) {
     if (trimEnv(process.env.SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED) === "true") {
-      const tsxCmd = resolve(
-        REPO_ROOT,
-        "node_modules",
-        ".bin",
-        process.platform === "win32" ? "tsx.cmd" : "tsx"
-      );
+      const tsxEntry = resolve(REPO_ROOT, "node_modules", "tsx", "dist", "cli.mjs");
       const outboxRes = spawnSync(
-        tsxCmd,
-        [resolve(REPO_ROOT, "scripts/subscription-scheduler.ts"), "--status"],
+        process.execPath,
+        [tsxEntry, resolve(REPO_ROOT, "scripts/subscription-scheduler.ts"), "--status"],
         { cwd: REPO_ROOT, encoding: "utf8", env: process.env }
       );
       liveChecks.push({
@@ -415,7 +410,12 @@ function main() {
         detail:
           (outboxRes.status ?? 1) === 0
             ? "SubscriptionNotificationOutbox table is present and readable."
-            : (outboxRes.stderr || outboxRes.stdout || "Subscription outbox table check failed.").trim(),
+            : (
+                outboxRes.stderr ||
+                outboxRes.stdout ||
+                outboxRes.error?.message ||
+                "Subscription outbox table check failed."
+              ).trim(),
       });
     }
     for (const [id, script, scriptArgs] of [
