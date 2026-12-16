@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Compass, LogIn } from "lucide-react";
-import HotelFlowBrand from "@/components/HotelFlowBrand";
+import ImarishaLodgeBrand from "@/components/ImarishaLodgeBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function NotFound() {
     <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-12 sm:px-8">
       <div className="w-full max-w-xl rounded-[24px] border border-border bg-white p-6 shadow-card sm:p-10">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-          <HotelFlowBrand />
+          <ImarishaLodgeBrand />
           <span className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface-secondary px-3 py-1 font-mono text-xs font-semibold text-navy">
             404
           </span>

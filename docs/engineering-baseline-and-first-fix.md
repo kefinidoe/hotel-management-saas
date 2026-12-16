@@ -27,7 +27,7 @@ The majority of endpoints, service internals, role permissions, subscriptions, U
 ## Verification actually performed
 
 - `tsc --noEmit --incremental false`: passed.
-- `npm run lint`: passed with two existing warnings (`HotelFlowBrand.tsx` and `CreateReservationModal.tsx`).
+- `npm run lint`: passed with two existing warnings (`ImarishaLodgeBrand.tsx` and `CreateReservationModal.tsx`).
 - Vitest: menu price, existing affected tenant-route and restaurant cart suites: **75 passed across 3 files**. Route/database dependencies in the relevant tests are mocked; no database was contacted.
 - `git diff --check`: passed for tracked changes; new files are untracked and should also be reviewed normally.
 - Production build not run: `npm run build` runs `prisma generate`; pinned native-engine availability was previously blocked, and production-build/runtime verification is not claimed. Full test suite was not run because some suites execute migrations or depend on databases, which this task forbids.

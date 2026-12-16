@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { sendSubscriptionEmail } from "@/lib/subscription-email/resend";
 const input = { recipient: "owner@example.invalid", subject: "Trial reminder", text: "Your trial ends soon.", idempotencyKey: "trial/subscription-1/7" };
-const config = { enabled: true, from: "HotelFlow <test@example.invalid>", apiKey: "test-only" };
+const config = { enabled: true, from: "Imarisha Lodge <test@example.invalid>", apiKey: "test-only" };
 describe("subscription email transport", () => {
   it("never contacts the provider while disabled", async () => {
     const fetcher = vi.fn(); expect(await sendSubscriptionEmail(input, { enabled: false }, fetcher)).toEqual({ status: "disabled" }); expect(fetcher).not.toHaveBeenCalled();

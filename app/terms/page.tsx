@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import HotelFlowBrand from "@/components/HotelFlowBrand";
+import ImarishaLodgeBrand from "@/components/ImarishaLodgeBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export const metadata: Metadata = {
@@ -18,7 +18,7 @@ export default function TermsOfServicePage() {
     <main className="min-h-screen bg-bg px-4 py-10 sm:px-8">
       <div className="mx-auto max-w-3xl space-y-8 rounded-[24px] border border-border bg-white p-6 shadow-sm sm:p-10">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-          <HotelFlowBrand />
+          <ImarishaLodgeBrand />
           <div className="flex items-center gap-4 text-sm font-medium text-text-secondary">
             <Link href="/privacy" className="hover:text-navy hover:underline">
               Privacy Policy

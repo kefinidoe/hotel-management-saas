@@ -43,7 +43,7 @@ describe("password reset tokens and auth recovery routes", () => {
     vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
     vi.stubEnv("DATABASE_URL", "postgresql://user:pass@localhost:5432/test");
     vi.stubEnv("RESEND_API_KEY", "re_test_key_placeholder");
-    vi.stubEnv("AUTH_EMAIL_FROM", "HotelFlow <no-reply@example.test>");
+    vi.stubEnv("AUTH_EMAIL_FROM", "Imarisha Lodge <no-reply@example.test>");
 
     mocks.limitAuthRequest.mockReset().mockResolvedValue(null);
     mocks.recordAudit.mockReset().mockResolvedValue(true);

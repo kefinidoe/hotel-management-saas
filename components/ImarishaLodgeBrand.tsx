@@ -2,7 +2,7 @@ import { Building2 } from "lucide-react";
 import { PRODUCT_NAME } from "@/lib/brand";
 import clsx from "clsx";
 
-type HotelFlowBrandProps = {
+type ImarishaLodgeBrandProps = {
   className?: string;
   iconOnly?: boolean;
   iconClassName?: string;
@@ -11,14 +11,14 @@ type HotelFlowBrandProps = {
   hotelLogo?: string | null;
 };
 
-export default function HotelFlowBrand({
+export default function ImarishaLodgeBrand({
   className,
   iconOnly = false,
   iconClassName,
   light = false,
   hotelName,
   hotelLogo,
-}: HotelFlowBrandProps) {
+}: ImarishaLodgeBrandProps) {
   const displayName = hotelName || PRODUCT_NAME;
   return (
     <span className={clsx("inline-flex items-center gap-2.5", className)}>

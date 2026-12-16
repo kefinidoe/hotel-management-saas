@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import HotelFlowBrand from "@/components/HotelFlowBrand";
+import ImarishaLodgeBrand from "@/components/ImarishaLodgeBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export default function LoginPage() {
@@ -60,7 +60,7 @@ export default function LoginPage() {
         </div>
       <div className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:px-16">
         <div className="mb-6 flex justify-center">
-          <HotelFlowBrand />
+          <ImarishaLodgeBrand />
         </div>
         <h1 className="mb-1 text-center">Welcome back</h1>
         <p className="text-text-secondary text-sm mb-6 text-center">

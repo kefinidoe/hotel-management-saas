@@ -23,8 +23,8 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
     expect(getAppBaseUrl()).toBe("https://hotel.example.com");
     expect(getAppMetadataBase().toString()).toBe("https://hotel.example.com/");
 
-    vi.stubEnv("APP_URL", "APP_URL=\"https://staging.hotelflow.test/\"");
-    expect(getAppBaseUrl()).toBe("https://staging.hotelflow.test");
+    vi.stubEnv("APP_URL", "APP_URL=\"https://staging.imarishalodge.test/\"");
+    expect(getAppBaseUrl()).toBe("https://staging.imarishalodge.test");
 
     vi.stubEnv("APP_URL", "javascript:alert(1)");
     vi.stubEnv("NEXTAUTH_URL", "not-a-valid-url");
@@ -32,7 +32,7 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
   });
 
   it("generates robots.txt rules allowing public pages and disallowing private routes", () => {
-    vi.stubEnv("APP_URL", "https://pms.hotelflow.test");
+    vi.stubEnv("APP_URL", "https://pms.imarishalodge.test");
     const result = robots();
 
     const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules;
@@ -50,19 +50,19 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
         "/reset-password",
       ])
     );
-    expect(result.sitemap).toBe("https://pms.hotelflow.test/sitemap.xml");
+    expect(result.sitemap).toBe("https://pms.imarishalodge.test/sitemap.xml");
   });
 
   it("generates sitemap.xml with valid public URLs only", () => {
-    vi.stubEnv("APP_URL", "https://pms.hotelflow.test");
+    vi.stubEnv("APP_URL", "https://pms.imarishalodge.test");
     const entries = sitemap();
     const urls = entries.map((entry) => entry.url);
 
     expect(urls).toEqual([
-      "https://pms.hotelflow.test/login",
-      "https://pms.hotelflow.test/register",
-      "https://pms.hotelflow.test/privacy",
-      "https://pms.hotelflow.test/terms",
+      "https://pms.imarishalodge.test/login",
+      "https://pms.imarishalodge.test/register",
+      "https://pms.imarishalodge.test/privacy",
+      "https://pms.imarishalodge.test/terms",
     ]);
     for (const entry of entries) {
       expect(entry.lastModified).toBeInstanceOf(Date);
@@ -72,11 +72,11 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
   });
 
   it("builds root layout metadata with OpenGraph, Twitter cards, and safe JSON-LD", async () => {
-    vi.stubEnv("APP_URL", "https://pms.hotelflow.test");
+    vi.stubEnv("APP_URL", "https://pms.imarishalodge.test");
     const { generateMetadata } = await import("@/app/layout");
     const metadata = generateMetadata();
 
-    expect(metadata.metadataBase?.toString()).toBe("https://pms.hotelflow.test/");
+    expect(metadata.metadataBase?.toString()).toBe("https://pms.imarishalodge.test/");
     expect(metadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Imarisha Lodge",
@@ -86,10 +86,10 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
       card: "summary_large_image",
     });
 
-    const schema = buildSoftwareApplicationJsonLd("https://pms.hotelflow.test");
+    const schema = buildSoftwareApplicationJsonLd("https://pms.imarishalodge.test");
     expect(schema["@type"]).toBe("SoftwareApplication");
-    expect(schema.url).toBe("https://pms.hotelflow.test");
-    expect(schema.image).toBe("https://pms.hotelflow.test/images/hospitality-interior.jpg");
+    expect(schema.url).toBe("https://pms.imarishalodge.test");
+    expect(schema.image).toBe("https://pms.imarishalodge.test/images/hospitality-interior.jpg");
 
     const serialized = serializeJsonLd({ danger: "<script>alert(1)</script>" });
     expect(serialized).not.toContain("<");

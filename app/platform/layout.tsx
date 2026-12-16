@@ -5,7 +5,7 @@ import Link from "next/link";
 import { requirePlatformRole, TenantAuthError } from "@/lib/tenant-context";
 import { PlatformRole } from "@prisma/client";
 import { Building2, LogOut, ArrowLeft, AlertTriangle } from "lucide-react";
-import HotelFlowBrand from "@/components/HotelFlowBrand";
+import ImarishaLodgeBrand from "@/components/ImarishaLodgeBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -91,7 +91,7 @@ export default async function PlatformLayout({
       <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <Link href="/platform" className="flex items-center gap-2.5">
-            <HotelFlowBrand iconOnly iconClassName="h-8 w-8 rounded-control" />
+            <ImarishaLodgeBrand iconOnly iconClassName="h-8 w-8 rounded-control" />
             <div>
               <span className="font-bold text-base text-text-primary tracking-tight">
                 {PRODUCT_NAME} Platform
