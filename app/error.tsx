@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RefreshCw, ArrowLeft } from "lucide-react";
-import HotelFlowBrand from "@/components/HotelFlowBrand";
+import ImarishaLodgeBrand from "@/components/ImarishaLodgeBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export default function RootError({
@@ -28,7 +28,7 @@ export default function RootError({
         className="w-full max-w-xl rounded-[24px] border border-border bg-white p-6 shadow-card sm:p-10"
       >
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-          <HotelFlowBrand />
+          <ImarishaLodgeBrand />
           <span className="inline-flex items-center gap-1.5 rounded-pill border border-danger/20 bg-danger-bg px-3 py-1 text-xs font-semibold text-danger">
             {isConnectionIssue ? "Temporary Connection Issue" : "Unexpected Error"}
           </span>

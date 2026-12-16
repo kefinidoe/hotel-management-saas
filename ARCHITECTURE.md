@@ -1,4 +1,4 @@
-# HotelFlow — Architecture & Current State
+# Imarisha Lodge — Architecture & Current State
 
 Written from a full read of the repo at commit `1fb45bf` ("Update hotel management system").
 Every claim below was checked against the files named next to it.

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import HotelFlowBrand from "@/components/HotelFlowBrand";
+import ImarishaLodgeBrand from "@/components/ImarishaLodgeBrand";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export default function ForgotPasswordPage() {
@@ -67,7 +67,7 @@ export default function ForgotPasswordPage() {
 
         <div className="flex w-full flex-col justify-center px-6 py-10 sm:px-12 lg:px-16">
           <div className="mb-6 flex justify-center">
-            <HotelFlowBrand />
+            <ImarishaLodgeBrand />
           </div>
 
           <h1 className="mb-1 text-center">Reset your password</h1>

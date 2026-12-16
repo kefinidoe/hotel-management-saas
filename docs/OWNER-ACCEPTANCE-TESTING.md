@@ -1,6 +1,6 @@
 # Owner acceptance testing
 
-This guide is for testing HotelFlow yourself. You do not need to read the code, run a command, or
+This guide is for testing Imarisha Lodge yourself. You do not need to read the code, run a command, or
 understand Prisma. Work through the sections in order — each one builds on the state the previous one
 leaves behind.
 

@@ -80,7 +80,7 @@ describe("GET/POST /api/cron/subscription-notifications", () => {
   it("returns 503 when SUBSCRIPTION_EMAIL_ENABLED=true but email env vars are incomplete", async () => {
     vi.stubEnv("SUBSCRIPTION_EMAIL_ENABLED", "true");
     vi.stubEnv("RESEND_API_KEY", "re_secret_123");
-    vi.stubEnv("SUBSCRIPTION_EMAIL_FROM", "HotelFlow <billing@example.com>");
+    vi.stubEnv("SUBSCRIPTION_EMAIL_FROM", "Imarisha Lodge <billing@example.com>");
     vi.stubEnv("SUBSCRIPTION_ADMIN_EMAIL", "");
 
     const { GET } = await import("../../app/api/cron/subscription-notifications/route");
@@ -107,7 +107,7 @@ describe("GET/POST /api/cron/subscription-notifications", () => {
   it("executes one bounded tick on valid bearer auth and summarizes counts without PII", async () => {
     vi.stubEnv("SUBSCRIPTION_EMAIL_ENABLED", "true");
     vi.stubEnv("RESEND_API_KEY", "re_secret_123");
-    vi.stubEnv("SUBSCRIPTION_EMAIL_FROM", "HotelFlow <billing@example.com>");
+    vi.stubEnv("SUBSCRIPTION_EMAIL_FROM", "Imarisha Lodge <billing@example.com>");
     vi.stubEnv("SUBSCRIPTION_ADMIN_EMAIL", "admin@example.com");
 
     state.tickMock.mockResolvedValueOnce({

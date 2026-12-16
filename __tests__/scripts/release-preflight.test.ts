@@ -47,7 +47,7 @@ describe("release-preflight environment & readiness evaluator", () => {
       DATABASE_URL: `postgresql://hotel_saas_runtime.${approvedRemoteRef}:StrongRuntimePass@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require`,
       DIRECT_URL: `postgresql://postgres.${approvedRemoteRef}:StrongDirectPass@db.${approvedRemoteRef}.supabase.co:5432/postgres?sslmode=require`,
       RESEND_API_KEY: "re_test_key_redacted",
-      AUTH_EMAIL_FROM: "HotelFlow Security <no-reply@mail.examplehotel.com>",
+      AUTH_EMAIL_FROM: "Imarisha Lodge Security <no-reply@mail.examplehotel.com>",
       NOTIFICATION_RECEIPTS_ENABLED: "true",
       FINANCIAL_REVISIONS_ENABLED: "false",
     });
@@ -67,7 +67,7 @@ describe("release-preflight environment & readiness evaluator", () => {
       SAAS_DATABASE_IDENTIFIER: "hotel_dev",
       DATABASE_URL: "postgresql://hotel_saas_runtime:local@127.0.0.1:5432/hotel_dev",
       RESEND_API_KEY: "re_test_key",
-      AUTH_EMAIL_FROM: "HotelFlow <onboarding@resend.dev>",
+      AUTH_EMAIL_FROM: "Imarisha Lodge <onboarding@resend.dev>",
     });
 
     expect(report.verdict).toBe("WARN");
@@ -84,7 +84,7 @@ describe("release-preflight environment & readiness evaluator", () => {
       DATABASE_URL: `postgresql://hotel_saas_runtime.${approvedRemoteRef}:StrongRuntimePass@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require`,
       DIRECT_URL: `postgresql://postgres.${approvedRemoteRef}:StrongDirectPass@db.${approvedRemoteRef}.supabase.co:5432/postgres?sslmode=require`,
       RESEND_API_KEY: "re_test_key_redacted",
-      AUTH_EMAIL_FROM: "HotelFlow Security <no-reply@mail.examplehotel.com>",
+      AUTH_EMAIL_FROM: "Imarisha Lodge Security <no-reply@mail.examplehotel.com>",
       SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED: "true",
       SUBSCRIPTION_EMAIL_ENABLED: "true",
       SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS: "5",
@@ -105,10 +105,10 @@ describe("release-preflight environment & readiness evaluator", () => {
       DATABASE_URL: `postgresql://hotel_saas_runtime.${approvedRemoteRef}:StrongRuntimePass@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require`,
       DIRECT_URL: `postgresql://postgres.${approvedRemoteRef}:StrongDirectPass@db.${approvedRemoteRef}.supabase.co:5432/postgres?sslmode=require`,
       RESEND_API_KEY: "re_test_key_redacted",
-      AUTH_EMAIL_FROM: "HotelFlow Security <no-reply@mail.examplehotel.com>",
+      AUTH_EMAIL_FROM: "Imarisha Lodge Security <no-reply@mail.examplehotel.com>",
       SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED: "true",
       SUBSCRIPTION_EMAIL_ENABLED: "true",
-      SUBSCRIPTION_EMAIL_FROM: "HotelFlow Billing <billing@mail.examplehotel.com>",
+      SUBSCRIPTION_EMAIL_FROM: "Imarisha Lodge Billing <billing@mail.examplehotel.com>",
       SUBSCRIPTION_ADMIN_EMAIL: "billing-ops@examplehotel.com",
       SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS: "60",
       CRON_SECRET: "strong-cron-secret-value-1234",
