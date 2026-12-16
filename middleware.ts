@@ -37,7 +37,8 @@ export async function middleware(req: NextRequest) {
   // to /api/health remain subject to origin and authentication enforcement.
   if (
     pathname.startsWith("/api/auth/") ||
-    (pathname === "/api/health" && (req.method === "GET" || req.method === "HEAD"))
+    (pathname === "/api/health" && (req.method === "GET" || req.method === "HEAD")) ||
+    (pathname === "/api/cron/subscription-notifications" && req.method === "GET")
   ) {
     return NextResponse.next();
   }

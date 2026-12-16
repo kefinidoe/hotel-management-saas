@@ -83,8 +83,8 @@ describe("GET/POST /api/cron/subscription-notifications", () => {
     vi.stubEnv("SUBSCRIPTION_EMAIL_FROM", "HotelFlow <billing@example.com>");
     vi.stubEnv("SUBSCRIPTION_ADMIN_EMAIL", "");
 
-    const { POST } = await import("../../app/api/cron/subscription-notifications/route");
-    const res = await POST(makeCronRequest("Bearer super-strong-cron-secret-123456"));
+    const { GET } = await import("../../app/api/cron/subscription-notifications/route");
+    const res = await GET(makeCronRequest("Bearer super-strong-cron-secret-123456"));
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: "EMAIL_CONFIG_INCOMPLETE" });
     expect(state.prismaLoaded).not.toHaveBeenCalled();

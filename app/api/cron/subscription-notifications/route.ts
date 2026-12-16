@@ -119,7 +119,3 @@ async function handleCronTick(req: Request) {
 export async function GET(req: Request) {
   return handleCronTick(req);
 }
-
-export async function POST(req: Request) {
-  return handleCronTick(req);
-}

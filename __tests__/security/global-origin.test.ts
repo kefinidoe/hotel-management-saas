@@ -196,6 +196,19 @@ describe("global API origin enforcement", () => {
     }
   });
 
+  it("passes GET /api/cron/subscription-notifications to its Bearer CRON_SECRET handler while rejecting POST", async () => {
+    getToken.mockResolvedValue(null);
+    const cronGet = await middleware(new NextRequest("https://hotel.example.test/api/cron/subscription-notifications", { method: "GET" }));
+    expect(cronGet.headers.get("x-middleware-next")).toBe("1");
+
+    const cronPost = await middleware(new NextRequest("https://hotel.example.test/api/cron/subscription-notifications", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    }));
+    expect(cronPost.status).toBe(403);
+    expect(getToken).not.toHaveBeenCalled();
+  });
+
   it("preserves the authentication guard for non-auth routes", async () => {
     getToken.mockResolvedValue(null);
     const res = await middleware(new NextRequest("https://hotel.example.test/api/staff", { method: "POST", headers: { origin: "https://hotel.example.test" } }));
