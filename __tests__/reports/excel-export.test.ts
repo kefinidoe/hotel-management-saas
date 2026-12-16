@@ -240,15 +240,15 @@ describe("Excel export — Booking History sheet", () => {
     expect(overview).toContain("not booking evidence");
   });
 
-  it("uses HotelFlow branding in workbook metadata and the shared brand color", () => {
+  it("uses Imarisha Lodge branding in workbook metadata and the shared brand color", () => {
     const files = unzipSync(buildReportsWorkbook(__fixtureForPreview() as any));
     const core = strFromU8(files["docProps/core.xml"]);
     const app = strFromU8(files["docProps/app.xml"]);
     const styles = strFromU8(files["xl/styles.xml"]);
 
-    expect(core).toContain("HotelFlow Management Report");
-    expect(core).toContain("<dc:creator>HotelFlow</dc:creator>");
-    expect(app).toContain("<Application>HotelFlow</Application>");
+    expect(core).toContain("Imarisha Lodge Management Report");
+    expect(core).toContain("<dc:creator>Imarisha Lodge</dc:creator>");
+    expect(app).toContain("<Application>Imarisha Lodge</Application>");
     expect(styles).toContain('rgb="FF0E5968"');
   });
 

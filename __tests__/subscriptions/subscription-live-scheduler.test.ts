@@ -40,7 +40,7 @@ describe("integrated scheduler against the migration", () => {
         INSERT INTO "SubscriptionNotificationOutbox" ("id","hotelId","subscriptionId","eventKey","eventType","recipientKind","periodEnd","scheduledAt") VALUES ('payment','h','s','PAYMENT_CONFIRMED/i','PAYMENT_CONFIRMED','OWNER','2027-03-01','2027-02-01');`);
       const payment = await subscriptionSchedulerTick(db, { now: new Date("2027-02-01T01:00:00Z"), deliveryEnabled: true, adminEmail: "admin@example.invalid", send });
       expect(payment.results).toEqual(["accepted"]);
-      expect(send.mock.calls.at(-1)?.[0].subject).toBe("HotelFlow payment recorded");
+      expect(send.mock.calls.at(-1)?.[0].subject).toBe("Imarisha Lodge payment recorded");
       const afterPayment = await subscriptionSchedulerTick(db, { now: new Date("2027-02-01T01:00:00Z"), deliveryEnabled: true, adminEmail: "admin@example.invalid", send });
       expect(afterPayment.results).toEqual([]);
       // Missing or ambiguous owner is quarantined instead of misdirected or lost.

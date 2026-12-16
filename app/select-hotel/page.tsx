@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import HotelFlowBrand from "@/components/HotelFlowBrand";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Building2, Plus, LogOut, ArrowRight, ShieldCheck } from "lucide-react";
@@ -222,7 +223,7 @@ export default function SelectHotelPage() {
             <Link href="/platform" className="group flex items-center justify-between gap-4 rounded-xl border border-primary-200 bg-primary-50/60 p-4 transition hover:border-primary-500 hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">
               <span className="flex min-w-0 items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-primary-700"><ShieldCheck size={20} /></span>
-                <span><span className="block text-sm font-semibold text-text-primary">Platform Administration</span><span className="mt-1 block text-xs text-text-secondary">Manage the HotelFlow platform · {platformRole.replace("PLATFORM_", "").replace(/_/g, " ").toLowerCase()}</span></span>
+                <span><span className="block text-sm font-semibold text-text-primary">Platform Administration</span><span className="mt-1 block text-xs text-text-secondary">Manage the {PRODUCT_NAME} platform · {platformRole.replace("PLATFORM_", "").replace(/_/g, " ").toLowerCase()}</span></span>
               </span>
               <ArrowRight size={18} className="shrink-0 text-primary-700" aria-hidden="true" />
             </Link>

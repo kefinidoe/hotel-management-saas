@@ -26,7 +26,7 @@ describe("offline payment confirmation delivery", () => {
       const second = await testSchedulerTick({ db: client, snapshots: [], now, readCurrent, deliver });
       expect(second.results).toEqual([]);
       expect(provider).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(provider.mock.calls[0][1].body).subject).toBe("HotelFlow payment recorded");
+      expect(JSON.parse(provider.mock.calls[0][1].body).subject).toBe("Imarisha Lodge payment recorded");
     } finally { await db.close(); }
   }, 20_000);
 });

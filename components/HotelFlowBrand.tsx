@@ -39,7 +39,7 @@ export default function HotelFlowBrand({
       {!iconOnly && (
         <span
           className={clsx(
-            "text-lg font-bold tracking-tight truncate max-w-[160px]",
+            "text-lg font-bold tracking-tight truncate max-w-[200px]",
             light ? "text-sidebar-text" : "text-navy"
           )}
           title={displayName}

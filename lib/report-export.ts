@@ -716,7 +716,7 @@ export function downloadReportsExcel(data: ReportExportData) {
     new Blob([buffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }),
-    `hotelflow-report-${data.range.startDate}-to-${data.range.endDate}.xlsx`
+    `imarisha-lodge-report-${data.range.startDate}-to-${data.range.endDate}.xlsx`
   );
 }
 
@@ -725,6 +725,6 @@ export async function downloadReportsPdf(data: ReportExportData) {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   downloadBlob(
     new Blob([buffer], { type: "application/pdf" }),
-    `hotelflow-report-${data.range.startDate}-to-${data.range.endDate}.pdf`
+    `imarisha-lodge-report-${data.range.startDate}-to-${data.range.endDate}.pdf`
   );
 }

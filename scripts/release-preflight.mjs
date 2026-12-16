@@ -440,7 +440,7 @@ function main() {
   if (args.includes("--json")) {
     console.log(JSON.stringify({ verdict, checks: allChecks }, null, 2));
   } else {
-    console.log("HotelFlow release preflight (read-only, secrets redacted)");
+    console.log("Imarisha Lodge release preflight (read-only, secrets redacted)");
     for (const check of allChecks) {
       console.log(`${check.status.padEnd(5)} ${check.id}: ${check.detail}`);
     }

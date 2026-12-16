@@ -1,4 +1,4 @@
-export const PRODUCT_NAME = "HotelFlow";
+export const PRODUCT_NAME = "Imarisha Lodge";
 export const PRODUCT_DESCRIPTION = "A connected luxury workspace for hotel operations.";
 
 export const BRAND_COLORS = {
