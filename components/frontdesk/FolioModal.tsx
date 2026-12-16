@@ -187,6 +187,8 @@ export default function FolioModal({
   onDone: () => void;
 }) {
   const [folio, setFolio] = useState<FolioDetail | null>(null);
+  const [knownGuestName, setKnownGuestName] = useState<string | null>(null);
+  const [submittingNewPayment, setSubmittingNewPayment] = useState(false);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [methodId, setMethodId] = useState("");
   const [amount, setAmount] = useState("");
@@ -247,6 +249,7 @@ export default function FolioModal({
     const data = await fetchFolio();
     if (!contextIsCurrent()) throw new Error("Folio context changed.");
     setFolio(data);
+    setKnownGuestName(data.guestName);
     setAmount(data.balance > 0 ? String(data.balance) : "");
     return data;
   }
@@ -269,6 +272,7 @@ export default function FolioModal({
       // the recorded payment. Keep the recovery record until it is visible.
       if (!attempt.confirmedPaymentId || !refreshed.payments.some(payment => payment.id === attempt.confirmedPaymentId && payment.status === "COMPLETED" && payment.recordedById === attempt.actorId && payment.amount === attempt.payload.amount)) throw new Error("Recorded payment not visible in refreshed folio.");
       setFolio(refreshed);
+      setKnownGuestName(refreshed.guestName);
       setAmount(refreshed.balance > 0 ? String(refreshed.balance) : "");
       if (!storePendingAttempt(null)) throw new Error("Payment recovery record could not be cleared.");
       setReference("");
@@ -311,6 +315,7 @@ export default function FolioModal({
       await refreshConfirmedPayment(attempt);
     } finally {
       operationInFlightRef.current = false;
+      setSubmittingNewPayment(false);
       setLoading(false);
     }
   }
@@ -326,6 +331,8 @@ export default function FolioModal({
     pendingAttemptRef.current = storedAttempt;
     setPendingAttempt(storedAttempt);
     setFolio(null);
+    setKnownGuestName(null);
+    setSubmittingNewPayment(false);
     const tenantMismatch = Boolean(storedAttempt && (storedAttempt.hotelId !== activeTenantId || storedAttempt.actorId !== activeUserId));
     setError(storageBlocked
       ? "The saved payment recovery record is invalid or unavailable. Do not submit another payment; verify the transaction with a manager."
@@ -371,6 +378,7 @@ export default function FolioModal({
         )) throw new Error("The server returned an invalid payment-method list.");
         if (!cancelled) {
           setFolio(folioData);
+          setKnownGuestName(folioData.guestName);
           setAmount(folioData.balance > 0 ? String(folioData.balance) : "");
           setMethods(methodsData as PaymentMethod[]);
           setMethodId((methodsData[0] as PaymentMethod | undefined)?.id ?? "");
@@ -398,6 +406,7 @@ export default function FolioModal({
 
     operationInFlightRef.current = true;
     setLoading(true);
+    setSubmittingNewPayment(!existingAttempt);
     setError(null);
     setPaymentNotice(null);
     // A retry already has this exact attempt saved. For a new attempt, require
@@ -405,6 +414,7 @@ export default function FolioModal({
     if (!existingAttempt && !storePendingAttempt({ ...attempt, outcome: "uncertain" })) {
       setError("Payment was not submitted because this browser could not save the pending payment attempt. Check browser storage settings and try again.");
       operationInFlightRef.current = false;
+      setSubmittingNewPayment(false);
       setLoading(false);
       return;
     }
@@ -427,6 +437,7 @@ export default function FolioModal({
         if (!isPaymentResult(result)) throw new Error("The server returned an invalid payment response.");
       } catch (paymentError) {
         if (!contextIsCurrent()) return;
+        setSubmittingNewPayment(false);
         const definitelyRejected = !existingAttempt && paymentError instanceof ApiRequestError && (
           (paymentError.kind === "http" && [400, 404].includes(paymentError.status ?? 0)) ||
           (paymentError.kind === "unauthorized" && paymentError.status === 401) ||
@@ -644,7 +655,7 @@ export default function FolioModal({
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary-700 no-print">Guest Folio</p>
             <div className="mt-0.5 flex flex-wrap items-center gap-2">
-              <h2 id="folio-modal-title" className="text-lg font-semibold text-navy">{folio?.guestName ?? "Folio"}</h2>
+              <h2 id="folio-modal-title" className="text-lg font-semibold text-navy">{folio?.guestName ?? knownGuestName ?? "Folio"}</h2>
               {folio && (
                 <StatusBadge tone={folio.isClosed ? "neutral" : folio.balance > 0 ? "warning" : "success"}>
                   {folio.isClosed ? "Closed" : "Open"}
@@ -706,24 +717,65 @@ export default function FolioModal({
           </div>
         )}
 
-        {pendingAttempt?.outcome === "uncertain" && !pendingAttemptTenantMismatch && (
-          <div className="mb-3 space-y-2 text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2">
-            <p role="alert">
+        {pendingAttempt?.outcome === "uncertain" && submittingNewPayment && !pendingAttemptTenantMismatch && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-3 rounded-control border border-border bg-surface-secondary/70 px-4 py-3.5 text-sm space-y-1.5"
+          >
+            <div className="flex items-center gap-2.5 font-medium text-navy">
+              <span
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 rounded-full border-2 border-primary-700/25 border-t-primary-700 animate-spin"
+              />
+              <span>Processing payment…</span>
+            </div>
+            <p className="text-xs leading-relaxed text-text-secondary tabular-nums">
+              Recording {money(pendingAttempt.payload.amount)} and updating the folio balance. Keep this window open until confirmation completes.
+            </p>
+          </div>
+        )}
+
+        {pendingAttempt?.outcome === "uncertain" && !submittingNewPayment && !pendingAttemptTenantMismatch && (
+          <div className="mb-3 space-y-3 text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-4 py-3.5">
+            <p role="alert" className="leading-relaxed">
               The payment outcome is not yet confirmed. The previous balance is hidden; retrying will use the exact same amount, method, reference, and idempotency key.
             </p>
-            <button type="button" onClick={retryUncertainPayment} disabled={loading} className="underline disabled:opacity-50">
+            <p className="text-xs text-text-secondary tabular-nums">
+              Saved attempt: <span className="font-medium text-text-primary">{money(pendingAttempt.payload.amount)}</span>
+              {pendingAttempt.payload.reference ? ` · Ref: ${pendingAttempt.payload.reference}` : ""}
+            </p>
+            <button
+              type="button"
+              onClick={retryUncertainPayment}
+              disabled={loading}
+              className="btn-secondary w-full"
+            >
               {loading ? "Verifying payment…" : "Retry same payment"}
             </button>
           </div>
         )}
 
         {pendingAttempt?.outcome === "confirmed" && !folio && !pendingAttemptTenantMismatch && (
-          <div className="mb-3 space-y-2 text-sm text-success bg-success/5 border border-success/20 rounded-control px-3 py-2">
-            <p role="status">
-              Payment is confirmed, but the folio balance is not current yet. No new payment will be submitted.
-            </p>
-            {error && <p role="alert">{error}</p>}
-            <button type="button" onClick={retryConfirmedRefresh} disabled={loading} className="underline disabled:opacity-50">
+          <div className="mb-3 space-y-3 text-sm text-success bg-success/5 border border-success/20 rounded-control px-4 py-3.5">
+            <div className="flex items-center gap-2.5">
+              {loading && (
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 rounded-full border-2 border-success/25 border-t-success animate-spin"
+                />
+              )}
+              <p role="status" className="leading-relaxed">
+                Payment is confirmed, but the folio balance is not current yet. No new payment will be submitted.
+              </p>
+            </div>
+            {error && <p role="alert" className="text-danger">{error}</p>}
+            <button
+              type="button"
+              onClick={retryConfirmedRefresh}
+              disabled={loading}
+              className="btn-secondary w-full"
+            >
               {loading ? "Refreshing folio…" : "Retry folio refresh"}
             </button>
           </div>
