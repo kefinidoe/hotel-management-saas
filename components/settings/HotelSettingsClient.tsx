@@ -4,8 +4,7 @@ import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import BrandingSettings from "./BrandingSettings";
-import ModularPricingSettings from "./ModularPricingSettings";
+import Link from "next/link";
 import { Building2, Save, Globe, DollarSign, Clock, Mail, Phone, MapPin, Check, AlertCircle } from "lucide-react";
 
 type HotelData = {
@@ -295,7 +294,24 @@ export default function HotelSettingsClient({
           </button>
         </div>
       </form>
-      {["HOTEL_OWNER", "HOTEL_ADMIN", "MANAGER"].includes(userRole) && <><BrandingSettings initialName={initialHotel.name} /><ModularPricingSettings currency={currency} /></>}
+      {["HOTEL_OWNER", "HOTEL_ADMIN", "MANAGER"].includes(userRole) && (
+        <section className="card space-y-3" aria-labelledby="related-settings-heading">
+          <div>
+            <h2 id="related-settings-heading" className="text-lg font-semibold">Related settings</h2>
+            <p className="mt-1 text-sm text-text-secondary">Manage branding and meal pricing on their dedicated pages. These settings are saved separately.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Link href="/dashboard/settings/branding" className="rounded-control border border-border p-4 hover:bg-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+              <span className="block text-sm font-semibold">Property Branding <span aria-hidden="true">→</span></span>
+              <span className="mt-1 block text-sm text-text-secondary">Update your property name and logo.</span>
+            </Link>
+            <Link href="/dashboard/settings/meals" className="rounded-control border border-border p-4 hover:bg-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+              <span className="block text-sm font-semibold">Meal Pricing <span aria-hidden="true">→</span></span>
+              <span className="mt-1 block text-sm text-text-secondary">Manage meal plans and modular pricing.</span>
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
