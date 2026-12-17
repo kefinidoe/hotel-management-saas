@@ -38,7 +38,8 @@ function normalizeEmail(raw?: string): string | null {
   return trimmed;
 }
 
-const demoEndpointUrl = normalizeUrlOrPath(process.env.NEXT_PUBLIC_DEMO_ENDPOINT_URL);
+const demoEndpointUrl =
+  normalizeUrlOrPath(process.env.NEXT_PUBLIC_DEMO_ENDPOINT_URL) ?? "/api/demo-request";
 const salesUrl = normalizeUrlOrPath(process.env.NEXT_PUBLIC_SALES_URL);
 const contactEmail = normalizeEmail(process.env.NEXT_PUBLIC_CONTACT_EMAIL);
 
@@ -46,14 +47,12 @@ const contactSalesHref =
   salesUrl ??
   (contactEmail
     ? `mailto:${contactEmail}?subject=Imarisha%20Lodge%20Enterprise%20Pricing`
-    : demoEndpointUrl
-      ? "#demo"
-      : null);
+    : "#demo");
 
 export const siteConfig = {
   brandName: "Imarisha Lodge",
   trialDurationDays: 30,
-  trialOfferCopy: "Start with a 30-day free trial.",
+  trialOfferCopy: "Book a guided walkthrough—every new workspace includes a 30-day free trial.",
   appBaseUrl: null,
   isSameOriginMode: true,
   marketingBaseUrl: null,
@@ -68,7 +67,9 @@ export const siteConfig = {
   isContactSalesConfigured: Boolean(contactSalesHref),
   routes: {
     signIn: "/login",
-    startFreeTrial: "/register",
+    // Demo-led onboarding: landing page funnels new properties through Request a Demo
+    // while keeping /register active for direct onboarding links.
+    startFreeTrial: null as string | null,
     onboarding: "/onboarding",
     dashboard: "/dashboard",
   },

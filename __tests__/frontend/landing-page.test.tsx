@@ -9,7 +9,7 @@ describe("Imarisha Lodge integrated landing page", () => {
     cleanup();
   });
 
-  it("renders hero content and connects CTAs directly to live SaaS routes", () => {
+  it("renders demo-led CTAs (Request a Demo + Sign In) without public Start Free Trial links", () => {
     render(<LandingPage />);
 
     // Primary hero headline & brand presence
@@ -24,14 +24,21 @@ describe("Imarisha Lodge integrated landing page", () => {
       expect(link.getAttribute("href")).toBe("/login");
     }
 
-    // Start Free Trial links directly to /register
-    const trialLinks = screen.getAllByRole("link", {
-      name: /Start (30-Day )?Free Trial/i,
+    // Request a Demo links route to the #demo form across navbar, hero, pricing, and final CTA
+    const demoLinks = screen.getAllByRole("link", {
+      name: /Request a Demo/i,
     });
-    expect(trialLinks.length).toBeGreaterThan(0);
-    for (const link of trialLinks) {
-      expect(link.getAttribute("href")).toBe("/register");
+    expect(demoLinks.length).toBeGreaterThanOrEqual(4);
+    for (const link of demoLinks) {
+      expect(link.getAttribute("href")).toBe("#demo");
     }
+
+    // Self-serve Start Free Trial links are intentionally omitted on the landing page
+    expect(screen.queryAllByRole("link", { name: /Start (30-Day )?Free Trial/i })).toHaveLength(0);
+
+    // Demo form submit button is enabled (connected to /api/demo-request)
+    const submitDemo = screen.getByRole("button", { name: /Request a Demo/i });
+    expect((submitDemo as HTMLButtonElement).disabled).toBe(false);
 
     // Legal links connect to /privacy and /terms
     expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe("/privacy");
@@ -46,9 +53,9 @@ describe("Imarisha Lodge integrated landing page", () => {
     fireEvent.click(yearlyButton);
     expect(yearlyButton.getAttribute("aria-pressed")).toBe("true");
 
-    // Expand an FAQ item
+    // Expand/collapse an FAQ item
     const faqButton = screen.getByRole("button", {
-      name: /What is Imarisha Lodge?/i,
+      name: /What is Imarisha Lodge\?/i,
     });
     expect(faqButton.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(faqButton);

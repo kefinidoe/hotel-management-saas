@@ -713,6 +713,6 @@ export const faqItems: FaqItem[] = [
     id: 'request-demo',
     question: 'How do I start the 30-day free trial or request a walkthrough?',
     answer:
-      'Every room band starts with a 30-day free trial. Clicking Start Free Trial takes your property directly to account registration and guided hotel onboarding (name, workspace slug, currency, and timezone). You can also use the demonstration request form above to book a guided team walkthrough.',
+      'Every room band includes a 30-day free trial. Submit the Request a Demo form above and our team will schedule a guided walkthrough, help configure your rooms, rates, and staff roles, and activate your property workspace.',
   },
 ];

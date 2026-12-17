@@ -139,22 +139,24 @@ export function PricingCard({
 
       <div className="mt-6 space-y-2.5 pt-2">
         {band.ctaType === 'trial' ? (
-          <>
+          siteConfig.routes.startFreeTrial ? (
             <TrialCTA
               label={band.ctaLabel}
               variant={isPopular ? 'light' : 'secondary'}
               className="w-full"
             />
-            {!siteConfig.isAppConfigured && (
-              <p
-                className={`text-center text-xs ${
-                  isPopular ? 'text-white/65' : 'text-[#556375]'
-                }`}
-              >
-                Self-serve trial activates once SaaS URL is linked
-              </p>
-            )}
-          </>
+          ) : (
+            <a
+              href="#demo"
+              className={
+                isPopular
+                  ? "group inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#168C83] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-6px_rgba(22,140,131,0.5)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:bg-[#20A99B] hover:shadow-lg active:translate-y-0 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  : "group lp-btn-secondary w-full"
+              }
+            >
+              <span>{band.ctaLabel}</span>
+            </a>
+          )
         ) : (
           <>
             <ContactSalesCTA label={band.ctaLabel} variant="secondary" className="w-full" />

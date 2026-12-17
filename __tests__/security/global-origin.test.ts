@@ -49,6 +49,7 @@ const reviewed = [
   "POST api/auth/switch-hotel",
   "POST api/check-in",
   "POST api/check-out",
+  "POST api/demo-request",
   "POST api/expenses",
   "POST api/folios/[id]/adjustments",
   "POST api/hotel/onboarding",
@@ -194,6 +195,25 @@ describe("global API origin enforcement", () => {
       const res = await middleware(new NextRequest(`https://hotel.example.test${pathname}`, { method: "POST", headers: { origin: "https://evil.example" } }));
       expect(res.status).toBe(403);
     }
+  });
+
+  it("allows unauthenticated same-origin POST /api/demo-request while still rejecting cross-site POSTs", async () => {
+    getToken.mockResolvedValue(null);
+    const sameOrigin = await middleware(
+      new NextRequest("https://hotel.example.test/api/demo-request", {
+        method: "POST",
+        headers: { origin: "https://hotel.example.test", "sec-fetch-site": "same-origin" },
+      })
+    );
+    expect(sameOrigin.headers.get("x-middleware-next")).toBe("1");
+
+    const crossSite = await middleware(
+      new NextRequest("https://hotel.example.test/api/demo-request", {
+        method: "POST",
+        headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+      })
+    );
+    expect(crossSite.status).toBe(403);
   });
 
   it("passes GET /api/cron/subscription-notifications to its Bearer CRON_SECRET handler while rejecting POST", async () => {
