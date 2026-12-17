@@ -27,7 +27,7 @@ import CheckInModal from "./CheckInModal";
 import RepriceDialog from "@/components/reservations/RepriceDialog";
 import ExtendStayModal from "./ExtendStayModal";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
-import { formatDisplayDate } from "@/lib/dates";
+import { calendarDayInTimeZone, calendarDayToUtcDate, formatDisplayDate, localIsoDay } from "@/lib/dates";
 
 type ResRow = {
   id: string;
@@ -184,6 +184,8 @@ export default function FrontDeskClient({
   currentUserRole,
   currency,
   hotelName,
+  hotelTimezone,
+  businessDate,
   financialRevisionsEnabled = false,
   arrivals,
   departures,
@@ -197,6 +199,8 @@ export default function FrontDeskClient({
   currentUserRole: HotelRole;
   currency: string;
   hotelName?: string;
+  hotelTimezone?: string;
+  businessDate?: string;
   financialRevisionsEnabled?: boolean;
   arrivals: ResRow[];
   departures: ResRow[];
@@ -738,21 +742,31 @@ export default function FrontDeskClient({
         )}
       </section>
 
-      {canManageStays && walkInOpen && rooms.length > 0 && (
-        <CreateReservationModal
-          rooms={rooms}
-          roomTypes={roomTypes}
-          defaultRoomId={rooms[0].id}
-          defaultDate={new Date()}
-          currency={currency}
-          hotelId={activeTenantId}
-          actorId={activeUserId}
-          canApplyDiscount={canOverrideBalance}
-          onClose={() => setWalkInOpen(false)}
-          onCreated={() => refresh()}
-          onError={setError}
-        />
-      )}
+      {canManageStays && walkInOpen && rooms.length > 0 && (() => {
+        const walkInDay = hotelTimezone
+          ? calendarDayInTimeZone(hotelTimezone)
+          : businessDate ?? localIsoDay(new Date());
+        return (
+          <CreateReservationModal
+            rooms={rooms}
+            roomTypes={roomTypes}
+            defaultRoomId={rooms[0].id}
+            defaultDate={calendarDayToUtcDate(walkInDay)}
+            businessDate={walkInDay}
+            currency={currency}
+            hotelId={activeTenantId}
+            actorId={activeUserId}
+            canApplyDiscount={canOverrideBalance}
+            onClose={() => setWalkInOpen(false)}
+            onCreated={() => {
+              setActiveTab("arrivals");
+              setStayQuery("");
+              refresh();
+            }}
+            onError={setError}
+          />
+        );
+      })()}
 
       {checkInReservation && (
         <CheckInModal

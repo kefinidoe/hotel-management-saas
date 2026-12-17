@@ -7,7 +7,14 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import clsx from "clsx";
 import type { HotelRole } from "@prisma/client";
-import { startOfWeek, addDays, isoDay } from "@/lib/dates";
+import {
+  addCalendarDays,
+  addUtcDays,
+  calendarDayInTimeZone,
+  calendarDayToUtcDate,
+  localIsoDay,
+  startOfWeekCalendarDay,
+} from "@/lib/dates";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 import type { RoomStatus } from "@prisma/client";
 import CreateReservationModal from "./CreateReservationModal";
@@ -136,6 +143,8 @@ export default function ReservationsClient({
   roomTypes,
   currency,
   hotelName,
+  hotelTimezone,
+  businessDate,
   currentUserRole,
   hotelId,
   actorId,
@@ -144,6 +153,8 @@ export default function ReservationsClient({
   roomTypes: { id: string; name: string; baseRate: number; mealPlan: string | null }[];
   currency: string;
   hotelName?: string;
+  hotelTimezone?: string;
+  businessDate?: string;
   currentUserRole: HotelRole;
   hotelId: string;
   actorId: string;
@@ -165,12 +176,18 @@ export default function ReservationsClient({
   const weekOffsetRef = useRef(0);
   const uncertainWeek = useRef<number | null>(null);
 
-  const weekStart = startOfWeek(addDays(new Date(), weekOffset * 7));
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const weekEnd = addDays(weekStart, 7);
+  const todayDay = hotelTimezone
+    ? calendarDayInTimeZone(hotelTimezone)
+    : businessDate ?? localIsoDay(new Date());
+  const weekStartDay = addCalendarDays(startOfWeekCalendarDay(todayDay), weekOffset * 7);
+  const weekStart = calendarDayToUtcDate(weekStartDay);
+  const dayStrings = Array.from({ length: 7 }, (_, i) => addCalendarDays(weekStartDay, i));
+  const days = dayStrings.map(calendarDayToUtcDate);
+  const weekEndDay = addCalendarDays(weekStartDay, 7);
+  const weekEnd = calendarDayToUtcDate(weekEndDay);
 
   function formatWeekLabel(date: Date) {
-    return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   }
 
   function reportMutationError(
@@ -201,7 +218,7 @@ export default function ReservationsClient({
     setReservations([]);
     try {
       const data = await requestJson<unknown>(
-        `/api/reservations?from=${isoDay(weekStart)}&to=${isoDay(weekEnd)}`,
+        `/api/reservations?from=${weekStartDay}&to=${weekEndDay}`,
         { headers: { "x-expected-hotel-id": hotelId, "x-expected-actor-id": actorId }, cache: "no-store" },
       );
       if (requestId !== calendarRequestSequence.current || requestedWeekOffset !== weekOffsetRef.current) return;
@@ -308,8 +325,8 @@ export default function ReservationsClient({
     const originalCheckIn = new Date(reservation.checkInDate);
     const originalCheckOut = new Date(reservation.checkOutDate);
     const dayDelta = targetCol - sourceBar.startCol;
-    const newCheckIn = addDays(originalCheckIn, dayDelta);
-    const newCheckOut = addDays(originalCheckOut, dayDelta);
+    const newCheckIn = addUtcDays(originalCheckIn, dayDelta);
+    const newCheckOut = addUtcDays(originalCheckOut, dayDelta);
     if (!Number.isFinite(newCheckIn.getTime()) || !Number.isFinite(newCheckOut.getTime())) {
       reportMutationError("The reservation dates are invalid. Refresh the calendar and try again.");
       return;
@@ -381,8 +398,8 @@ export default function ReservationsClient({
             <ChevronLeft size={16} />
           </button>
           <span className="text-sm font-medium w-40 text-center">
-            {weekStart.toLocaleDateString(undefined, { month: "short", day: "numeric" })} –{" "}
-            {addDays(weekStart, 6).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+            {weekStart.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })} –{" "}
+            {days[6].toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}
           </span>
           <button aria-label="Next week" onClick={() => changeWeek(1)} className="btn-secondary px-2">
             <ChevronRight size={16} />
@@ -434,14 +451,23 @@ export default function ReservationsClient({
           {/* Day header */}
           <div className="grid grid-cols-[120px_repeat(7,1fr)] border-b border-navy bg-navy text-white">
             <div className="p-3 text-xs font-semibold tracking-wider text-accent-200 uppercase flex items-center">Room</div>
-            {days.map((d) => (
-              <div key={d.toISOString()} className="p-3 text-center border-l border-white/10">
-                <p className="text-[11px] font-semibold tracking-wider text-accent-200 uppercase">
-                  {d.toLocaleDateString(undefined, { weekday: "short" })}
-                </p>
-                <p className="text-sm font-bold tabular-nums mt-0.5">{d.getDate()}</p>
-              </div>
-            ))}
+            {days.map((d, i) => {
+              const isToday = dayStrings[i] === todayDay;
+              return (
+                <div
+                  key={dayStrings[i]}
+                  className={clsx(
+                    "p-3 text-center border-l border-white/10",
+                    isToday && "bg-primary-700/60"
+                  )}
+                >
+                  <p className="text-[11px] font-semibold tracking-wider text-accent-200 uppercase">
+                    {d.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })}
+                  </p>
+                  <p className="text-sm font-bold tabular-nums mt-0.5">{d.getUTCDate()}</p>
+                </div>
+              );
+            })}
           </div>
 
           {rooms.map((room) => (
@@ -455,9 +481,9 @@ export default function ReservationsClient({
                 <div className="absolute inset-0 grid grid-cols-7">
                   {days.map((d, colIndex) => (
                     <div
-                      key={colIndex}
+                      key={dayStrings[colIndex]}
                       role="gridcell"
-                      aria-label={`Room ${room.number}, ${isoDay(d)}`}
+                      aria-label={`Room ${room.number}, ${dayStrings[colIndex]}`}
                       aria-disabled={loading || !!error || needsMutationRefresh}
                       className={clsx("border-l border-border", loading || error || needsMutationRefresh ? "cursor-not-allowed" : "hover:bg-primary-50/40 cursor-pointer")}
                       onClick={() => {
@@ -561,6 +587,7 @@ export default function ReservationsClient({
           roomTypes={roomTypes}
           defaultRoomId={createFor.roomId}
           defaultDate={createFor.date}
+          businessDate={todayDay}
           currency={currency}
           hotelId={hotelId}
           actorId={actorId}

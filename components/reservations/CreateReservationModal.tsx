@@ -6,7 +6,7 @@ import Decimal from "decimal.js";
 import { roundMoneyDecimal } from "@/lib/billing";
 import { useDurableMutation } from "@/components/recovery/DurableMutationProvider";
 import { ApiRequestError, apiErrorMessage, requestJson, responseErrorMessage } from "@/lib/client-api";
-import { addDays, isoDay } from "@/lib/dates";
+import { addCalendarDays, isoDay } from "@/lib/dates";
 import type { RoomStatus } from "@prisma/client";
 import {
   isBookableToday,
@@ -94,6 +94,7 @@ export default function CreateReservationModal({
   roomTypes,
   defaultRoomId,
   defaultDate,
+  businessDate,
   currency,
   hotelId,
   actorId,
@@ -106,6 +107,7 @@ export default function CreateReservationModal({
   roomTypes: RoomTypeTariff[];
   defaultRoomId: string;
   defaultDate: Date;
+  businessDate?: string;
   currency: string;
   hotelId: string;
   actorId: string;
@@ -125,8 +127,9 @@ export default function CreateReservationModal({
   const [nationality, setNationality] = useState("");
   const [vehicleRegistration, setVehicleRegistration] = useState("");
   const [roomId, setRoomId] = useState(defaultRoomId);
-  const [checkInDate, setCheckInDate] = useState(isoDay(defaultDate));
-  const [checkOutDate, setCheckOutDate] = useState(isoDay(addDays(defaultDate, 1)));
+  const initialCheckInDate = isoDay(defaultDate);
+  const [checkInDate, setCheckInDate] = useState(initialCheckInDate);
+  const [checkOutDate, setCheckOutDate] = useState(addCalendarDays(initialCheckInDate, 1));
   const [occupancy, setOccupancy] = useState<Occupancy>("SINGLE");
   const [mealPlan, setMealPlan] = useState<MealPlanCode>("BED_ONLY");
   const [occupancyTypeId, setOccupancyTypeId] = useState("");
@@ -193,7 +196,7 @@ export default function CreateReservationModal({
 
   // Status is a "right now" fact, so it is enforced only when the stay starts
   // today — a room being cleaned today says nothing about next month.
-  const startsToday = checkInDate === isoDay(new Date());
+  const startsToday = checkInDate === (businessDate ?? isoDay(new Date()));
   const selectable = (candidate: Room) => !startsToday || isBookableToday(candidate.status);
   const selectedRoomBlocked = room ? startsToday && !isBookableToday(room.status) : false;
   const roomsForPicker = useMemo(

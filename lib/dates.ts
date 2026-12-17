@@ -17,6 +17,65 @@ export function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Local calendar date ("YYYY-MM-DD") without converting to UTC. */
+export function localIsoDay(date: Date = new Date()): string {
+  const y = String(date.getFullYear()).padStart(4, "0");
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** Calendar date ("YYYY-MM-DD") in the given IANA timezone. */
+export function calendarDayInTimeZone(timeZone: string, now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+  const day = parts.find((p) => p.type === "day")?.value;
+  if (!year || !month || !day) {
+    throw new Error(`Unable to resolve calendar date for timezone "${timeZone}".`);
+  }
+  return `${year}-${month}-${day}`;
+}
+
+/** Converts a "YYYY-MM-DD" calendar day to a UTC-midnight Date (matches DB storage). */
+export function calendarDayToUtcDate(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
+}
+
+/** Adds whole calendar days to a "YYYY-MM-DD" string without local timezone or DST drift. */
+export function addCalendarDays(day: string, days: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Shifts a UTC-anchored Date by whole calendar days without local DST drift. */
+export function addUtcDays(date: Date, days: number): Date {
+  return new Date(
+    Date.UTC(
+      date.getUTCFullYear(),
+      date.getUTCMonth(),
+      date.getUTCDate() + days,
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds()
+    )
+  );
+}
+
+/** Returns the Monday ("YYYY-MM-DD") of the week containing the given calendar day. */
+export function startOfWeekCalendarDay(day: string): string {
+  const utc = calendarDayToUtcDate(day);
+  const weekday = utc.getUTCDay(); // 0 = Sun ... 6 = Sat
+  const diff = (weekday === 0 ? -6 : 1) - weekday;
+  return addCalendarDays(day, diff);
+}
+
 /** True if [aStart, aEnd) overlaps [bStart, bEnd) — used to prevent double-booking. */
 export function rangesOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
   return aStart < bEnd && bStart < aEnd;

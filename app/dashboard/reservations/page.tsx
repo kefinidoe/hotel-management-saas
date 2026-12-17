@@ -1,6 +1,8 @@
 import { assertActiveRoomLinks } from "@/lib/room-board-integrity";
 import { Prisma } from "@prisma/client";
 import { assertRoomTypeNumbers } from "@/lib/pricing/numeric-integrity";
+import { hotelBusinessDay } from "@/lib/business-day";
+import { HOTEL_TIMEZONE } from "@/lib/dates";
 import { DurableMutationProvider } from "@/components/recovery/DurableMutationProvider";
 import { prisma } from "@/lib/prisma";
 import ReservationsClient from "@/components/reservations/ReservationsClient";
@@ -47,6 +49,8 @@ export default async function ReservationsPage() {
       roomTypes={roomTypes.map((type) => ({ ...type, baseRate: Number(type.baseRate), extraAdultFee: Number(type.extraAdultFee) }))}
       currency={tenant.hotel.currency}
       hotelName={tenant.hotel.name}
+      hotelTimezone={tenant.hotel.timezone || HOTEL_TIMEZONE}
+      businessDate={hotelBusinessDay(tenant.hotel.timezone || HOTEL_TIMEZONE).date}
       currentUserRole={tenant.role}
       hotelId={tenant.hotelId}
       actorId={tenant.userId}

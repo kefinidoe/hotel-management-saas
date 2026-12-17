@@ -140,7 +140,7 @@ function serializeReservation(reservation: FrontDeskReservation) {
 
 export default async function FrontDeskPage() {
   const session = await requirePageRole(ROLE_GROUPS.FRONT_DESK, "RESERVATIONS");
-  const { calendarStart: todayStart, calendarEnd: todayEnd } = hotelBusinessDay(session.hotel.timezone);
+  const { date: businessDate, calendarStart: todayStart, calendarEnd: todayEnd } = hotelBusinessDay(session.hotel.timezone);
 
   try {
   const [reservations, rooms, roomTypes] = await prisma.$transaction(async (tx) => {
@@ -208,6 +208,8 @@ export default async function FrontDeskPage() {
       currentUserRole={session.role}
       currency={session.hotel.currency}
       hotelName={session.hotel.name}
+      hotelTimezone={session.hotel.timezone}
+      businessDate={businessDate}
       financialRevisionsEnabled={financialRevisionsEnabled()}
       arrivals={arrivals.map(serializeReservation)}
       departures={departures.map(serializeReservation)}
