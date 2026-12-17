@@ -71,8 +71,21 @@ const config: Config = {
         },
       },
       fontFamily: {
+        display: ["Georgia", "Cambria", "\"Times New Roman\"", "serif"],
         sans: ["var(--font-sans)", "Plus Jakarta Sans", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "JetBrains Mono", "ui-monospace", "monospace"],
+      },
+      opacity: {
+        2: "0.02",
+        6: "0.06",
+        8: "0.08",
+        12: "0.12",
+        14: "0.14",
+        18: "0.18",
+        22: "0.22",
+        78: "0.78",
+        88: "0.88",
+        92: "0.92",
       },
       borderRadius: {
         card: "16px",

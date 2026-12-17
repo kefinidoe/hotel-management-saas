@@ -1,12 +1,18 @@
-import { getServerSession } from "next-auth";
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { LandingPage } from "@/components/landing/LandingPage";
+import { PRODUCT_NAME } from "@/lib/brand";
 
-export default async function Home() {
-  // Frontend-only local preview has no DB URL. Do not import authOptions here:
-  // lib/auth imports Prisma and must only load when a guarded DB target is set.
-  if (!process.env.DATABASE_URL?.trim()) redirect("/login");
+export const metadata: Metadata = {
+  title: `${PRODUCT_NAME} – Hotel & Lodge Management Software`,
+  description:
+    "Manage hotel reservations, front desk folios, housekeeping, restaurant POS, and inventory in one platform. Start your 30-day free trial with Imarisha Lodge.",
+  alternates: {
+    canonical: "/",
+  },
+};
 
-  const { authOptions } = await import("@/lib/auth");
-  const session = await getServerSession(authOptions);
-  redirect(session ? "/dashboard" : "/login");
+export default function Home() {
+  // Public marketing homepage — intentionally does not import database-backed
+  // auth or Prisma so both visitors and offline previews render immediately.
+  return <LandingPage />;
 }
