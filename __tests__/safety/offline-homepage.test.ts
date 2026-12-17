@@ -31,9 +31,10 @@ afterAll(() => {
 });
 
 describe("offline homepage preview", () => {
-  it("redirects to login without loading database-backed auth when DATABASE_URL is absent", async () => {
-    await expect(Home()).rejects.toMatchObject({ location: "/login" });
-    expect(mocks.redirect).toHaveBeenCalledWith("/login");
+  it("renders the public landing page without loading database-backed auth when DATABASE_URL is absent", () => {
+    const element = Home();
+    expect(element).toBeTruthy();
     expect(mocks.getServerSession).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
   });
 });

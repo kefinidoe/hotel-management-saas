@@ -239,3 +239,57 @@
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.35);
 }
+
+/* Imarisha Lodge marketing landing page classes (namespaced to avoid colliding with SaaS workspace controls) */
+@layer components {
+  .lp-btn-primary {
+    @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#14263D] px-6 py-2.5 text-sm font-semibold text-white transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_22px_-8px_rgba(20,38,61,0.48)] hover:-translate-y-0.5 hover:bg-[#116E68] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_28px_-10px_rgba(17,110,104,0.55)] active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83] whitespace-nowrap shrink-0;
+  }
+
+  .lp-btn-secondary {
+    @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#14263D]/20 bg-[#EAE5DA] px-6 py-2.5 text-sm font-semibold text-[#14263D] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[0_2px_8px_-4px_rgba(20,38,61,0.12)] hover:-translate-y-0.5 hover:border-[#168C83] hover:bg-[#168C83] hover:text-white hover:shadow-[0_12px_22px_-10px_rgba(22,140,131,0.45)] active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83] whitespace-nowrap shrink-0;
+  }
+
+  .lp-btn-hero-primary {
+    @apply inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-3 rounded-full bg-[#168C83] pl-6 pr-2.5 py-2 text-sm font-semibold text-white transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_14px_34px_-8px_rgba(22,140,131,0.65)] hover:-translate-y-0.5 hover:bg-[#20A99B] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_20px_38px_-10px_rgba(32,169,155,0.7)] active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white whitespace-nowrap shrink-0;
+  }
+
+  .lp-btn-hero-secondary {
+    @apply inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-full border border-white/25 bg-[#14263D]/90 px-6 py-2.5 text-sm font-semibold text-white transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:-translate-y-0.5 hover:border-[#D7BA83]/60 hover:bg-[#1D3554] hover:shadow-[0_12px_26px_-10px_rgba(0,0,0,0.5)] active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20A99B] whitespace-nowrap shrink-0;
+  }
+
+  .lp-surface-card-interactive {
+    @apply rounded-2xl border border-[#DCD7CC] bg-[#FAF8F4] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:border-[#168C83]/45 hover:shadow-[0_20px_38px_-18px_rgba(20,38,61,0.22)];
+  }
+}
+
+.lp-hero-plus-grid {
+  background-image: url("data:image/svg+xml,%3Csvg width='36' height='36' viewBox='0 0 36 36' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M18 14v8M14 18h8' stroke='%23C49A55' stroke-opacity='0.06' stroke-width='0.9' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 36px 36px;
+}
+
+@keyframes lpFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp-fade-up {
+  animation: lpFadeUp 450ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lp-fade-up-delayed {
+  animation: lpFadeUp 500ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-fade-up,
+  .lp-fade-up-delayed {
+    animation: none !important;
+  }
+}
