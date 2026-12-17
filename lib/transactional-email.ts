@@ -155,3 +155,127 @@ export async function sendPasswordResetEmail(
   }
   return { status: "unknown" };
 }
+
+export function getDemoRequestEmailConfig(): {
+  enabled: boolean;
+  apiKey: string;
+  from: string;
+  to: string;
+} {
+  const base = getTransactionalEmailConfig();
+  const to = readTrimmedEnv("DEMO_REQUEST_EMAIL") || readTrimmedEnv("SUBSCRIPTION_ADMIN_EMAIL");
+  return {
+    enabled: Boolean(base.enabled && to && !/[\r\n]/.test(to)),
+    apiKey: base.apiKey,
+    from: base.from,
+    to,
+  };
+}
+
+export async function sendDemoRequestEmail(
+  input: {
+    fullName: string;
+    businessEmail: string;
+    hotelName: string;
+    phoneNumber: string;
+    country: string;
+    roomCount: number;
+    message: string;
+    idempotencyKey: string;
+  },
+  config = getDemoRequestEmailConfig(),
+  send: typeof fetch = fetch
+): Promise<ResendResult> {
+  if (!config.enabled) return { status: "disabled" };
+  const cleanHeader = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
+  const safeRecipient = cleanHeader(config.to);
+  const safeReplyTo = cleanHeader(input.businessEmail);
+  const safeHotel = cleanHeader(input.hotelName);
+  const safeName = cleanHeader(input.fullName);
+  const safePhone = cleanHeader(input.phoneNumber);
+  const safeCountry = cleanHeader(input.country);
+  const safeMessage = input.message.trim();
+
+  if (
+    !safeRecipient ||
+    !safeReplyTo ||
+    !/^[A-Za-z0-9/_:-]{1,256}$/.test(input.idempotencyKey)
+  ) {
+    throw new Error("Invalid demo request email parameters.");
+  }
+
+  const subject = `New ${PRODUCT_NAME} Demo Request — ${safeHotel} (${input.roomCount} rooms)`;
+  const text = [
+    `New demo request received from the ${PRODUCT_NAME} website:`,
+    "",
+    `Name: ${safeName}`,
+    `Business Email: ${safeReplyTo}`,
+    `Hotel / Property: ${safeHotel}`,
+    `Phone: ${safePhone}`,
+    `Country: ${safeCountry}`,
+    `Estimated Rooms: ${input.roomCount}`,
+    ...(safeMessage ? ["", "Message:", safeMessage] : []),
+    "",
+    "Reply directly to this email to follow up with the prospect.",
+  ].join("\n");
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: ${BRAND_COLORS.ivory}; padding: 32px 16px; color: #1a1d1a;">
+      <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e2dc; border-radius: 16px; overflow: hidden;">
+        <div style="background: ${BRAND_COLORS.navy}; padding: 20px 24px; border-bottom: 3px solid ${BRAND_COLORS.accent};">
+          <p style="margin: 0; font-size: 16px; font-weight: 700; color: #ffffff;">${escapeHtml(PRODUCT_NAME)}</p>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #f6e7cb;">New Demo Request</p>
+        </div>
+        <div style="padding: 24px;">
+          <p style="margin: 0 0 16px; font-size: 15px; font-weight: 600;">${escapeHtml(safeHotel)} (${input.roomCount} rooms)</p>
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1a1d1a;">
+            <tr><td style="padding: 6px 0; color: #5e635e; width: 140px;">Contact Name</td><td style="padding: 6px 0; font-weight: 600;">${escapeHtml(safeName)}</td></tr>
+            <tr><td style="padding: 6px 0; color: #5e635e;">Business Email</td><td style="padding: 6px 0;">${escapeHtml(safeReplyTo)}</td></tr>
+            <tr><td style="padding: 6px 0; color: #5e635e;">Phone Number</td><td style="padding: 6px 0;">${escapeHtml(safePhone)}</td></tr>
+            <tr><td style="padding: 6px 0; color: #5e635e;">Country</td><td style="padding: 6px 0;">${escapeHtml(safeCountry)}</td></tr>
+            <tr><td style="padding: 6px 0; color: #5e635e;">Estimated Rooms</td><td style="padding: 6px 0; font-weight: 600;">${input.roomCount}</td></tr>
+          </table>
+          ${safeMessage ? `<div style="margin-top: 16px; padding: 12px 14px; background: #faf9f6; border: 1px solid #e4e2dc; border-radius: 10px; font-size: 13px; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(safeMessage)}</div>` : ""}
+          <p style="margin: 18px 0 0; font-size: 12px; color: #6c7069;">
+            Hit Reply to respond directly to ${escapeHtml(safeName)} (${escapeHtml(safeReplyTo)}).
+          </p>
+        </div>
+      </div>
+    </div>
+  `.trim();
+
+  let response: Response;
+  try {
+    response = await send("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": input.idempotencyKey,
+      },
+      body: JSON.stringify({
+        from: config.from,
+        to: [safeRecipient],
+        reply_to: safeReplyTo,
+        subject,
+        text,
+        html,
+      }),
+    });
+  } catch {
+    return { status: "unknown" };
+  }
+
+  if (response.status >= 500 || response.status === 409) return { status: "unknown" };
+  if (!response.ok) return { status: "rejected", httpStatus: response.status };
+
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "id" in body && typeof body.id === "string" && body.id.trim()) {
+      return { status: "accepted", providerId: body.id };
+    }
+  } catch {
+    // Unknown body shape on 2xx
+  }
+  return { status: "unknown" };
+}

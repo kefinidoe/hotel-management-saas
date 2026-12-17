@@ -68,7 +68,7 @@ export function Footer({ onOpenSignInModal }: FooterProps) {
                     href="#pricing"
                     className="cursor-pointer text-[#556375] transition-colors hover:text-[#116E68]"
                   >
-                    30-Day Free Trial Plans
+                    Pricing &amp; Room Bands
                   </a>
                 )}
               </li>

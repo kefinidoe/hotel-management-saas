@@ -50,6 +50,12 @@ export async function middleware(req: NextRequest) {
     }
   }
 
+  // Public landing-page demo inquiry submission (still protected by the
+  // same-origin CSRF check above, plus schema validation and rate limiting).
+  if (pathname === "/api/demo-request" && req.method === "POST") {
+    return NextResponse.next();
+  }
+
   const secret = getCleanSecret(process.env.NEXTAUTH_SECRET);
   let token = await getToken({
     req,

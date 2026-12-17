@@ -106,7 +106,14 @@ export function DemoSection() {
       });
 
       if (!response.ok) {
-        throw new Error(`Submission returned status ${response.status}`);
+        const body = await response.json().catch(() => null);
+        const message =
+          body && typeof body === "object" && typeof body.error === "string" && body.error.trim()
+            ? body.error.trim()
+            : "We could not deliver your demo request right now. Please try again later or use the verified contact address if listed.";
+        setStatus('error');
+        setSubmitError(message);
+        return;
       }
 
       setStatus('submitted');

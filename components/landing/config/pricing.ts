@@ -33,7 +33,7 @@ export const coreIncludedModules: readonly string[] = [
 export const pricingConfig = {
   heading: 'Predictable pricing scaled by your active room count.',
   subheading:
-    'Every room band unlocks all 8 operational modules from day one—no core features held back on smaller tiers. Start with a 30-day free trial.',
+    'Every room band unlocks all 8 operational modules from day one—no core features held back on smaller tiers. Request a guided demo to activate your 30-day free trial.',
   annualNote: 'Annual billing gives 2 months free (pay for 10 months).',
   approvalNotice:
     'Displayed KSh and USD rates reflect the current baseline pricing schedule pending final commercial approval and applicable tax confirmation prior to general launch.',
@@ -51,7 +51,7 @@ export const pricingConfig = {
       monthlyPriceUsd: 28,
       yearlyPriceUsd: 280,
       ctaType: 'trial',
-      ctaLabel: 'Start 30-Day Free Trial',
+      ctaLabel: 'Request a Demo',
     },
     {
       id: 'band-11-25',
@@ -67,7 +67,7 @@ export const pricingConfig = {
       yearlyPriceUsd: 520,
       isPopular: true,
       ctaType: 'trial',
-      ctaLabel: 'Start 30-Day Free Trial',
+      ctaLabel: 'Request a Demo',
     },
     {
       id: 'band-26-50',
@@ -82,7 +82,7 @@ export const pricingConfig = {
       monthlyPriceUsd: 88,
       yearlyPriceUsd: 880,
       ctaType: 'trial',
-      ctaLabel: 'Start 30-Day Free Trial',
+      ctaLabel: 'Request a Demo',
     },
     {
       id: 'band-51-100',
@@ -97,7 +97,7 @@ export const pricingConfig = {
       monthlyPriceUsd: 148,
       yearlyPriceUsd: 1480,
       ctaType: 'trial',
-      ctaLabel: 'Start 30-Day Free Trial',
+      ctaLabel: 'Request a Demo',
     },
     {
       id: 'band-101-200',
@@ -112,7 +112,7 @@ export const pricingConfig = {
       monthlyPriceUsd: 224,
       yearlyPriceUsd: 2240,
       ctaType: 'trial',
-      ctaLabel: 'Start 30-Day Free Trial',
+      ctaLabel: 'Request a Demo',
     },
     {
       id: 'band-201-plus',
