@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ROOM_BLOCKING_RESERVATION_STATUSES } from "@/lib/reservation-status";
-import { rangesOverlap } from "@/lib/dates";
+import { HOTEL_TIMEZONE, rangesOverlap } from "@/lib/dates";
+import { hotelBusinessDay } from "@/lib/business-day";
 import { getTenantFromRoute, requireRole, ROLE_GROUPS, requireModule } from "@/lib/authz";
 import Decimal from "decimal.js";
 import { accommodationRequiredExact, parseMoney, parseMoneyDecimal, roundMoneyDecimal, stayNights } from "@/lib/billing";
@@ -313,9 +314,10 @@ export async function POST(req: Request) {
           throw new ReservationError(`Room ${room.number} is out of order. Choose another room.`, 409);
         }
         // A stay starting today needs a room that is fit to receive a guest.
-        const startOf = (date: Date) =>
-          new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-        if (startOf(checkIn) === startOf(new Date()) && blocksGuestPlacement(room.status)) {
+        const { calendarStart: todayStart, calendarEnd: todayEnd } = hotelBusinessDay(
+          tenant.hotel.timezone || HOTEL_TIMEZONE
+        );
+        if (checkIn >= todayStart && checkIn < todayEnd && blocksGuestPlacement(room.status)) {
           throw new ReservationError(
             `Room ${room.number} is ${ROOM_STATUS_LABELS[room.status]}. Choose an available room.`
           );
