@@ -1,4 +1,3 @@
-import { Building2 } from "lucide-react";
 import { PRODUCT_NAME } from "@/lib/brand";
 import clsx from "clsx";
 
@@ -24,16 +23,28 @@ export default function ImarishaLodgeBrand({
     <span className={clsx("inline-flex items-center gap-2.5", className)}>
       <span
         className={clsx(
-          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden bg-navy text-white shadow-sm border border-accent-500/30",
+          "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl overflow-hidden bg-[#FEF7EA] shadow-sm border border-[#D8C7A6]/80",
           iconClassName
         )}
         aria-hidden="true"
       >
         {hotelLogo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={hotelLogo} alt={displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+          <img
+            src={hotelLogo}
+            alt={displayName}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
         ) : (
-          <Building2 size={20} strokeWidth={1.9} className="text-accent-300" />
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="/images/imarisha-mark.png"
+            alt={displayName}
+            width={128}
+            height={128}
+            className="w-full h-full object-contain"
+          />
         )}
       </span>
       {!iconOnly && (
