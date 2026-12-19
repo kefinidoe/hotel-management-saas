@@ -205,15 +205,17 @@ function ModalShell({
   onClose,
   children,
   busy = false,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   busy?: boolean;
+  wide?: boolean;
 }) {
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-navy/45 backdrop-blur-[2px] p-4">
-      <div role="dialog" aria-modal="true" className="card w-full max-w-md max-h-[85vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`card w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[85vh] overflow-y-auto`}>
         <div className="flex items-center justify-between mb-4">
           <h2>{title}</h2>
           <button type="button" onClick={onClose} disabled={busy} aria-label={`Close ${title}`} className="text-text-secondary hover:text-text-primary disabled:opacity-50">
@@ -601,11 +603,12 @@ function RoomTypesModal({
   }
 
   return (
-    <ModalShell title="Room Types" onClose={onClose} busy={loading || deletingId !== null}>
+    <ModalShell title="Room Types" onClose={onClose} busy={loading || deletingId !== null} wide>
+      <p className="mb-5 text-sm text-text-secondary">Create and manage room categories, their base rates and capacity. Changes apply to rooms of that type.</p>
       {localError && <p role="alert" className="mb-3 text-sm text-danger">{localError}</p>}
-      <div className="space-y-2 mb-4">
+      <div className="space-y-2 mb-5" aria-label="Existing room types">
         {roomTypes.map((rt) => (
-          <div key={rt.id} className="flex items-center justify-between gap-3 border border-border rounded-control px-3 py-2">
+          <div key={rt.id} className="flex items-center justify-between gap-3 border border-border rounded-control px-4 py-3">
             <div>
               <p className="text-sm font-medium">{rt.name}</p>
               <p className="text-xs text-text-secondary">
@@ -638,10 +641,16 @@ function RoomTypesModal({
         )}
       </div>
 
-      <form onSubmit={saveType} className="space-y-3 border-t border-border pt-4">
-        <p className="text-sm font-medium">{editingType ? `Edit ${editingType.name}` : "Add a room type"}</p>
-        <input placeholder="Name (e.g. Deluxe)" value={name} onChange={(e) => setName(e.target.value)} required className={inputClass()} />
-        <div className="grid grid-cols-2 gap-2">
+      <form onSubmit={saveType} className="space-y-4 rounded-xl border border-border bg-bg/40 p-4 sm:p-5">
+        <div>
+          <h3 className="text-base font-semibold">{editingType ? `Edit ${editingType.name}` : "Add a room type"}</h3>
+          <p className="mt-1 text-sm text-text-secondary">Set the details shared by rooms in this category.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium">Room type name
+            <input placeholder="Name (e.g. Deluxe)" value={name} onChange={(e) => setName(e.target.value)} required className={inputClass()} />
+          </label>
+          <label className="block text-sm font-medium">Base rate ({currency})
           <input
             placeholder={`Rate (${currency})`}
             type="number"
@@ -652,6 +661,8 @@ function RoomTypesModal({
             required
             className={inputClass()}
           />
+          </label>
+          <label className="block text-sm font-medium">{useModularPricing ? "Max adults" : "Capacity"}
           <input
             placeholder={useModularPricing ? "Max adults" : "Capacity"}
             aria-label={useModularPricing ? "Max adults" : "Capacity"}
@@ -663,14 +674,15 @@ function RoomTypesModal({
             required
             className={inputClass()}
           />
+          </label>
         </div>
         {useModularPricing ? (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="text-sm">Max children<input aria-label="Max children" type="number" min="0" step="1" value={maxChildren} onChange={(e) => setMaxChildren(e.target.value)} required className={inputClass()} /></label>
             <label className="text-sm">Extra adult fee per night<input aria-label="Extra adult fee per night" type="number" min="0" step="0.01" value={extraAdultFee} onChange={(e) => setExtraAdultFee(e.target.value)} required className={inputClass()} /></label>
           </div>
         ) : null}
-        <label className="block text-sm">Amenities (comma-separated, shared by rooms of this type)
+        <label className="block text-sm font-medium">Amenities (comma-separated, shared by rooms of this type)
           <input aria-label="Room type amenities" value={amenities} onChange={(e) => { setAmenities(e.target.value); setAmenitiesChanged(true); }} className={inputClass()} placeholder="e.g. Wi-Fi, Hot shower" />
         </label>
         {editingType?.mealPlan && !useModularPricing && (
