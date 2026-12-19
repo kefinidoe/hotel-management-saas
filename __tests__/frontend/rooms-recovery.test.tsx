@@ -38,6 +38,32 @@ describe("rooms UI result handling", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ number: "202", floor: "2", roomTypeId: "type-b", notes: "Quiet" });
     expect(refresh).toHaveBeenCalledOnce();
   });
+  it("presents clearly labelled room type fields and creates the same room type payload", async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: "type-new" }, 201));
+    render(<RoomsClient currency="KES" initialRooms={[]} initialRoomTypes={[]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    expect(screen.getByRole("dialog", { name: "Room Types" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Room type name"), { target: { value: "Deluxe" } });
+    fireEvent.change(screen.getByLabelText("Base rate (KES)"), { target: { value: "7500" } });
+    fireEvent.change(screen.getByLabelText("Capacity"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Room type amenities"), { target: { value: "Wi-Fi, TV" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Room Type" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ name: "Deluxe", baseRate: 7500, capacity: 3, amenities: ["Wi-Fi", "TV"] });
+  });
+  it("shows modular capacity and fee labels without changing their payload", async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: "type-new" }, 201));
+    render(<RoomsClient currency="KES" useModularPricing initialRooms={[]} initialRoomTypes={[]} canManage />);
+    fireEvent.click(screen.getByRole("button", { name: "Room Types" }));
+    fireEvent.change(screen.getByLabelText("Room type name"), { target: { value: "Family" } });
+    fireEvent.change(screen.getByLabelText("Base rate (KES)"), { target: { value: "9000" } });
+    fireEvent.change(screen.getByLabelText("Max adults"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Max children"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Extra adult fee per night"), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Room Type" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ name: "Family", baseRate: 9000, capacity: 4, maxAdults: 2, maxChildren: 2, extraAdultFee: 500 });
+  });
   it("updates shared room type amenities explicitly", async () => {
     fetchMock.mockResolvedValueOnce(json({ id: type.id }));
     render(<RoomsClient initialRooms={[]} initialRoomTypes={[type]} canManage />);
