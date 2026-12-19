@@ -249,6 +249,7 @@ export default function CreateReservationModal({
     setQuoteError(null);
     setQuoteRefusal(false);
     setQuoting(true);
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const data = await requestJson<QuoteResponse>("/api/reservations/quote", {
@@ -267,7 +268,7 @@ export default function CreateReservationModal({
             discount: canApplyDiscount && discount ? Number(discount) : undefined,
           }),
         });
-        if (sequence !== quoteSequence.current) return;
+        if (cancelled || sequence !== quoteSequence.current) return;
         const resolvedKey = JSON.stringify({
           roomId,
           occupancyTypeId: occupancyTypeId || data.occupancyTypeId || "",
@@ -291,7 +292,7 @@ export default function CreateReservationModal({
         if (!custom && !occupancyTypeId && data.occupancyTypeId) setOccupancyTypeId(data.occupancyTypeId);
         if (!custom && !mealPlanId && data.mealPlanId) setMealPlanId(data.mealPlanId);
       } catch (error) {
-        if (sequence !== quoteSequence.current) return;
+        if (cancelled || sequence !== quoteSequence.current) return;
         const message = apiErrorMessage(error, "Could not price this stay.");
         // The chosen occupancy may no longer fit — the receptionist changed the
         // guest count. Drop the selection and let the server pick a fitting
@@ -315,13 +316,13 @@ export default function CreateReservationModal({
         setQuoteRefusal(error instanceof ApiRequestError && error.status !== undefined &&
           error.status >= 400 && error.status < 500 && !missingPricing);
       } finally {
-        if (sequence === quoteSequence.current) setQuoting(false);
+        if (!cancelled && sequence === quoteSequence.current) setQuoting(false);
       }
     }, 200);
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
-      if (quoteSequence.current === sequence) quoteSequence.current++;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);

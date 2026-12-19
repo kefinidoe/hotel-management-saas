@@ -103,4 +103,13 @@ describe("POST /api/demo-request", () => {
     const body = await res.json();
     expect(body.error).not.toContain("RESEND_API_KEY");
   });
+
+  it("treats malformed recipient addresses in env as unconfigured instead of sending invalid Resend payloads", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("DEMO_REQUEST_EMAIL", "info@imarishalodge.com>");
+    const res = await POST(makeRequest(validPayload));
+    expect(res.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

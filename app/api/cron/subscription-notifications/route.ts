@@ -7,6 +7,7 @@ import {
 } from "@/lib/subscription-email/runner-config";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
 
