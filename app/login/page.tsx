@@ -16,8 +16,11 @@ export default function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("error") === "DATABASE_UNAVAILABLE") {
+    const err = params.get("error");
+    if (err === "DATABASE_UNAVAILABLE") {
       setError("Sign-in and dashboard features are unavailable in offline preview because no database is configured.");
+    } else if (err === "MembershipSuspended") {
+      setError("Your workspace access has been suspended. Please contact your property administrator.");
     }
   }, []);
 

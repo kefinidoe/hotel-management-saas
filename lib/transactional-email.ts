@@ -156,6 +156,8 @@ export async function sendPasswordResetEmail(
   return { status: "unknown" };
 }
 
+const SIMPLE_EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
 export function getDemoRequestEmailConfig(): {
   enabled: boolean;
   apiKey: string;
@@ -165,7 +167,7 @@ export function getDemoRequestEmailConfig(): {
   const base = getTransactionalEmailConfig();
   const to = readTrimmedEnv("DEMO_REQUEST_EMAIL") || readTrimmedEnv("SUBSCRIPTION_ADMIN_EMAIL");
   return {
-    enabled: Boolean(base.enabled && to && !/[\r\n]/.test(to)),
+    enabled: Boolean(base.enabled && to && !/[\r\n]/.test(to) && SIMPLE_EMAIL_RE.test(to)),
     apiKey: base.apiKey,
     from: base.from,
     to,

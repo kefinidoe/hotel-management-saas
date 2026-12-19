@@ -8,6 +8,8 @@ import { hotelBusinessDay } from "@/lib/business-day";
 import { requirePageRole } from "@/lib/page-auth";
 import { hasRole, ROLE_GROUPS } from "@/lib/permissions";
 import Link from "next/link";
+
+export const maxDuration = 30;
 import {
   BedDouble,
   Users,

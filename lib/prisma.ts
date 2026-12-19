@@ -74,7 +74,8 @@ export const prisma =
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// Reuse a single PrismaClient instance across hot reloads and warm serverless containers.
+globalForPrisma.prisma = prisma;
 
 // Fail fast, and say why, when the generated client is older than the schema.
 //

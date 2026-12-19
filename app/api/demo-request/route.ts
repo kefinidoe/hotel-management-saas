@@ -80,6 +80,10 @@ export async function POST(req: Request) {
   );
 
   if (result.status !== "accepted") {
+    console.error("Demo request email delivery failed", {
+      status: result.status,
+      httpStatus: result.status === "rejected" ? result.httpStatus : undefined,
+    });
     return NextResponse.json(
       { error: "We could not deliver your demo request right now. Please try again in a moment." },
       { status: 503, headers: { "Cache-Control": "no-store" } }
