@@ -237,15 +237,28 @@ export function DemoSection({ selectedPlan = null, onClearSelectedPlan }: DemoSe
                   </p>
 
                   {siteConfig.contactEmail && (
-                    <p className="mt-3 border-t border-white/12 pt-3 text-sm text-white">
-                      Direct enquiries:{' '}
-                      <a
-                        href={`mailto:${siteConfig.contactEmail}`}
-                        className="cursor-pointer font-medium text-[#8DDED2] underline underline-offset-4 hover:text-white"
-                      >
-                        {siteConfig.contactEmail}
-                      </a>
-                    </p>
+                    <div className="mt-3 space-y-1.5 border-t border-white/12 pt-3 text-sm text-white">
+                      <p>
+                        Direct enquiries:{' '}
+                        <a
+                          href={`mailto:${siteConfig.contactEmail}`}
+                          className="cursor-pointer font-medium text-[#8DDED2] underline underline-offset-4 hover:text-white"
+                        >
+                          {siteConfig.contactEmail}
+                        </a>
+                      </p>
+                      <p className="text-xs text-white/80">
+                        WhatsApp:{' '}
+                        <a
+                          href={siteConfig.whatsappHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="cursor-pointer font-medium text-[#8DDED2] underline underline-offset-4 hover:text-white"
+                        >
+                          {siteConfig.whatsappDisplayNumber}
+                        </a>
+                      </p>
+                    </div>
                   )}
                 </div>
               </div>

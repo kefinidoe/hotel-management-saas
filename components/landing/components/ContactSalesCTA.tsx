@@ -5,6 +5,7 @@ interface ContactSalesCTAProps {
   label?: string;
   variant?: 'primary' | 'secondary' | 'light';
   className?: string;
+  subject?: string;
   onSelect?: () => void;
 }
 
@@ -12,11 +13,16 @@ export function ContactSalesCTA({
   label = 'Contact Sales',
   variant = 'secondary',
   className = '',
+  subject,
   onSelect,
 }: ContactSalesCTAProps) {
-  const href = siteConfig.contactSalesHref;
+  const href =
+    !siteConfig.salesUrl && subject && siteConfig.contactEmail
+      ? `mailto:${siteConfig.contactEmail}?subject=${encodeURIComponent(subject)}`
+      : siteConfig.contactSalesHref;
 
   if (href) {
+    const isExternalHttp = href.startsWith('http://') || href.startsWith('https://');
     const enabledClass =
       variant === 'primary'
         ? 'group lp-btn-primary'
@@ -25,7 +31,12 @@ export function ContactSalesCTA({
           : 'group lp-btn-secondary';
 
     return (
-      <a href={href} onClick={onSelect} className={`${enabledClass} ${className}`.trim()}>
+      <a
+        href={href}
+        onClick={onSelect}
+        {...(isExternalHttp ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        className={`${enabledClass} ${className}`.trim()}
+      >
         <span>{label}</span>
         <ArrowRight
           className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
