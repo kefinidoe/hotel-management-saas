@@ -63,7 +63,7 @@ export function Navbar({ onOpenMobileMenu, isMobileMenuOpen, onOpenSignInModal }
             <a
               key={item.href}
               href={item.href}
-              className="relative cursor-pointer rounded-md px-2.5 py-1.5 text-sm font-medium text-[#1E293B]/80 transition-all duration-150 hover:bg-[#ECE7DC]/80 hover:text-[#116E68] whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83]"
+              className="relative cursor-pointer rounded-md px-2.5 py-1.5 text-sm font-medium text-[#1E293B]/85 transition-colors duration-150 hover:bg-[#E7F2EF]/80 hover:text-[#116E68] whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83]"
             >
               {item.label}
             </a>

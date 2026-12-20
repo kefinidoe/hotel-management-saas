@@ -707,7 +707,7 @@ export const faqItems: FaqItem[] = [
     id: 'pricing-model',
     question: 'How is pricing determined and what currencies are supported?',
     answer:
-      'Subscriptions scale by active billable room count across 6 bands—from 1–10 rooms (KSh 3,500 / $28 per month) up to 101–200 rooms (KSh 28,000 / $224 per month), plus Custom Quotes for 201+ rooms. Annual billing provides 2 months free (10 months billed per year). Your hotel can record daily operations in your local currency while subscriptions are billed in KES or USD. Displayed rates are baseline schedules pending final commercial approval and tax confirmation.',
+      'Subscriptions scale by active billable room count across 6 bands—from 1–10 rooms (KSh 3,500 / $28 per month) up to 101–200 rooms (KSh 28,000 / $224 per month), plus Custom Quotes for 201+ rooms. Annual billing provides 2 months free (10 months billed per year). Your hotel can record daily operations in your local currency while subscriptions are billed in KES or USD. Displayed rates exclude applicable local taxes, and custom group quotes are available for 201+ rooms.',
   },
   {
     id: 'request-demo',

@@ -116,9 +116,17 @@ export function Footer({ onOpenSignInModal }: FooterProps) {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-[#DCD7CC] pt-6 text-xs text-[#556375] sm:flex-row sm:items-center sm:justify-between">
           <p>&copy; {currentYear} Imarisha Lodge. All rights reserved.</p>
-          <p>
-            Built for independent hotels, boutique properties, resorts, lodges, and guest houses.
-          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <p>
+              Built for independent hotels, boutique properties, resorts, lodges, and guest houses.
+            </p>
+            <a
+              href="#top"
+              className="font-medium text-[#14263D] underline-offset-4 transition-colors hover:text-[#116E68] hover:underline whitespace-nowrap"
+            >
+              Back to top
+            </a>
+          </div>
         </div>
       </div>
     </footer>

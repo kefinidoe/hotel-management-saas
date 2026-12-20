@@ -13,6 +13,7 @@ interface PricingCardProps {
   interval: BillingInterval;
   currency: BillingCurrency;
   isRecommendedMatch?: boolean;
+  onSelectBand?: () => void;
 }
 
 export function PricingCard({
@@ -20,6 +21,7 @@ export function PricingCard({
   interval,
   currency,
   isRecommendedMatch = false,
+  onSelectBand,
 }: PricingCardProps) {
   const isPopular = Boolean(band.isPopular);
   const isCustomQuote = Boolean(band.isCustomQuote);
@@ -148,6 +150,7 @@ export function PricingCard({
           ) : (
             <a
               href="#demo"
+              onClick={onSelectBand}
               className={
                 isPopular
                   ? "group inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#168C83] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-6px_rgba(22,140,131,0.5)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:bg-[#20A99B] hover:shadow-lg active:translate-y-0 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
@@ -158,12 +161,12 @@ export function PricingCard({
             </a>
           )
         ) : (
-          <>
-            <ContactSalesCTA label={band.ctaLabel} variant="secondary" className="w-full" />
-            {!siteConfig.isContactSalesConfigured && (
-              <p className="text-center text-xs text-[#556375]">Sales channel pending configuration</p>
-            )}
-          </>
+          <ContactSalesCTA
+            label={band.ctaLabel}
+            variant="secondary"
+            className="w-full"
+            onSelect={onSelectBand}
+          />
         )}
       </div>
     </article>

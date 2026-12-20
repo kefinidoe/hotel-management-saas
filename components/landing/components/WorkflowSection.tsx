@@ -13,7 +13,7 @@ export function WorkflowSection() {
             <p className="text-xs font-semibold tracking-wide text-[#116E68]">How it works</p>
             <h2
               id="how-it-works-heading"
-              className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] sm:text-3xl lg:text-4xl"
+              className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] [text-wrap:balance] sm:text-3xl lg:text-4xl"
             >
               From initial hotel setup to{' '}
               <em className="font-display italic font-medium text-[#116E68]">

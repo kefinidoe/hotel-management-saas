@@ -35,7 +35,7 @@ export function DepartmentWorkflow() {
           </p>
           <h2
             id="connected-departments-heading"
-            className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] sm:text-3xl lg:text-4xl"
+            className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] [text-wrap:balance] sm:text-3xl lg:text-4xl"
           >
             How daily workflows stay{' '}
             <em className="font-display italic font-medium text-[#116E68]">

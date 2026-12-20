@@ -86,11 +86,11 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#116E68]" aria-hidden="true" />
               <div className="text-sm leading-relaxed text-[#1E293B]">
                 <p className="font-semibold text-[#14263D]">
-                  Connect your Imarisha Lodge workspace portal to sign in directly.
+                  Sign in directly to your Imarisha Lodge property workspace.
                 </p>
                 <p className="mt-1.5 text-[#556375]">
-                  Once your live property URL is linked, owners, managers, receptionists,
-                  housekeepers, waiters, and accountants go straight to your workspace login screen.
+                  Owners, managers, receptionists, housekeepers, waiters, and accountants use their
+                  assigned staff credentials to access live operations.
                 </p>
               </div>
             </div>

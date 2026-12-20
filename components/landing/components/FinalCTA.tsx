@@ -40,7 +40,7 @@ export function FinalCTA({ onOpenSignInModal }: FinalCTAProps) {
             </p>
             <h2
               id="final-cta-heading"
-              className="mt-2 font-sans text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl"
+              className="mt-2 font-sans text-2xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-3xl lg:text-4xl"
             >
               Your hotel deserves{' '}
               <em className="font-display italic font-medium text-[#D7BA83]">
