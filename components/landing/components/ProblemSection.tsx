@@ -15,7 +15,7 @@ export function ProblemSection() {
             </p>
             <h2
               id="problem-heading"
-              className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] sm:text-3xl lg:text-4xl"
+              className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] [text-wrap:balance] sm:text-3xl lg:text-4xl"
             >
               When departments work in separate files,{' '}
               <em className="font-display italic font-medium text-[#116E68]">

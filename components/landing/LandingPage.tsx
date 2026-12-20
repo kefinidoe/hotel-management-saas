@@ -17,10 +17,12 @@ import { ProblemSection } from "./components/ProblemSection";
 import { ReportsPreview } from "./components/ReportsPreview";
 import { SignInModal } from "./components/SignInModal";
 import { WorkflowSection } from "./components/WorkflowSection";
+import type { SelectedPricingPlan } from "./config/pricing";
 
 export function LandingPage() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSignInModalOpen, setIsSignInModalOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<SelectedPricingPlan | null>(null);
 
   const openSignInModal = () => setIsSignInModalOpen(true);
 
@@ -61,8 +63,11 @@ export function LandingPage() {
         <DepartmentWorkflow />
         <AudienceSection />
         <ReportsPreview />
-        <PricingSection />
-        <DemoSection />
+        <PricingSection onSelectBand={(plan) => setSelectedPlan({ ...plan })} />
+        <DemoSection
+          selectedPlan={selectedPlan}
+          onClearSelectedPlan={() => setSelectedPlan(null)}
+        />
         <FAQSection />
         <FinalCTA onOpenSignInModal={openSignInModal} />
       </main>

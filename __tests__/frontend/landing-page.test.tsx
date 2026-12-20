@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { LandingPage } from "@/components/landing/LandingPage";
 
 describe("Imarisha Lodge integrated landing page", () => {
@@ -45,13 +45,32 @@ describe("Imarisha Lodge integrated landing page", () => {
     expect(screen.getByRole("link", { name: "Terms of Service" }).getAttribute("href")).toBe("/terms");
   });
 
-  it("supports interactive FAQ accordion and pricing billing toggle", () => {
-    render(<LandingPage />);
+  it("supports interactive FAQ accordion, pricing billing toggle, and pricing-to-demo handoff", () => {
+    const { container } = render(<LandingPage />);
+
+    // Single unique #top anchor wrapper
+    expect(container.querySelectorAll("#top")).toHaveLength(1);
+
+    // Live property contact email is exposed without placeholder phrasing
+    const emailLinks = screen.getAllByRole("link", { name: "info@imarishalodge.com" });
+    expect(emailLinks.length).toBeGreaterThanOrEqual(1);
+    expect(emailLinks[0]?.getAttribute("href")).toBe("mailto:info@imarishalodge.com");
 
     // Toggle billing cycle in Pricing section
     const yearlyButton = screen.getByRole("button", { name: /Annual/i });
     fireEvent.click(yearlyButton);
     expect(yearlyButton.getAttribute("aria-pressed")).toBe("true");
+
+    // Selecting a pricing band pre-populates the Demo form room count and displays selected band context
+    const pricingSection = container.querySelector("#pricing") as HTMLElement;
+    const contactSalesLink = within(pricingSection).getByRole("link", { name: /Contact Sales/i });
+    fireEvent.click(contactSalesLink);
+    const roomInput = screen.getByLabelText(/Number of rooms/i) as HTMLInputElement;
+    expect(roomInput.value).toBe("220");
+    expect(screen.getByText(/201\+ rooms · Custom quote/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear selected plan/i }));
+    expect(screen.queryByText(/201\+ rooms · Custom quote/i)).toBeNull();
 
     // Expand/collapse an FAQ item
     const faqButton = screen.getByRole("button", {

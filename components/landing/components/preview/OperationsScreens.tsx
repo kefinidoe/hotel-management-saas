@@ -55,8 +55,8 @@ export function DashboardView({
       {/* Indigo Property Hero Banner (matches live SaaS screenshot 1) */}
       <div className="flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-[#0D0444] via-[#150A63] to-[#0E1E59] p-4 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div>
-          <p className="text-[10px] font-semibold tracking-wider text-[#D7BA83] uppercase">
-            — YOUR PROPERTY AT A GLANCE
+          <p className="text-[11px] font-semibold tracking-wide text-[#D7BA83]">
+            Property Workspace Overview
           </p>
           <h3 className="mt-1 font-sans text-lg font-bold tracking-tight text-white sm:text-xl">
             Overview — Savannah Crest Lodge

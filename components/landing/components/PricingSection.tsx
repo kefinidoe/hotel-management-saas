@@ -2,14 +2,28 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import {
   coreIncludedModules,
+  formatBandPrice,
   getBandIdForRooms,
   pricingConfig,
   type BillingCurrency,
   type BillingInterval,
+  type PricingBand,
+  type SelectedPricingPlan,
 } from '../config/pricing';
 import { PricingCard } from './PricingCard';
 
-export function PricingSection() {
+interface PricingSectionProps {
+  onSelectBand?: (plan: SelectedPricingPlan) => void;
+}
+
+function getSuggestedRoomsForBand(band: PricingBand): string {
+  if (band.maxRooms === null) {
+    return String(Math.max(band.minRooms, 220));
+  }
+  return String(Math.round((band.minRooms + band.maxRooms) / 2));
+}
+
+export function PricingSection({ onSelectBand }: PricingSectionProps = {}) {
   const [interval, setInterval] = useState<BillingInterval>('monthly');
   const [currency, setCurrency] = useState<BillingCurrency>('KES');
   const [roomInput, setRoomInput] = useState<string>('18');
@@ -21,6 +35,25 @@ export function PricingSection() {
   const matchedBand = matchedBandId
     ? pricingConfig.bands.find((b) => b.id === matchedBandId) ?? null
     : null;
+
+  function handleSelectBand(band: PricingBand) {
+    if (!onSelectBand) return;
+    const price = formatBandPrice(band, interval, currency);
+    const suggestedRoomCount =
+      hasValidRooms && matchedBandId === band.id
+        ? String(Math.floor(parsedRooms))
+        : getSuggestedRoomsForBand(band);
+    const priceSummary = price.unit ? `${price.display} ${price.unit}` : price.display;
+
+    onSelectBand({
+      bandId: band.id,
+      roomBand: band.roomBand,
+      suggestedRoomCount,
+      interval,
+      currency,
+      priceSummary,
+    });
+  }
 
   return (
     <section
@@ -149,6 +182,7 @@ export function PricingSection() {
               interval={interval}
               currency={currency}
               isRecommendedMatch={matchedBandId === band.id}
+              onSelectBand={() => handleSelectBand(band)}
             />
           ))}
         </div>

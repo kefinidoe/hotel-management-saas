@@ -5,12 +5,14 @@ interface ContactSalesCTAProps {
   label?: string;
   variant?: 'primary' | 'secondary' | 'light';
   className?: string;
+  onSelect?: () => void;
 }
 
 export function ContactSalesCTA({
   label = 'Contact Sales',
   variant = 'secondary',
   className = '',
+  onSelect,
 }: ContactSalesCTAProps) {
   const href = siteConfig.contactSalesHref;
 
@@ -23,7 +25,7 @@ export function ContactSalesCTA({
           : 'group lp-btn-secondary';
 
     return (
-      <a href={href} className={`${enabledClass} ${className}`.trim()}>
+      <a href={href} onClick={onSelect} className={`${enabledClass} ${className}`.trim()}>
         <span>{label}</span>
         <ArrowRight
           className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"

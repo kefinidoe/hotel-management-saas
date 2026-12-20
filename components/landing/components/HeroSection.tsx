@@ -6,10 +6,7 @@ import { TrialCTA } from './TrialCTA';
 
 export function HeroSection() {
   return (
-    <section
-      id="top"
-      className="relative scroll-mt-20 overflow-hidden border-b border-white/10 bg-[#091321] pt-8 pb-14 text-white sm:pt-10 sm:pb-16 lg:pt-12 lg:pb-20"
-    >
+    <section className="relative scroll-mt-20 overflow-hidden border-b border-white/10 bg-[#091321] pt-8 pb-14 text-white sm:pt-10 sm:pb-16 lg:pt-12 lg:pb-20">
       {/* Subtle Architectural Lobby Backdrop */}
       <img
         src={heroLobbyImg}
@@ -18,7 +15,6 @@ export function HeroSection() {
         decoding="async"
         className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-15 mix-blend-luminosity"
       />
-
       {/* Deep Slate Navy Vignette + Soft Ambient Gradient */}
       <div
         aria-hidden="true"
@@ -44,10 +40,10 @@ export function HeroSection() {
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="lp-fade-up mx-auto max-w-3xl text-center">
           <p className="text-xs font-semibold tracking-wide text-[#8DDED2] sm:text-[13px]">
-            Hotel Management Software Built for Modern Hospitality Businesses
+            Hospitality Operations Platform · Built for Hotels, Resorts &amp; Lodges
           </p>
 
-          <h1 className="mt-3 font-sans text-[clamp(2.1rem,4.1vw,3.6rem)] font-bold leading-[1.06] tracking-tight text-white">
+          <h1 className="mt-3 font-sans text-[clamp(2.15rem,4.1vw,3.65rem)] font-bold leading-[1.06] tracking-tight text-white [text-wrap:balance]">
             Every part of your hotel,{' '}
             <em className="font-display italic font-medium text-[#D7BA83]">finally in sync.</em>
           </h1>
@@ -68,11 +64,20 @@ export function HeroSection() {
                 </span>
               </a>
             )}
-
             <a href="#product" className="lp-btn-hero-secondary">
               Explore the Platform
             </a>
           </div>
+
+          <p className="mt-5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs font-medium text-white/70">
+            <span>30-day free trial included</span>
+            <span aria-hidden="true">·</span>
+            <span>9 scoped staff roles</span>
+            <span aria-hidden="true">·</span>
+            <span>KSh &amp; USD billing</span>
+            <span aria-hidden="true">·</span>
+            <span>Multi-property ready</span>
+          </p>
         </div>
 
         {/* Live Interactive Imarisha Lodge Software Window */}

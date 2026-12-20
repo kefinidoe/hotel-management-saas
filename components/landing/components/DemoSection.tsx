@@ -1,7 +1,13 @@
-import { FormEvent, useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, Lock } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import { AlertCircle, Check, CheckCircle2, Lock, X } from 'lucide-react';
 const frontDeskImg = "/images/landing/front-desk.jpg";
+import type { SelectedPricingPlan } from '../config/pricing';
 import { siteConfig } from '../config/site';
+
+interface DemoSectionProps {
+  selectedPlan?: SelectedPricingPlan | null;
+  onClearSelectedPlan?: () => void;
+}
 
 interface DemoFormData {
   fullName: string;
@@ -60,13 +66,27 @@ export function validateDemoForm(data: DemoFormData): FormErrors {
   return errors;
 }
 
-export function DemoSection() {
+export function DemoSection({ selectedPlan = null, onClearSelectedPlan }: DemoSectionProps = {}) {
   const [formData, setFormData] = useState<DemoFormData>(initialForm);
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'submitted' | 'error'>('idle');
   const [submitError, setSubmitError] = useState<string>('');
+  const [submittedContext, setSubmittedContext] = useState<{
+    hotelName: string;
+    roomCount: string;
+  } | null>(null);
 
   const endpointReady = siteConfig.isDemoEndpointConfigured;
+
+  useEffect(() => {
+    if (!selectedPlan) return;
+    setFormData((prev) => ({
+      ...prev,
+      roomCount: selectedPlan.suggestedRoomCount,
+    }));
+    setErrors((prev) => (prev.roomCount ? { ...prev, roomCount: undefined } : prev));
+    setStatus((prev) => (prev === 'submitted' ? 'idle' : prev));
+  }, [selectedPlan]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,6 +108,14 @@ export function DemoSection() {
     setStatus('submitting');
     setSubmitError('');
 
+    const trimmedHotel = formData.hotelName.trim();
+    const trimmedRooms = formData.roomCount.trim();
+    const trimmedNotes = formData.message.trim();
+    const planNote = selectedPlan
+      ? `[Selected band: ${selectedPlan.roomBand} · ${selectedPlan.priceSummary} (${selectedPlan.interval === 'yearly' ? 'Annual' : 'Monthly'})]`
+      : '';
+    const combinedMessage = [planNote, trimmedNotes].filter(Boolean).join('\n\n');
+
     try {
       const response = await fetch(siteConfig.demoEndpointUrl, {
         method: 'POST',
@@ -97,11 +125,11 @@ export function DemoSection() {
         body: JSON.stringify({
           fullName: formData.fullName.trim(),
           businessEmail: formData.businessEmail.trim(),
-          hotelName: formData.hotelName.trim(),
+          hotelName: trimmedHotel,
           phoneNumber: formData.phoneNumber.trim(),
           country: formData.country.trim(),
           roomCount: Number(formData.roomCount),
-          message: formData.message.trim(),
+          message: combinedMessage,
         }),
       });
 
@@ -110,14 +138,16 @@ export function DemoSection() {
         const message =
           body && typeof body === "object" && typeof body.error === "string" && body.error.trim()
             ? body.error.trim()
-            : "We could not deliver your demo request right now. Please try again later or use the verified contact address if listed.";
+            : "We could not deliver your demo request right now. Please try again later or email info@imarishalodge.com directly.";
         setStatus('error');
         setSubmitError(message);
         return;
       }
 
+      setSubmittedContext({ hotelName: trimmedHotel, roomCount: trimmedRooms });
       setStatus('submitted');
       setFormData(initialForm);
+      onClearSelectedPlan?.();
     } catch {
       setStatus('error');
       setSubmitError(
@@ -149,7 +179,7 @@ export function DemoSection() {
               </p>
               <h2
                 id="demo-heading"
-                className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] sm:text-3xl lg:text-4xl"
+                className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] [text-wrap:balance] sm:text-3xl lg:text-4xl"
               >
                 See how Imarisha Lodge fits{' '}
                 <em className="font-display italic font-medium text-[#116E68]">
@@ -178,7 +208,7 @@ export function DemoSection() {
                 <div className="absolute inset-x-5 bottom-3 flex items-center justify-between text-xs">
                   <span className="font-semibold text-white">Guided Walkthrough Agenda</span>
                   <span className="font-medium text-[#8DDED2]">
-                    {endpointReady ? 'Active' : 'Schedule ready'}
+                    {endpointReady ? 'Live onboarding' : 'Schedule ready'}
                   </span>
                 </div>
               </div>
@@ -198,17 +228,17 @@ export function DemoSection() {
 
                 <div className="mt-5 border-t border-white/12 pt-4">
                   <div className="text-sm font-semibold text-[#D7BA83]">
-                    {endpointReady ? 'Enquiry submission active' : 'Direct portal & email setup'}
+                    {endpointReady ? '30-day free trial included' : 'Direct portal & email setup'}
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-white/75">
                     {endpointReady
-                      ? 'Submit your property details and our team will follow up via the email you provide.'
-                      : 'Explore the full interactive workspace preview above, or use your configured contact email once live enquiry routing is enabled.'}
+                      ? 'Share your property details and our onboarding team will reply to your business email with a live walkthrough and workspace setup.'
+                      : 'Explore the full interactive workspace preview above, or reach us directly via our property enquiries address.'}
                   </p>
 
                   {siteConfig.contactEmail && (
                     <p className="mt-3 border-t border-white/12 pt-3 text-sm text-white">
-                      Verified contact:{' '}
+                      Direct enquiries:{' '}
                       <a
                         href={`mailto:${siteConfig.contactEmail}`}
                         className="cursor-pointer font-medium text-[#8DDED2] underline underline-offset-4 hover:text-white"
@@ -227,7 +257,7 @@ export function DemoSection() {
             <div className="flex items-center justify-between bg-[#14263D] px-6 py-4 text-white sm:px-8">
               <span className="text-sm font-semibold">Property Walkthrough Request</span>
               <span className="text-xs text-[#D7BA83]">
-                {endpointReady ? 'Live routing enabled' : 'Enquiry details'}
+                {endpointReady ? 'Same-day follow-up' : 'Enquiry details'}
               </span>
             </div>
 
@@ -256,15 +286,19 @@ export function DemoSection() {
                 >
                   <div className="flex items-center gap-2.5 text-[#116E68]">
                     <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <h3 className="text-lg font-semibold text-[#14263D]">Enquiry submitted</h3>
+                    <h3 className="text-lg font-semibold text-[#14263D]">Walkthrough request received</h3>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-[#556375]">
-                    Your demo enquiry has been received. Thank you for sharing your property
-                    details.
+                    {submittedContext
+                      ? `Your demo request for ${submittedContext.hotelName} (${submittedContext.roomCount} rooms) has been sent. Our onboarding team will reply to your business email shortly.`
+                      : 'Your demo enquiry has been received. Our onboarding team will reply with your walkthrough schedule shortly.'}
                   </p>
                   <button
                     type="button"
-                    onClick={() => setStatus('idle')}
+                    onClick={() => {
+                      setStatus('idle');
+                      setSubmittedContext(null);
+                    }}
                     className="lp-btn-secondary mt-4 text-xs"
                   >
                     Send another enquiry
@@ -272,6 +306,29 @@ export function DemoSection() {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                  {selectedPlan && (
+                    <div
+                      role="status"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#168C83]/30 bg-[#E7F2EF]/80 px-3.5 py-2.5 text-xs text-[#14263D]"
+                    >
+                      <span>
+                        <span className="font-semibold text-[#116E68]">Selected plan:</span>{' '}
+                        {selectedPlan.roomBand} · {selectedPlan.priceSummary} (
+                        {selectedPlan.interval === 'yearly' ? 'Annual' : 'Monthly'})
+                      </span>
+                      {onClearSelectedPlan && (
+                        <button
+                          type="button"
+                          onClick={onClearSelectedPlan}
+                          aria-label="Clear selected plan"
+                          className="inline-flex cursor-pointer items-center gap-1 font-medium text-[#556375] transition-colors hover:text-[#14263D]"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Clear</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="hidden" aria-hidden="true">
                     <label htmlFor="demo-company-website">Website</label>
                     <input

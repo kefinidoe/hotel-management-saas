@@ -41,13 +41,9 @@ function normalizeEmail(raw?: string): string | null {
 const demoEndpointUrl =
   normalizeUrlOrPath(process.env.NEXT_PUBLIC_DEMO_ENDPOINT_URL) ?? "/api/demo-request";
 const salesUrl = normalizeUrlOrPath(process.env.NEXT_PUBLIC_SALES_URL);
-const contactEmail = normalizeEmail(process.env.NEXT_PUBLIC_CONTACT_EMAIL);
+const contactEmail = normalizeEmail(process.env.NEXT_PUBLIC_CONTACT_EMAIL) ?? "info@imarishalodge.com";
 
-const contactSalesHref =
-  salesUrl ??
-  (contactEmail
-    ? `mailto:${contactEmail}?subject=Imarisha%20Lodge%20Enterprise%20Pricing`
-    : "#demo");
+const contactSalesHref = salesUrl ?? "#demo";
 
 export const siteConfig = {
   brandName: "Imarisha Lodge",

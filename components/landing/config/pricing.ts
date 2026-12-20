@@ -1,6 +1,15 @@
 export type BillingInterval = 'monthly' | 'yearly';
 export type BillingCurrency = 'KES' | 'USD';
 
+export interface SelectedPricingPlan {
+  bandId: string;
+  roomBand: string;
+  suggestedRoomCount: string;
+  interval: BillingInterval;
+  currency: BillingCurrency;
+  priceSummary: string;
+}
+
 export interface PricingBand {
   id: string;
   minRooms: number;
@@ -36,7 +45,7 @@ export const pricingConfig = {
     'Every room band unlocks all 8 operational modules from day one—no core features held back on smaller tiers. Request a guided demo to activate your 30-day free trial.',
   annualNote: 'Annual billing gives 2 months free (pay for 10 months).',
   approvalNotice:
-    'Displayed KSh and USD rates reflect the current baseline pricing schedule pending final commercial approval and applicable tax confirmation prior to general launch.',
+    'Transparent room-band pricing in KSh or USD. Displayed rates exclude applicable local taxes; custom group agreements for 201+ rooms are tailored during your walkthrough.',
   bands: [
     {
       id: 'band-1-10',

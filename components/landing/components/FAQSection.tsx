@@ -22,7 +22,7 @@ export function FAQSection() {
           </p>
           <h2
             id="faq-heading"
-            className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] sm:text-3xl"
+            className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] [text-wrap:balance] sm:text-3xl"
           >
             Clear answers about{' '}
             <em className="font-display italic font-medium text-[#116E68]">
