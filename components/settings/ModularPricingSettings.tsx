@@ -62,6 +62,7 @@ export default function ModularPricingSettings({ currency }: { currency: string 
   return <section className="card border border-border p-5 space-y-4" aria-labelledby="modular-settings-title">
     <h2 id="modular-settings-title" className="text-base font-semibold">Meal Plans &amp; Modular Pricing</h2>
     <p className="text-sm text-text-secondary">Set nightly per-person surcharges in {currency}. Save each plan before enabling it.</p>
+    <p className="text-xs text-text-muted">Note: enabling Modular Room &amp; Meal Pricing replaces occupancy tiers in Walk-in and Reservations. To use both Occupancy rates and Meal plans together, keep this disabled and configure meal plans in Settings → Pricing &amp; Rates.</p>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {notice && <p role="status" className="text-sm text-success">{notice}</p>}
     {enabled === null && !error && <p>Loading pricing settings…</p>}
@@ -82,7 +83,7 @@ export default function ModularPricingSettings({ currency }: { currency: string 
     {confirm !== null && <div className="fixed inset-0 z-50 bg-navy/45 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pricing-confirm-title">
       <div className="card max-w-md p-5 space-y-4">
         <h3 id="pricing-confirm-title" className="font-semibold">{confirm ? "Enable" : "Disable"} modular pricing?</h3>
-        <p className="text-sm">Existing bookings retain their saved rates. Future reservations use the selected pricing mode. Modular reservation repricing and automatic extensions are not yet available.</p>
+        <p className="text-sm">Existing bookings retain their saved rates. Future reservations use the selected pricing mode. Modular pricing replaces Occupancy tiers with room type base rates and per-person meal surcharges. Modular reservation repricing and automatic extensions are not yet available.</p>
         <div className="flex gap-2"><button type="button" className="btn-secondary" disabled={busy} onClick={() => setConfirm(null)}>Cancel</button><button type="button" className="btn-primary" disabled={busy} onClick={() => void changeMode(confirm)}>Confirm</button></div>
       </div>
     </div>}
