@@ -165,7 +165,7 @@ export function PricingCard({
             label={band.ctaLabel}
             variant="secondary"
             className="w-full"
-            onSelect={onSelectBand}
+            subject={`Imarisha Lodge Enquiry — ${band.roomBand}`}
           />
         )}
       </div>

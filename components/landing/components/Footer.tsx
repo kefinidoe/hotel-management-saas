@@ -90,6 +90,16 @@ export function Footer({ onOpenSignInModal }: FooterProps) {
                   </a>
                 </li>
               )}
+              <li>
+                <a
+                  href={siteConfig.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="cursor-pointer text-[#556375] transition-colors hover:text-[#116E68]"
+                >
+                  WhatsApp ({siteConfig.whatsappDisplayNumber})
+                </a>
+              </li>
               {siteConfig.privacyUrl && (
                 <li>
                   <a

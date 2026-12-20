@@ -16,6 +16,7 @@ import { PricingSection } from "./components/PricingSection";
 import { ProblemSection } from "./components/ProblemSection";
 import { ReportsPreview } from "./components/ReportsPreview";
 import { SignInModal } from "./components/SignInModal";
+import { WhatsAppFloatingButton } from "./components/WhatsAppFloatingButton";
 import { WorkflowSection } from "./components/WorkflowSection";
 import type { SelectedPricingPlan } from "./config/pricing";
 
@@ -73,6 +74,8 @@ export function LandingPage() {
       </main>
 
       <Footer onOpenSignInModal={openSignInModal} />
+
+      <WhatsAppFloatingButton hidden={isMobileMenuOpen || isSignInModalOpen} />
 
       <SignInModal
         isOpen={isSignInModalOpen}

@@ -61,16 +61,31 @@ describe("Imarisha Lodge integrated landing page", () => {
     fireEvent.click(yearlyButton);
     expect(yearlyButton.getAttribute("aria-pressed")).toBe("true");
 
-    // Selecting a pricing band pre-populates the Demo form room count and displays selected band context
+    // Contact links point to external email platform (mailto:info@imarishalodge.com), distinct from #demo
+    const contactSalesLinks = screen.getAllByRole("link", { name: /Contact Sales/i });
+    expect(contactSalesLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of contactSalesLinks) {
+      const href = link.getAttribute("href") ?? "";
+      expect(href.startsWith("mailto:info@imarishalodge.com")).toBe(true);
+      expect(href).not.toBe("#demo");
+    }
+
+    // Floating WhatsApp CTA is wired to +254 759 809 502 (0759809502)
+    const floatingWhatsapp = screen.getByRole("link", {
+      name: /Chat with Imarisha Lodge on WhatsApp/i,
+    });
+    expect(floatingWhatsapp.getAttribute("href")).toContain("https://wa.me/254759809502");
+
+    // Selecting a demo-backed pricing band pre-populates the Demo form room count and displays selected band context
     const pricingSection = container.querySelector("#pricing") as HTMLElement;
-    const contactSalesLink = within(pricingSection).getByRole("link", { name: /Contact Sales/i });
-    fireEvent.click(contactSalesLink);
+    const pricingDemoLinks = within(pricingSection).getAllByRole("link", { name: /Request a Demo/i });
+    fireEvent.click(pricingDemoLinks[1]);
     const roomInput = screen.getByLabelText(/Number of rooms/i) as HTMLInputElement;
-    expect(roomInput.value).toBe("220");
-    expect(screen.getByText(/201\+ rooms · Custom quote/i)).toBeTruthy();
+    expect(roomInput.value).toBe("18");
+    expect(screen.getByText(/11–25 rooms · KSh 65,000 \/ year/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Clear selected plan/i }));
-    expect(screen.queryByText(/201\+ rooms · Custom quote/i)).toBeNull();
+    expect(screen.queryByText(/11–25 rooms · KSh 65,000 \/ year/i)).toBeNull();
 
     // Expand/collapse an FAQ item
     const faqButton = screen.getByRole("button", {
