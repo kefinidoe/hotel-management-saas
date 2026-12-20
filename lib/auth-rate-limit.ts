@@ -14,6 +14,7 @@ export const AUTH_RATE_LIMITS = {
   invitationCreate: { account: 10, actor: 30, ip: 200, seconds: 15 * 60 },
   passwordResetRequest: { account: 3, ip: 30, seconds: 15 * 60 },
   passwordResetConfirm: { account: 5, ip: 50, seconds: 15 * 60 },
+  demoRequest: { account: 5, ip: 5, seconds: 15 * 60 },
 } as const;
 
 type Operation = keyof typeof AUTH_RATE_LIMITS;

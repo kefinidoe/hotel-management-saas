@@ -1,7 +1,8 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isDemoRequestRateLimited } from "@/lib/demo-request-rate-limit";
+import { limitAuthRequest } from "@/lib/auth-rate-limit";
+import { isDatabaseConfigured } from "@/lib/db-safety-guard";
 import { getDemoRequestEmailConfig, sendDemoRequestEmail } from "@/lib/transactional-email";
 
 const demoRequestSchema = z.strictObject({
@@ -18,12 +19,6 @@ const demoRequestSchema = z.strictObject({
   message: z.string().trim().max(2000).optional().default(""),
   honeypot: z.string().max(200).optional().default(""),
 });
-
-function clientKey(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  return forwarded || realIp || "unknown";
-}
 
 export async function POST(req: Request) {
   let rawBody: unknown;
@@ -45,15 +40,33 @@ export async function POST(req: Request) {
     );
   }
 
-  // Silently accept honeypot submissions without sending email.
+  // Silently accept honeypot submissions without sending email or consuming rate budget.
   if (parsed.data.honeypot.trim() !== "") {
     return NextResponse.json({ ok: true }, { status: 200, headers: { "Cache-Control": "no-store" } });
   }
 
-  if (isDemoRequestRateLimited(clientKey(req))) {
+  // Fail closed when the shared PostgreSQL rate-limit store is unconfigured or unavailable.
+  if (!isDatabaseConfigured()) {
     return NextResponse.json(
-      { error: "Too many demo requests from this device. Please wait a few minutes and try again." },
-      { status: 429, headers: { "Cache-Control": "no-store" } }
+      { error: "Demo requests are temporarily unavailable. Please try again shortly." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const limited = await limitAuthRequest(req, "demoRequest", parsed.data.businessEmail);
+  if (limited) {
+    const retryAfter = limited.headers.get("Retry-After");
+    const headers: Record<string, string> = { "Cache-Control": "no-store" };
+    if (retryAfter) headers["Retry-After"] = retryAfter;
+    if (limited.status === 429) {
+      return NextResponse.json(
+        { error: "Too many demo requests. Please wait a few minutes and try again." },
+        { status: 429, headers }
+      );
+    }
+    return NextResponse.json(
+      { error: "Demo requests are temporarily unavailable. Please try again shortly." },
+      { status: 503, headers }
     );
   }
 

@@ -78,6 +78,7 @@ async function startApp(useTrustedHeader = true, schema?: string): Promise<strin
       DATABASE_URL: dbUrl, DIRECT_URL: dbUrl,
       SAAS_ENVIRONMENT: "saas", SAAS_DATABASE_IDENTIFIER: "hotel_saas_disposable_audit",
       NEXTAUTH_URL: base, NEXTAUTH_SECRET: "fictional-disposable-test-secret-only",
+      ALLOW_PUBLIC_REGISTRATION: "true",
       ...(useTrustedHeader ? { TRUSTED_IP_HEADER: "x-platform-client-ip" } : {}),
       NEXT_TELEMETRY_DISABLED: "1",
       PRISMA_QUERY_ENGINE_LIBRARY: path.resolve("node_modules/.prisma/client/libquery_engine.so.node"),

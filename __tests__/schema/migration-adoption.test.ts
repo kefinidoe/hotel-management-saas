@@ -61,9 +61,9 @@ describe("migration release manifest", () => {
     expect(manifest).not.toBeNull();
     const names = manifest.migrations.map((entry: { name: string }) => entry.name);
     expect(names).toEqual(migrations.map((migration) => migration.name));
-    expect(names).toHaveLength(48);
+    expect(names).toHaveLength(49);
     expect(names[0]).toBe("20260915161717_init");
-    expect(names[names.length - 1]).toBe("20261213120000_add_notification_receipts");
+    expect(names[names.length - 1]).toBe("20261220120000_enable_rls_all_tables");
     expect(names).toContain("20261029120000_add_pos_charge_to_room_idempotency");
     expect(names).toContain("20261029130000_add_tenant_composite_join_fks");
   });

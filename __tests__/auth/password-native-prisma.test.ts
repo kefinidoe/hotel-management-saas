@@ -43,6 +43,8 @@ beforeAll(async () => {
   } });
   vi.stubEnv("NEXTAUTH_SECRET", "native-fixture-secret");
   vi.stubEnv("DATABASE_URL", "postgresql://fixture@127.0.0.1/fixture");
+  vi.stubEnv("ALLOW_PUBLIC_REGISTRATION", "true");
+  vi.stubEnv("NEXTAUTH_URL", "http://localhost");
   changePassword = (await import("@/app/api/profile/password/route")).POST;
   register = (await import("@/app/api/auth/register/route")).POST;
   authOptions = (await import("@/lib/auth")).authOptions;
@@ -56,7 +58,7 @@ beforeEach(async () => {
 });
 afterAll(async () => { if (enabled && db) { await db.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`); await db.$disconnect(); } vi.unstubAllEnvs(); });
 const change = (currentPassword: string, newPassword: string) => changePassword(new Request("http://localhost/api/profile/password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentPassword, newPassword }) }));
-const signup = (password: string) => register(new Request("http://localhost/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "New User", email: "new@example.test", password }) }));
+const signup = (password: string) => register(new Request("http://localhost/api/auth/register", { method: "POST", headers: { origin: "http://localhost", "content-type": "application/json" }, body: JSON.stringify({ name: "New User", email: "new@example.test", password }) }));
 
 describe.skipIf(!enabled)("password routes on native PostgreSQL handwritten fixture", () => {
   it("rejects bcrypt byte truncation on registration and password changes, including multibyte input", async () => {
