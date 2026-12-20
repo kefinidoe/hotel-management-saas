@@ -70,11 +70,13 @@ describe("Imarisha Lodge integrated landing page", () => {
       expect(href).not.toBe("#demo");
     }
 
-    // Floating WhatsApp CTA is wired to +254 759 809 502 (0759809502)
-    const floatingWhatsapp = screen.getByRole("link", {
-      name: /Chat with Imarisha Lodge on WhatsApp/i,
-    });
-    expect(floatingWhatsapp.getAttribute("href")).toContain("https://wa.me/254759809502");
+    // All WhatsApp CTAs link to WhatsApp without exposing the phone number in visible labels
+    const whatsappLinks = screen.getAllByRole("link", { name: /WhatsApp/i });
+    expect(whatsappLinks.length).toBeGreaterThanOrEqual(3);
+    for (const link of whatsappLinks) {
+      expect(link.getAttribute("href")).toContain("https://wa.me/254759809502");
+      expect(link.textContent ?? "").not.toMatch(/0759/);
+    }
 
     // Selecting a demo-backed pricing band pre-populates the Demo form room count and displays selected band context
     const pricingSection = container.querySelector("#pricing") as HTMLElement;
