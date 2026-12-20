@@ -4,7 +4,7 @@ import WorkspaceHeading from "@/components/ui/WorkspaceHeading";
 
 import type { RoomStatus } from "@prisma/client";
 import StatusBadge, { type StatusTone } from "@/components/ui/StatusBadge";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X, Settings2 } from "lucide-react";
 import { ApiRequestError, apiErrorMessage, requestJson } from "@/lib/client-api";
@@ -65,6 +65,49 @@ function statusTone(status: string): StatusTone {
   }
 }
 
+function toRoomRow(raw: unknown, knownTypes: RoomType[]): Room | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== "string" || typeof r.number !== "string" || typeof r.roomTypeId !== "string") return null;
+  const embedded = r.roomType && typeof r.roomType === "object" && !Array.isArray(r.roomType)
+    ? (r.roomType as Record<string, unknown>).name
+    : undefined;
+  const roomTypeName = typeof embedded === "string"
+    ? embedded
+    : knownTypes.find((rt) => rt.id === r.roomTypeId)?.name;
+  if (!roomTypeName) return null;
+  return {
+    id: r.id,
+    number: r.number,
+    floor: typeof r.floor === "string" ? r.floor : null,
+    status: typeof r.status === "string" ? r.status : "AVAILABLE",
+    notes: typeof r.notes === "string" ? r.notes : null,
+    roomTypeId: r.roomTypeId,
+    roomTypeName,
+  };
+}
+
+function toRoomTypeRow(raw: unknown): RoomType | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rt = raw as Record<string, unknown>;
+  if (typeof rt.id !== "string" || typeof rt.name !== "string") return null;
+  const baseRate = Number(rt.baseRate);
+  const capacity = Number(rt.capacity);
+  if (!Number.isFinite(baseRate) || !Number.isFinite(capacity)) return null;
+  return {
+    id: rt.id,
+    name: rt.name,
+    description: typeof rt.description === "string" ? rt.description : null,
+    baseRate,
+    capacity,
+    amenities: Array.isArray(rt.amenities) ? rt.amenities.filter((a): a is string => typeof a === "string") : undefined,
+    maxAdults: typeof rt.maxAdults === "number" ? rt.maxAdults : undefined,
+    maxChildren: typeof rt.maxChildren === "number" ? rt.maxChildren : undefined,
+    extraAdultFee: rt.extraAdultFee !== undefined && rt.extraAdultFee !== null ? Number(rt.extraAdultFee) : undefined,
+    mealPlan: typeof rt.mealPlan === "string" ? rt.mealPlan : null,
+  };
+}
+
 export default function RoomsClient({
   initialRooms,
   currency = "currency unavailable",
@@ -79,12 +122,41 @@ export default function RoomsClient({
   useModularPricing?: boolean;
 }) {
   const router = useRouter();
+  const [rooms, setRooms] = useState<Room[]>(initialRooms);
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>(initialRoomTypes);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [addRoomOpen, setAddRoomOpen] = useState(false);
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => { setRooms(initialRooms); }, [initialRooms]);
+  useEffect(() => { setRoomTypes(initialRoomTypes); }, [initialRoomTypes]);
+
   async function refresh() {
+    router.refresh();
+  }
+
+  function applyConfirmedRoom(raw: unknown, deletedId?: string) {
+    if (deletedId) {
+      setRooms((prev) => prev.filter((item) => item.id !== deletedId));
+    } else {
+      const saved = toRoomRow(raw, roomTypes);
+      if (saved) {
+        setRooms((prev) => [...prev.filter((item) => item.id !== saved.id), saved].sort((a, b) => a.number.localeCompare(b.number)));
+      }
+    }
+    router.refresh();
+  }
+
+  function applyConfirmedRoomType(raw: unknown, deletedId?: string) {
+    if (deletedId) {
+      setRoomTypes((prev) => prev.filter((item) => item.id !== deletedId));
+    } else {
+      const saved = toRoomTypeRow(raw);
+      if (saved) {
+        setRoomTypes((prev) => [...prev.filter((item) => item.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
+      }
+    }
     router.refresh();
   }
 
@@ -95,7 +167,7 @@ export default function RoomsClient({
         <div>
           <WorkspaceHeading section="Operations">Rooms</WorkspaceHeading>
           <p className="text-text-secondary text-sm mt-1">
-            {initialRooms.length} {initialRooms.length === 1 ? "room" : "rooms"}
+            {rooms.length} {rooms.length === 1 ? "room" : "rooms"}
           </p>
         </div>
         {canManage && (
@@ -117,7 +189,7 @@ export default function RoomsClient({
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-        {initialRooms.map((room) => (
+        {rooms.map((room) => (
           <button
             key={room.id}
             onClick={() => setSelectedRoom(room)}
@@ -154,7 +226,7 @@ export default function RoomsClient({
             </div>
           </button>
         ))}
-        {initialRooms.length === 0 && (
+        {rooms.length === 0 && (
           <div className="col-span-full rounded-2xl border border-dashed border-border bg-surface px-6 py-10 text-center">
             <p className="text-sm font-medium text-text-primary">No rooms yet</p>
             <p className="mt-1 text-sm text-text-secondary">
@@ -167,11 +239,12 @@ export default function RoomsClient({
       {selectedRoom && (
         <RoomDetailModal
           room={selectedRoom}
-          roomTypes={initialRoomTypes}
+          roomTypes={roomTypes}
           currency={currency}
           canManage={canManage}
           onClose={() => setSelectedRoom(null)}
-          onSaved={refresh}
+          onSaved={applyConfirmedRoom}
+          onUncertain={refresh}
           onError={setError}
         />
       )}
@@ -179,9 +252,10 @@ export default function RoomsClient({
       {canManage && addRoomOpen && (
         <AddRoomModal
           currency={currency}
-          roomTypes={initialRoomTypes}
+          roomTypes={roomTypes}
           onClose={() => setAddRoomOpen(false)}
-          onSaved={refresh}
+          onSaved={applyConfirmedRoom}
+          onUncertain={refresh}
           onError={setError}
         />
       )}
@@ -190,9 +264,10 @@ export default function RoomsClient({
         <RoomTypesModal
           currency={currency}
           useModularPricing={useModularPricing}
-          roomTypes={initialRoomTypes}
+          roomTypes={roomTypes}
           onClose={() => setManageTypesOpen(false)}
-          onSaved={refresh}
+          onSaved={applyConfirmedRoomType}
+          onUncertain={refresh}
           onError={setError}
         />
       )}
@@ -237,12 +312,14 @@ function AddRoomModal({
   roomTypes,
   onClose,
   onSaved,
+  onUncertain,
   onError: onParentError,
 }: {
   roomTypes: RoomType[];
   currency: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (raw: unknown) => void;
+  onUncertain: () => void;
   onError: (e: string | null) => void;
 }) {
   const [localError, setLocalError] = useState<string | null>(null);
@@ -268,12 +345,12 @@ function AddRoomModal({
         body: JSON.stringify({ number, floor, roomTypeId }),
       });
       requireMutationResult(result, "id");
-      onSaved();
+      onSaved(result);
       onClose();
     } catch (saveError) {
       if (outcomeUncertain(saveError)) {
         setUncertain(true);
-        onSaved();
+        onUncertain();
         onError("The outcome is uncertain. Close this dialog and check the room list before trying again.");
       } else onError(apiErrorMessage(saveError, "Could not add room."));
     } finally {
@@ -318,6 +395,7 @@ function RoomDetailModal({
   canManage,
   onClose,
   onSaved,
+  onUncertain,
   onError: onParentError,
 }: {
   room: Room;
@@ -325,7 +403,8 @@ function RoomDetailModal({
   roomTypes: RoomType[];
   canManage: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (raw: unknown, deletedId?: string) => void;
+  onUncertain: () => void;
   onError: (e: string | null) => void;
 }) {
   const [localError, setLocalError] = useState<string | null>(null);
@@ -342,7 +421,7 @@ function RoomDetailModal({
   function reportFailure(error: unknown, fallback: string) {
     if (outcomeUncertain(error)) {
       setUncertain(true);
-      onSaved();
+      onUncertain();
       onError("The outcome is uncertain. Close this dialog and check the room status before trying again.");
     } else onError(apiErrorMessage(error, fallback));
   }
@@ -359,7 +438,7 @@ function RoomDetailModal({
         body: JSON.stringify({ number: number.trim(), floor, roomTypeId, notes }),
       });
       requireMutationResult(result, "id", room.id);
-      onSaved();
+      onSaved(result);
       onClose();
     } catch (saveError) {
       reportFailure(saveError, "Could not update room.");
@@ -376,7 +455,7 @@ function RoomDetailModal({
     try {
       const result = await requestJson<unknown>(`/api/rooms/${room.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "OUT_OF_ORDER" }) });
       requireMutationResult(result, "id", room.id);
-      onSaved();
+      onSaved(result);
       onClose();
     } catch (holdError) {
       reportFailure(holdError, "Could not take room out of order.");
@@ -399,7 +478,7 @@ function RoomDetailModal({
     try {
       const result = await requestJson<unknown>(`/api/rooms/${room.id}`, { method: "DELETE" });
       requireMutationResult(result, "ok");
-      onSaved();
+      onSaved(result, room.id);
       onClose();
     } catch (removeError) {
       reportFailure(removeError, "Could not remove room from the hotel.");
@@ -474,13 +553,15 @@ function RoomTypesModal({
   roomTypes,
   onClose,
   onSaved,
+  onUncertain,
   onError: onParentError,
 }: {
   roomTypes: RoomType[];
   currency: string;
   useModularPricing: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (raw: unknown, deletedId?: string) => void;
+  onUncertain: () => void;
   onError: (e: string | null) => void;
 }) {
   const [localError, setLocalError] = useState<string | null>(null);
@@ -554,6 +635,7 @@ function RoomTypesModal({
       : { name: name.trim(), baseRate: numericRate, capacity: numericCapacity, ...(editingType?.mealPlan && separateMeals ? { mealPlan: null } : {}) };
     const payloadWithAmenities = amenitiesChanged ? { ...payload, amenities: amenities.split(",").map((item) => item.trim()).filter(Boolean) } : payload;
     try {
+      let savedResult: unknown;
       if (editingType) {
         const result = await requestJson<unknown>(`/api/room-types/${editingType.id}`, {
           method: "PUT",
@@ -561,6 +643,7 @@ function RoomTypesModal({
           body: JSON.stringify(payloadWithAmenities),
         });
         requireMutationResult(result, "id", editingType.id);
+        savedResult = result;
       } else {
         const result = await requestJson<unknown>("/api/room-types", {
           method: "POST",
@@ -568,13 +651,14 @@ function RoomTypesModal({
           body: JSON.stringify(payloadWithAmenities),
         });
         requireMutationResult(result, "id");
+        savedResult = result;
       }
       cancelEditing();
-      onSaved();
+      onSaved(savedResult);
     } catch (saveError) {
       if (outcomeUncertain(saveError)) {
         setUncertain(true);
-        onSaved();
+        onUncertain();
         onError("The outcome is uncertain. Close this dialog and check the room types before trying again.");
       } else onError(apiErrorMessage(saveError, editingType ? "Could not update room type." : "Could not add room type."));
     } finally {
@@ -590,11 +674,11 @@ function RoomTypesModal({
       const result = await requestJson<unknown>(`/api/room-types/${id}`, { method: "DELETE" });
       requireMutationResult(result, "ok");
       if (editingType?.id === id) cancelEditing();
-      onSaved();
+      onSaved(result, id);
     } catch (removeError) {
       if (outcomeUncertain(removeError)) {
         setUncertain(true);
-        onSaved();
+        onUncertain();
         onError("The outcome is uncertain. Close this dialog and check the room types before trying again.");
       } else onError(apiErrorMessage(removeError, "Could not delete room type."));
     } finally {
