@@ -248,14 +248,14 @@ export function DemoSection({ selectedPlan = null, onClearSelectedPlan }: DemoSe
                         </a>
                       </p>
                       <p className="text-xs text-white/80">
-                        WhatsApp:{' '}
+                        Direct chat:{' '}
                         <a
                           href={siteConfig.whatsappHref}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="cursor-pointer font-medium text-[#8DDED2] underline underline-offset-4 hover:text-white"
                         >
-                          {siteConfig.whatsappDisplayNumber}
+                          WhatsApp
                         </a>
                       </p>
                     </div>
