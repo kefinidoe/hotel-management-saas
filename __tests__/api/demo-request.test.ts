@@ -143,6 +143,21 @@ describe("POST /api/demo-request", () => {
     expect(body.error).not.toContain("RESEND_API_KEY");
   });
 
+  it("rejects oversized request bodies with 413 before parsing or calling the rate limiter", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const req = new Request("https://imarishalodge.test/api/demo-request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...validPayload, message: "x".repeat(20_000) }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(limitAuthRequestMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("treats malformed recipient addresses in env as unconfigured instead of sending invalid Resend payloads", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

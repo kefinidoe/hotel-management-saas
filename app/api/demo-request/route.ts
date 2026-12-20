@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { limitAuthRequest } from "@/lib/auth-rate-limit";
+import { readBoundedText, RequestBodyTooLarge } from "@/lib/bounded-request-body";
 import { isDatabaseConfigured } from "@/lib/db-safety-guard";
 import { getDemoRequestEmailConfig, sendDemoRequestEmail } from "@/lib/transactional-email";
 
@@ -23,8 +24,14 @@ const demoRequestSchema = z.strictObject({
 export async function POST(req: Request) {
   let rawBody: unknown;
   try {
-    rawBody = await req.json();
-  } catch {
+    rawBody = JSON.parse(await readBoundedText(req, 16 * 1024));
+  } catch (error) {
+    if (error instanceof RequestBodyTooLarge) {
+      return NextResponse.json(
+        { error: "Request body is too large." },
+        { status: 413, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     return NextResponse.json(
       { error: "Invalid request payload. Please check the form and try again." },
       { status: 400, headers: { "Cache-Control": "no-store" } }

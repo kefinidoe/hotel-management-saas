@@ -35,7 +35,7 @@ shape; none of the values belong in Git.
 | `NEXTAUTH_URL` | yes | Exact public origin, `https://…`, no trailing slash. The CSRF guard compares against it |
 | `SAAS_ALLOW_REQUEST_HOST_ORIGIN` | **never in production** | Leave unset. It exists for hosted previews whose URL differs from `NEXTAUTH_URL`; setting it makes the guard trust the request's own `Host` as the origin |
 | `SAAS_ENVIRONMENT` | yes | `saas` in production (`local` only for the demo seeder) |
-| `SAAS_DATABASE_IDENTIFIER` | yes | Must match the real database name; the safety guard compares it to `DATABASE_URL` |
+| `SAAS_DATABASE_IDENTIFIER` | yes | For remote Supabase URLs, the exact 20-character lowercase project reference (from `db.<ref>.supabase.co` or `postgres.<ref>`) — **never** `postgres` |
 | `NODE_ENV` | yes | `production` |
 | `SAAS_ALLOW_LOCAL_DEMO_SEED` | **must be unset** | The demo seeder refuses to run without `SAAS_ENVIRONMENT=local` as well |
 | `ALLOW_PUBLIC_REGISTRATION` | `false` (default) | Server-only pilot gate on `POST /api/auth/register`. Keep `false` or unset during the client pilot so only invited staff or operator-provisioned accounts can sign in; set to `true` only when intentionally opening public sign-ups |
@@ -48,6 +48,11 @@ shape; none of the values belong in Git.
 | `SUBSCRIPTION_ADMIN_EMAIL` | yes | Operator inbox for subscription alerts (and fallback for demo leads) |
 | `DEMO_REQUEST_EMAIL` | optional | Dedicated inbox for landing-page Request a Demo leads |
 | `CRON_SECRET` | yes (if cron enabled) | Bearer secret (>= 16 chars) authenticating `/api/cron/subscription-notifications` |
+| `SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED` | `false` (default) | Enable only after verifying the outbox migration and `CRON_SECRET` |
+| `SUBSCRIPTION_EMAIL_ENABLED` | `false` (default) | Requires `SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED=true`, `RESEND_API_KEY`, `SUBSCRIPTION_EMAIL_FROM`, and `SUBSCRIPTION_ADMIN_EMAIL` |
+| `NOTIFICATION_RECEIPTS_ENABLED` | `true` (default) | Set to `false` only for emergency rollback of per-user broadcast read receipts |
+| `FINANCIAL_REVISIONS_ENABLED` | `false` (default) | Keep disabled pending independent all-writer review |
+| `SUBSCRIPTION_PAID_GRACE_DAYS` | `5` (default) | Paid subscription grace period in days (0–14) |
 
 Start-up fails closed when the guard variables are missing or disagree — that is intended, not a bug to
 work around. `scripts/db-safety-guard` refuses to connect when `SAAS_ENVIRONMENT` and the URL disagree.
@@ -112,19 +117,25 @@ deployment is blocked.
 * **PostgreSQL-backed rate limiting:** Auth routes and `POST /api/demo-request` store rate counters in
   `AuthRateLimitBucket` (failing closed with `503` if the store is unavailable). Add edge rate limiting
   in front of `/api/auth/*` and `/api/demo-request` as defense in depth.
-* **Operator action — verify `TRUSTED_IP_HEADER` before enabling it:** `lib/client-ip.ts` deliberately
-  ignores `x-forwarded-for` unless `TRUSTED_IP_HEADER` is set. On a live staging deployment:
-  1. Send a request with a spoofed `x-forwarded-for: 198.51.100.99` and inspect which single-IP header
-     your hosting platform unconditionally overwrites (e.g., `x-real-ip` or a platform-specific header).
-  2. Confirm that sending that header yourself is overwritten (not preserved or appended into a list).
-  3. Set `TRUSTED_IP_HEADER` to that exact header name. If your host cannot guarantee an overwritten
-     single-IP header, leave `TRUSTED_IP_HEADER` unset (account/email limits still apply; per-IP buckets
-     remain disabled rather than trusting spoofed headers).
+* **Operator action — verify `TRUSTED_IP_HEADER` on the live host (Vercel) before enabling it:**
+  `lib/client-ip.ts` ignores `x-forwarded-for` by default and rejects multi-IP lists, ports, zone IDs,
+  and malformed values. When `TRUSTED_IP_HEADER` is unset, account/email buckets remain enforced in
+  PostgreSQL while per-IP buckets are disabled rather than trusting spoofed headers (so attackers cannot
+  rotate `x-forwarded-for` to evade account limits, and NAT users do not share an `unknown` IP bucket).
+  On a live staging deployment on Vercel:
+  1. Send a request containing spoofed `x-forwarded-for: 198.51.100.99`, `x-real-ip: 198.51.100.98`,
+     and `x-vercel-forwarded-for: 198.51.100.97` to a temporary diagnostic echo (or inspect edge logs)
+     and confirm which single-IP header Vercel unconditionally overwrites with your real client IP.
+  2. Confirm that the overwritten header contains exactly one IPv4 or IPv6 address (never a list).
+  3. Set `TRUSTED_IP_HEADER` to that exact lowercase header name only after confirming steps 1–2 on
+     the actual Vercel project/edge chain. Do **not** set `TRUSTED_IP_HEADER=x-forwarded-for` if any
+     proxy appends to it. Also enable Vercel Firewall / edge rate limiting on `/api/auth/*` and
+     `/api/demo-request` as defense in depth.
 * Platform super-admin accounts must not be shared with hotel staff.
 
 ## 5. Domain, TLS, transport
 
-* HTTPS only; redirect HTTP with HSTS (`max-age=31536000; includeSubDomains`).
+* HTTPS only; redirect HTTP with HSTS. `next.config.js` emits `Strict-Transport-Security: max-age=31536000` (add `includeSubDomains` only after confirming every subdomain serves HTTPS).
 * One canonical hostname in `NEXTAUTH_URL`. Extra hostnames (www, an old domain) must 301 to it, or
   writes will be rejected as cross-origin — by design.
 * Security headers at the edge and in `next.config.js`: `X-Content-Type-Options: nosniff`,
@@ -145,27 +156,48 @@ deployment is blocked.
 
 ## 7. Backups and restore
 
-1. Automated daily full backup **plus** point-in-time recovery, stored off the database host, encrypted,
-   with a retention policy agreed with the owner.
-2. Encrypt backups and record their SHA-256 at creation, so a restore can prove it used the right file.
-3. Rehearse a restore into an isolated server at least quarterly:
-   `node scripts/restore-rehearsal.mjs --dump … --expect-sha256 … --base-url postgresql://…/postgres`
-   followed by `npm run db:integrity -- --json`. The rehearsal drops its own scratch database.
-4. Store the rehearsal output under `docs/evidence/restore/`.
-5. Never restore over production without first taking a fresh backup of the current state.
+1. **What to back up:** the full application PostgreSQL database (all 51 tables in `public`, including the
+   3 SQL-only folio tables `FolioAdjustment`, `FolioCorrectionCapacity`, and `FolioFinancialMode`, plus
+   `_prisma_migrations`). **Out of scope of `pg_dump`:** Supabase Storage objects (`hotel-logos` bucket),
+   environment secrets, and Supabase dashboard configuration — export and inventory those separately.
+2. **Primary + off-host copies:** enable Supabase automated daily backups and point-in-time recovery
+   (PITR, paid plan if required). In addition, take off-host encrypted logical backups via
+   `node scripts/backup-db.mjs --keep 60 --out <encrypted-volume-path>` (custom-format `pg_dump`,
+   archive verified, requires `SAAS_ENVIRONMENT=saas` and matching `SAAS_DATABASE_IDENTIFIER`).
+3. **Encryption, checksum & retention:** store off-host dumps in an encrypted volume/bucket outside
+   the database host (e.g. SSE-KMS object storage or age/GPG-encrypted archive; never in Git). Record
+   each archive's SHA-256 digest at creation (`sha256sum <file>` / `Get-FileHash`). Recommended pilot
+   retention: 30–60 daily dumps off-host plus weekly snapshots for 90 days (confirm with owner).
+4. **Restore into an isolated database (never production):**
+   * Inspect TOC first: `node scripts/restore-rehearsal.mjs --dump <path> --toc --json`
+   * Rehearse restore & ledger verification (creates and drops its own scratch database unless `--keep`):
+     `node scripts/restore-rehearsal.mjs --dump <path> --expect-sha256 <sha256> --base-url postgresql://…/postgres --json`
+     (Add `--allow-remote-target` only for a dedicated disposable remote scratch server.)
+   * For a persistent restore into a new empty target (recovery cutover), use
+     `node scripts/restore-db.mjs --file <path> --target "postgresql://…" --confirm-target "user@host:5432/db"`.
+   * Verify integrity in a read-only session: `npm run db:integrity -- --json` (note: `EXPECTED_TABLES`
+     covers the 48 Prisma model tables; verify the 3 SQL-only tables `FolioAdjustment`,
+     `FolioCorrectionCapacity`, and `FolioFinancialMode` separately via `npm run migration:checkpoints`
+     and schema inspection).
+5. **Evidence & safety:** archive TOC, restore-rehearsal JSON, and integrity JSON under
+   `docs/evidence/restore/` (no credentials or row dumps). Never restore over production without taking
+   a fresh backup first.
 
 ## 8. Monitoring and error logging
 
-| What | Where |
-|---|---|
-| Application logs | stdout/stderr, collected by the platform; look for `Failed to write audit log entry`, `Failed to write notification`, `prisma:error` |
-| Failed 5xx responses | edge/platform access logs; the API returns typed errors (`FORBIDDEN`, `UNAUTHORIZED`, `CONFLICT`) rather than stack traces |
-| Database | connection count, slow queries (>1 s), replication lag if any |
-| Availability | GET `/login` (public) every minute; alert on two consecutive failures |
-| Certificate | expiry alert 30 days ahead |
-| Business health | a hotel with zero payments for 7 days while it has checked-in guests is worth a human look |
+| Signal | Check / Source | Alert threshold | Action |
+|---|---|---|---|
+| App & DB health | `GET /api/health` (3 s DB probe; returns `200` ok or `503` degraded) | 2 consecutive non-200 responses | Check Supabase status, pooler URL, and DB connections |
+| Public login page | `GET /login` every 1–5 min | 2 consecutive failures or >5 s latency | Inspect host deployment and edge logs |
+| Error rate (5xx) | Platform/edge logs & stdout (`prisma:error`, `Failed to write audit log entry`, `Failed to write notification`, `RATE_LIMIT_UNAVAILABLE`) | Sustained 5xx spike or repeated `503 RATE_LIMIT_UNAVAILABLE` | Inspect DB availability, pool exhaustion, and latest release |
+| Cron job | `GET /api/cron/subscription-notifications` (`vercel.json`: daily `0 5 * * *` UTC, requires `Authorization: Bearer $CRON_SECRET`) | Non-200 response or missed daily run when outbox enabled | Check `SUBSCRIPTION_SCHEDULER_FAILED`, `CRON_SECRET`, and `EMAIL_CONFIG_INCOMPLETE` |
+| Database health | Supabase dashboard (connection count, pooler saturation, CPU, disk, slow queries >1 s) | >80% pool/CPU or disk threshold | Tune pooler/indexes before adding more pilot hotels |
+| Email delivery | Resend dashboard (bounces, complaints, 4xx rejections) + logs (`Demo request email delivery failed`, `Password reset email dispatch did not confirm acceptance`) | Bounce spike or 4xx auth/domain rejection | Verify custom sender domain (SPF/DKIM/DMARC); do not rely on `resend.dev` in production |
+| TLS certificate | External uptime monitor / host TLS panel | <30 days to expiry | Confirm automated renewal |
+| Business health | Subscription console & payment activity | Checked-in hotel with 0 payments for 7 days | Human follow-up |
 
-Alerts go to a channel the owner reads. Log retention: 30 days minimum, 90 preferred.
+Alerts go to a channel the operator actively monitors. Log retention: 30 days minimum, 90 preferred.
+Run `npm run release:preflight` (and `--connect` once target DB is configured) before cutover; it redacts all secrets.
 
 ## 9. Rollback
 
@@ -187,7 +219,7 @@ Alerts go to a channel the owner reads. Log retention: 30 days minimum, 90 prefe
 |---|---|
 | No secrets in Git | `git log -p -- .env* | grep -i secret` returns nothing; `.env*` is ignored except `.env.example` |
 | Demo seed cannot reach production | `assertLocalDemoSeedTarget` requires `SAAS_ENVIRONMENT=local` + a `hotel_saas_demo_*` database on loopback |
-| Tenant isolation | 33 browser steps and the tenant-isolation test suite; re-run against the release candidate |
+| Tenant isolation | 37 browser workflow steps (`scripts/browser-e2e.mjs`) and the tenant-isolation test suite; re-run against the release candidate |
 | Role enforcement | Every API route checks a role group; `/dashboard` pages re-check server-side |
 | Password storage | bcrypt, cost 10, no plaintext anywhere; the audit log never records passwords |
 | Session fixation | NextAuth JWT with a signed, httpOnly cookie; sign-out clears it |
@@ -219,19 +251,38 @@ Alerts go to a channel the owner reads. Log retention: 30 days minimum, 90 prefe
 The items below require live dashboard, hosting, or database credentials and **cannot** be completed by
 code changes alone:
 
-1. **Supabase Data API check (operator action):**
-   * In the Supabase dashboard (*Project Settings -> Data API / API Settings*), verify whether the
-     Data API is needed. Because this app uses server-side Prisma (and Storage only for hotel logos),
-     disable exposed tables or verify zero tables are accessible with the `anon` key.
-   * After applying `20261220120000_enable_rls_all_tables`, query Supabase REST with the public
-     `anon` key against core tables (`Hotel`, `User`, `Guest`, `Reservation`, `Payment`,
-     `Folio`, `Subscription`, `AuditLog`) and confirm every request is denied (401/403 or empty
-     denied response, zero rows returned or mutated).
-   * Check RLS tradeoff: the migration intentionally ships **no permissive policies** so browser/API
-     roles fail closed. Server-side Prisma continues to work when connected as the table owner /
-     `BYPASSRLS` role (Supabase's default `postgres` role). If you later switch Prisma to a restricted
-     non-owner role without `BYPASSRLS`, you must apply separately reviewed `GRANT`s and RLS policies
-     first — do **not** run `proposals/runtime-role*.sql` on production without explicit review.
+1. **Supabase Data API & RLS check (operator action):**
+   * In Supabase (*Project Settings -> Data API / API Settings*), confirm whether the Data API is
+     needed. Because the app uses server-side Prisma (and Storage only for `hotel-logos`), removing
+     `public` from exposed schemas or disabling the Data API adds defense in depth.
+   * **Prisma connection & role tradeoff:** `20261220120000_enable_rls_all_tables` enables RLS and
+     revokes `PUBLIC`, `anon`, and `authenticated` on all remaining 50 tables (51/51 total with
+     `SubscriptionNotificationOutbox`) with **zero permissive policies**. Server-side Prisma
+     (`DATABASE_URL` transaction pooler port 6543 with `pgbouncer=true`, `DIRECT_URL` direct port 5432
+     for migrations) continues to work only when connected as the **table owner or a `BYPASSRLS` role**
+     (Supabase's default `postgres` role). Note that `scripts/release-preflight.mjs` flags
+     `configured_db_role` as `FAIL` in `NODE_ENV=production` when `DATABASE_URL` uses `postgres` or
+     `supabase_admin`. For the limited pilot, either record an explicit operator waiver keeping
+     `postgres` strictly server-side, or complete a separate reviewed rollout of a non-owner role with
+     explicit `GRANT`s and RLS policies (do **not** run `proposals/runtime-role*.sql` unreviewed on
+     production).
+   * **Repeatable staging verification (all 51 tables, never prints keys):**
+     ```bash
+     export SUPABASE_URL="https://<staging-ref>.supabase.co"
+     export SUPABASE_ANON_KEY="<staging-anon-key>"
+     node scripts/verify-supabase-anon-lockdown.mjs --json
+     ```
+     Performs non-destructive `GET`, `PATCH`, and `DELETE` probes against all 51 migrated tables
+     (using real key columns for tables without `id`) and exits `0` only if every request returns
+     `401`/`403` or `404 (PGRST106)`. On an isolated staging project only, optionally add
+     `--probe-insert --confirm-staging` to verify anonymous `POST {}` is denied.
+   * **Spot-check with curl (without printing the key):**
+     ```bash
+     curl -sS -o /dev/null -w "%{http_code}\n" \
+       -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+       "$SUPABASE_URL/rest/v1/Hotel?select=id&limit=1"
+     # Expected: 401 or 403 (or 404 when public schema is not exposed)
+     ```
 2. **Backups & restore drill (operator action / paid plan if required):**
    * Confirm daily automated backups and point-in-time recovery (PITR) are enabled in Supabase (PITR
      and longer retention require a paid Supabase plan).
