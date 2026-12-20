@@ -377,10 +377,10 @@ export const revenueBars7d: RevenueBarPoint[] = [
 ];
 
 export const staffMembers = [
-  { name: 'Beatrice Njoroge', email: 'beatrice@savannahcrest.co.ke', role: 'Hotel Owner', dept: 'Management', status: 'Active' },
-  { name: 'Kelvin Mwangi', email: 'kelvin@savannahcrest.co.ke', role: 'Receptionist', dept: 'Front Desk', status: 'Active' },
-  { name: 'Mercy Akinyi', email: 'mercy@savannahcrest.co.ke', role: 'Housekeeper', dept: 'Housekeeping', status: 'Active' },
-  { name: 'Brian Kiprop', email: 'brian@savannahcrest.co.ke', role: 'Cashier', dept: 'Restaurant POS', status: 'Active' },
+  { name: 'Beatrice Njoroge', email: 'beatrice@demohotel.co.ke', role: 'Hotel Owner', dept: 'Management', status: 'Active' },
+  { name: 'Kelvin Mwangi', email: 'kelvin@demohotel.co.ke', role: 'Receptionist', dept: 'Front Desk', status: 'Active' },
+  { name: 'Mercy Akinyi', email: 'mercy@demohotel.co.ke', role: 'Housekeeper', dept: 'Housekeeping', status: 'Active' },
+  { name: 'Brian Kiprop', email: 'brian@demohotel.co.ke', role: 'Cashier', dept: 'Restaurant POS', status: 'Active' },
 ];
 
 export const auditEntries = [

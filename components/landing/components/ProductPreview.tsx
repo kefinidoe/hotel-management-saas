@@ -299,7 +299,7 @@ export function ProductPreview() {
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/15 text-[#D7BA83]">
                 <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
-              <span className="text-xs font-bold tracking-tight">SAVANNAH CREST · WORKSPACE</span>
+              <span className="text-xs font-bold tracking-tight">DEMO HOTEL · WORKSPACE</span>
             </div>
             <button
               type="button"
@@ -353,7 +353,7 @@ export function ProductPreview() {
                 </div>
                 <div className="min-w-0">
                   <div className="truncate text-xs font-bold tracking-tight text-white">
-                    SAVANNAH CREST
+                    DEMO HOTEL
                   </div>
                   <div className="text-[9px] font-semibold tracking-widest text-white/55 uppercase">
                     Hotel Workspace
@@ -509,12 +509,12 @@ export function ProductPreview() {
                 <div className="flex items-center gap-2 border-l border-[#EAE6DD] pl-3">
                   <div className="hidden text-right sm:block">
                     <div className="text-xs font-bold leading-tight text-[#0D0444]">
-                      Savannah Crest
+                      DEMO Hotel
                     </div>
                     <div className="text-[10px] text-[#64748B]">Hotel Owner</div>
                   </div>
                   <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D0444] text-xs font-bold text-[#D7BA83]">
-                    SC
+                    DH
                   </div>
                 </div>
               </div>
