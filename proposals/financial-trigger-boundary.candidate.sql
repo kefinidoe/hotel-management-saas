@@ -19,6 +19,16 @@ GRANT SELECT, INSERT, UPDATE ON public."FolioFinancialMode", public."FolioCorrec
 -- The capacity function locks its source item with SELECT FOR UPDATE.
 GRANT SELECT, UPDATE ON public."FolioItem" TO hms_financial_trigger_owner;
 REVOKE SELECT, INSERT, UPDATE ON public."FolioFinancialMode", public."FolioCorrectionCapacity" FROM hotel_saas_runtime;
+DROP POLICY IF EXISTS "FolioFinancialMode_runtime" ON public."FolioFinancialMode";
+DROP POLICY IF EXISTS "FolioCorrectionCapacity_runtime" ON public."FolioCorrectionCapacity";
+CREATE POLICY "FolioFinancialMode_trigger_owner" ON public."FolioFinancialMode"
+  TO hms_financial_trigger_owner USING (true) WITH CHECK (true);
+CREATE POLICY "FolioCorrectionCapacity_trigger_owner" ON public."FolioCorrectionCapacity"
+  TO hms_financial_trigger_owner USING (true) WITH CHECK (true);
+CREATE POLICY "FolioItem_trigger_owner_select" ON public."FolioItem"
+  FOR SELECT TO hms_financial_trigger_owner USING (true);
+CREATE POLICY "FolioItem_trigger_owner_update" ON public."FolioItem"
+  FOR UPDATE TO hms_financial_trigger_owner USING (true) WITH CHECK (true);
 DO $verify_runtime$
 BEGIN
   IF pg_has_role('hotel_saas_runtime', 'hms_financial_trigger_owner', 'MEMBER') OR
