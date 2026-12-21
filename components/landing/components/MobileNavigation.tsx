@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { X } from 'lucide-react';
 import { siteConfig } from '../config/site';
 import { navLinks } from '../data/imarishaContent';
@@ -65,6 +66,13 @@ export function MobileNavigation({ isOpen, onClose, onOpenSignInModal }: MobileN
           </div>
 
           <nav aria-label="Mobile section links" className="mt-6 flex flex-col gap-1.5">
+            <Link
+              href="/guide"
+              onClick={onClose}
+              className="rounded-lg px-3 py-2.5 text-sm font-semibold text-[#116E68] transition-colors hover:bg-[#E7F2EF]"
+            >
+              User Guide
+            </Link>
             {navLinks.map((item) => (
               <a
                 key={item.href}

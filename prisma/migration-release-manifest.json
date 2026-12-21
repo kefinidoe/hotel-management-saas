@@ -194,6 +194,10 @@
     {
       "name": "20261213120000_add_notification_receipts",
       "sha256": "8dd1ff8c72da9bdc7eeb8756b50c92f5809779a955535ee30f31de2c40de79a5"
+    },
+    {
+      "name": "20261220120000_enable_rls_all_tables",
+      "sha256": "8dab6e3bd63352163239690b3fafeed3ae8a7d0756abec69d15abfae57b5edb7"
     }
   ]
 }

@@ -26,12 +26,52 @@ afterEach(() => {
 });
 
 describe("database-backed authentication routes in offline preview", () => {
-  it("returns 503 for registration without loading Prisma", async () => {
+  it("rejects cross-origin registration requests before loading Prisma", async () => {
+    vi.stubEnv("ALLOW_PUBLIC_REGISTRATION", "true");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+    const { POST } = await import("../../app/api/auth/register/route");
+    const response = await POST(new Request("http://localhost:3000/api/auth/register", {
+      method: "POST",
+      headers: { origin: "https://evil.example.invalid", "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Cross Origin",
+        email: "cross@example.invalid",
+        password: "NotARealPassword123!",
+      }),
+    }));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "CSRF_ORIGIN_INVALID" });
+    expect(prismaModuleLoaded).not.toHaveBeenCalled();
+  });
+
+  it("disables public registration by default without loading Prisma", async () => {
+    vi.stubEnv("ALLOW_PUBLIC_REGISTRATION", "");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+    const { POST } = await import("../../app/api/auth/register/route");
+    const response = await POST(new Request("http://localhost:3000/api/auth/register", {
+      method: "POST",
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Pilot User",
+        email: "pilot@example.invalid",
+        password: "NotARealPassword123!",
+      }),
+    }));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "REGISTRATION_DISABLED" });
+    expect(prismaModuleLoaded).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 for registration without loading Prisma when enabled", async () => {
+    vi.stubEnv("ALLOW_PUBLIC_REGISTRATION", "true");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
     vi.stubEnv("DATABASE_URL", "");
     const { POST } = await import("../../app/api/auth/register/route");
     const response = await POST(new Request("http://localhost:3000/api/auth/register", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { origin: "http://localhost:3000", "content-type": "application/json" },
       body: JSON.stringify({
         name: "Offline Test",
         email: "offline@example.invalid",

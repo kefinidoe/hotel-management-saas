@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readBoundedText, RequestBodyTooLarge } from "@/lib/bounded-request-body";
 import { readMutationBody, INVALID_JSON } from "@/lib/staff-settings-validation";
 import { POST as register } from "@/app/api/auth/register/route";
 
-function streamed(chunks: Uint8Array[]) {
+function streamed(chunks: Uint8Array[], headers: Record<string, string> = {}) {
   return new Request("http://localhost/api/auth/register", {
     method: "POST",
+    headers,
     // Node fetch requires duplex for a streaming request body.
     duplex: "half",
     body: new ReadableStream({ start(controller) { for (const chunk of chunks) controller.enqueue(chunk); controller.close(); } }),
@@ -23,8 +24,13 @@ describe("bounded request bodies", () => {
     await expect(readBoundedText(streamed([new Uint8Array([255])]), 10)).rejects.toThrow();
     expect(await readMutationBody(streamed([encode("x".repeat(65537))]))).toBe(INVALID_JSON);
   });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it("rejects oversized registration streams without relying on content length", async () => {
-    const response = await register(streamed([encode("{"), encode("a".repeat(16384)), encode("}")]));
+    vi.stubEnv("ALLOW_PUBLIC_REGISTRATION", "true");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost");
+    const response = await register(streamed([encode("{"), encode("a".repeat(16384)), encode("}")], { origin: "http://localhost" }));
     expect(response.status).toBe(413);
   });
 });

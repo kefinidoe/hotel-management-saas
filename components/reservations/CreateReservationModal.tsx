@@ -566,14 +566,21 @@ export default function CreateReservationModal({
                     title={usable ? undefined : notBookableReason(r.status)}
                     onClick={() => setRoomId(r.id)}
                     className={[
-                      "flex items-center justify-between gap-2 rounded-control border px-2.5 py-2 text-left",
+                      "flex items-start justify-between gap-2 rounded-control border px-2.5 py-2 text-left",
                       chosen ? "border-primary-500 ring-1 ring-primary-500" : "border-border",
                       usable ? "hover:border-primary-300" : "opacity-60 cursor-not-allowed",
                     ].join(" ")}
                   >
-                    <span className="text-sm font-medium">Room {r.number}</span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium whitespace-nowrap">Room {r.number}</span>
+                      {r.roomTypeName && (
+                        <span className="block text-xs text-text-muted truncate" title={r.roomTypeName}>
+                          {r.roomTypeName}
+                        </span>
+                      )}
+                    </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] font-medium ${roomStatusClasses(r.status)}`}
+                      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] font-medium ${roomStatusClasses(r.status)}`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${roomStatusDotClasses(r.status)}`} />
                       {ROOM_STATUS_LABELS[r.status]}
@@ -601,6 +608,9 @@ export default function CreateReservationModal({
               <select id="modular-meal-plan" data-testid="modular-meal-plan" value={modularMealPlan} onChange={(e) => setModularMealPlan(e.target.value as UniversalMealPlan)} className={inputClass()}>
                 {modularMeals.filter((plan) => plan.isActive).map((plan) => <option key={plan.mealPlan} value={plan.mealPlan}>{UNIVERSAL_MEAL_PLAN_LABELS[plan.mealPlan]} (+{money(Number(plan.adultSurcharge), currency)}/adult, +{money(Number(plan.childSurcharge), currency)}/child per night)</option>)}
               </select>
+              <p className="text-xs text-text-muted mt-1">
+                Modular pricing replaces occupancy tiers with room type base rates, guest counts, and this meal plan. To use both Occupancy and Meal plans, turn off Meal Pricing and configure meal plans in Settings → Pricing &amp; Rates.
+              </p>
             </div>
           ) : roomBasedPricing ? (
             <div>
@@ -644,6 +654,11 @@ export default function CreateReservationModal({
                     </option>
                   ))}
                 </select>
+                {mealPlans.length === 0 && (
+                  <p className="text-xs text-text-muted mt-1">
+                    No meal plans active. Enable Meal plans in Settings → Pricing &amp; Rates.
+                  </p>
+                )}
               </div>
             </div>
           ) : (

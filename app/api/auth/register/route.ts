@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { passwordProblem } from "@/lib/password";
 import { readBoundedText, RequestBodyTooLarge } from "@/lib/bounded-request-body";
 import { isDatabaseConfigured } from "@/lib/db-safety-guard";
+import { isSameOriginRequest } from "@/lib/request-origin";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -15,7 +16,28 @@ function isUniqueConstraintViolation(error: unknown): boolean {
   );
 }
 
+function isPublicRegistrationEnabled(): boolean {
+  return process.env.ALLOW_PUBLIC_REGISTRATION?.trim().toLowerCase() === "true";
+}
+
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json(
+      { error: "CSRF_ORIGIN_INVALID", message: "Cross-origin request rejected." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (!isPublicRegistrationEnabled()) {
+    return NextResponse.json(
+      {
+        error: "REGISTRATION_DISABLED",
+        message: "Public registration is currently disabled. Request a demo or accept your staff invitation to get started.",
+      },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   let body: any;
   try {
     body = JSON.parse(await readBoundedText(req, 16 * 1024));

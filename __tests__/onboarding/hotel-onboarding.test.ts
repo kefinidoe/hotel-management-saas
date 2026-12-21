@@ -336,10 +336,15 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
   });
 
   describe("1. User Registration (POST /api/auth/register)", () => {
+    beforeEach(() => {
+      vi.stubEnv("ALLOW_PUBLIC_REGISTRATION", "true");
+      vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+    });
+
     it("successfully creates a new user with hashed password", async () => {
       const req = new Request("http://localhost:3000/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { origin: "http://localhost:3000", "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Bob Builder",
           email: "bob@example.com",
@@ -363,7 +368,7 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
     it("rejects duplicate email with 409 Conflict", async () => {
       const req = new Request("http://localhost:3000/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { origin: "http://localhost:3000", "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Alice Clone",
           email: "ALICE@EXAMPLE.COM", // case insensitive check
@@ -381,7 +386,7 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
       forceRegistrationUniqueConflict = true;
       const req = new Request("http://localhost:3000/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { origin: "http://localhost:3000", "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Bob Builder",
           email: "bob@example.com",
@@ -398,7 +403,7 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
       vi.stubEnv("DATABASE_URL", "");
       const req = new Request("http://localhost:3000/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { origin: "http://localhost:3000", "Content-Type": "application/json" },
         body: JSON.stringify({ name: "Offline User", email: "offline@example.com", password: "SecurePassword123!" }),
       });
 
@@ -411,7 +416,7 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
     it("rejects invalid input (short password, invalid email, missing name)", async () => {
       const reqShortPw = new Request("http://localhost:3000/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { origin: "http://localhost:3000", "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Short Pw",
           email: "short@example.com",
@@ -423,7 +428,7 @@ describe("Phase 5: User Registration & Hotel Onboarding", () => {
 
       const reqBadEmail = new Request("http://localhost:3000/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { origin: "http://localhost:3000", "Content-Type": "application/json" },
         body: JSON.stringify({
           name: "Bad Email",
           email: "not-an-email",

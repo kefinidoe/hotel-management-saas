@@ -17,7 +17,7 @@ npx prisma migrate deploy
 # Verify the socket and TCP addresses resolve to the same freshly initialized cluster.
 [[ $("$pg/psql" -d "$DATABASE_URL" -Atc 'SHOW data_directory') == "$root/pgdata" ]]
 # Explicit environment; no ambient connection or email provider secrets reach the app.
-env -i PATH="$PATH" HOME="$HOME" NODE_ENV=production DATABASE_URL="$DATABASE_URL" DIRECT_URL="$DIRECT_URL" SAAS_ENVIRONMENT=saas SAAS_DATABASE_IDENTIFIER=hotel_saas_test_browser_journey NEXTAUTH_URL="$NEXTAUTH_URL" NEXTAUTH_SECRET="$NEXTAUTH_SECRET" NEXT_TELEMETRY_DISABLED=1 SUBSCRIPTION_EMAIL_ENABLED=false SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED=false npm start -- -H 127.0.0.1 -p 3199 > "$root/browser-app.log" 2>&1 &
+env -i PATH="$PATH" HOME="$HOME" NODE_ENV=production DATABASE_URL="$DATABASE_URL" DIRECT_URL="$DIRECT_URL" SAAS_ENVIRONMENT=saas SAAS_DATABASE_IDENTIFIER=hotel_saas_test_browser_journey NEXTAUTH_URL="$NEXTAUTH_URL" NEXTAUTH_SECRET="$NEXTAUTH_SECRET" NEXT_TELEMETRY_DISABLED=1 SUBSCRIPTION_EMAIL_ENABLED=false SUBSCRIPTION_NOTIFICATION_OUTBOX_ENABLED=false ALLOW_PUBLIC_REGISTRATION=true npm start -- -H 127.0.0.1 -p 3199 > "$root/browser-app.log" 2>&1 &
 app_pid=$!
 cleanup() { kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; }
 trap cleanup EXIT

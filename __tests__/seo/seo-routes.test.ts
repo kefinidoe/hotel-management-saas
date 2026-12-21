@@ -79,7 +79,7 @@ describe("SEO utilities, robots, sitemap, and root metadata", () => {
     expect(metadata.metadataBase?.toString()).toBe("https://pms.imarishalodge.test/");
     expect(metadata.openGraph).toMatchObject({
       type: "website",
-      siteName: "Imarisha Lodge",
+      siteName: "Imarisha Lodge System",
       url: "/",
     });
     expect(metadata.twitter).toMatchObject({

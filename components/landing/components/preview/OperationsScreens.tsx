@@ -59,10 +59,10 @@ export function DashboardView({
             Property Workspace Overview
           </p>
           <h3 className="mt-1 font-sans text-lg font-bold tracking-tight text-white sm:text-xl">
-            Overview — Savannah Crest Lodge
+            Overview — DEMO Hotel
           </h3>
           <p className="mt-0.5 text-xs text-white/70">
-            Active workspace: <span className="font-mono text-white">@savannah-crest</span> · Africa/Nairobi
+            Active workspace: <span className="font-mono text-white">@demo-hotel</span> · Africa/Nairobi
           </p>
         </div>
 

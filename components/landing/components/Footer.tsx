@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { siteConfig } from '../config/site';
 import { navLinks } from '../data/imarishaContent';
 import { BrandLogo } from './Navbar';
@@ -42,6 +43,14 @@ export function Footer({ onOpenSignInModal }: FooterProps) {
                 >
                   Reports
                 </a>
+              </li>
+              <li>
+                <Link
+                  href="/guide"
+                  className="cursor-pointer font-medium text-[#116E68] transition-colors hover:text-[#0E5954]"
+                >
+                  User Guide
+                </Link>
               </li>
             </ul>
           </div>
@@ -125,7 +134,7 @@ export function Footer({ onOpenSignInModal }: FooterProps) {
         </div>
 
         <div className="mt-12 flex flex-col gap-3 border-t border-[#DCD7CC] pt-6 text-xs text-[#556375] sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; {currentYear} Imarisha Lodge. All rights reserved.</p>
+          <p>&copy; {currentYear} Imarisha Lodge System. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <p>
               Built for independent hotels, boutique properties, resorts, lodges, and guest houses.

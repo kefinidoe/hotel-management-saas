@@ -70,7 +70,7 @@ export function ReportsPreview() {
             </h2>
           </div>
           <p className="max-w-md text-sm leading-relaxed text-[#556375]">
-            Imarisha Lodge provides visual summaries and operational reports scoped to your hotel’s
+            Imarisha Lodge System provides visual summaries and operational reports scoped to your hotel’s
             own recorded data and staff permissions.
           </p>
         </div>

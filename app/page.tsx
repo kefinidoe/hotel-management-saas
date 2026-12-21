@@ -4,7 +4,7 @@ import { PRODUCT_NAME } from "@/lib/brand";
 
 const HOME_TITLE = `${PRODUCT_NAME} – Hotel & Lodge Management Software`;
 const HOME_DESCRIPTION =
-  "Manage hotel reservations, front desk folios, housekeeping, restaurant POS, and inventory in one platform. Request a live demo with Imarisha Lodge.";
+  "Manage hotel reservations, front desk folios, housekeeping, restaurant POS, and inventory in one platform. Request a live demo with Imarisha Lodge System.";
 
 export const metadata: Metadata = {
   title: HOME_TITLE,

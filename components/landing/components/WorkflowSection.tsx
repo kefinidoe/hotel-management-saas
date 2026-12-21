@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { ArrowRight, BookOpen } from 'lucide-react';
 import { workflowSteps } from '../data/imarishaContent';
 
 export function WorkflowSection() {
@@ -22,7 +24,7 @@ export function WorkflowSection() {
             </h2>
           </div>
           <p className="max-w-md text-sm leading-relaxed text-[#556375]">
-            Four clear steps to bring your property, staff, and daily workflows into Imarisha Lodge.
+            Four clear steps to bring your property, staff, and daily workflows into Imarisha Lodge System.
           </p>
         </div>
 
@@ -54,6 +56,29 @@ export function WorkflowSection() {
             </li>
           ))}
         </ol>
+
+        <div className="mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#C6DCD7] bg-[#FAF8F4] px-6 py-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#14263D] text-[#D7BA83]">
+              <BookOpen className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-[#14263D]">
+                Want the step-by-step operations manual?
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#556375]">
+                Search role-by-role checklists, Pricing &amp; Rates setup, walk-ins, folios, and troubleshooting tips.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/guide"
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full bg-[#116E68] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0E5954]"
+          >
+            Open User Guide
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </section>
   );

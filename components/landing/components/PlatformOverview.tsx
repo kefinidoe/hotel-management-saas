@@ -45,7 +45,7 @@ export function PlatformOverview() {
           </h2>
           <p className="mt-3 text-base leading-relaxed text-white/75">
             Rather than keeping reservations, housekeeping, dining orders, and financial records in
-            disconnected tools, Imarisha Lodge structures every department under one property
+            disconnected tools, Imarisha Lodge System structures every department under one property
             workspace.
           </p>
         </div>

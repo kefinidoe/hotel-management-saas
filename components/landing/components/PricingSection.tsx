@@ -211,7 +211,7 @@ export function PricingSection({ onSelectBand }: PricingSectionProps = {}) {
           <div className="mt-5 border-t border-[#DCD7CC] pt-4 text-xs leading-relaxed text-[#556375]">
             <span className="font-semibold text-[#14263D]">Commercial notice:</span>{' '}
             {pricingConfig.approvalNotice} Subscription band selection and 30-day trial setup are
-            handled inside the Imarisha Lodge onboarding and subscription workflow. Hotels may record
+            handled inside the Imarisha Lodge System onboarding and subscription workflow. Hotels may record
             daily operations in their local currency while subscriptions are billed in KES or USD.
           </div>
         </div>

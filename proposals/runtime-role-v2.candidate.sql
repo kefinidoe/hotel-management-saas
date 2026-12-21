@@ -75,6 +75,114 @@ GRANT SELECT, INSERT ON TABLE public."AuditLog" TO hotel_saas_runtime;
 -- WARNING: direct access can forge records or exhaust capacity; not deployable.
 GRANT SELECT, INSERT ON TABLE public."FolioAdjustment" TO hotel_saas_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE public."FolioFinancialMode", public."FolioCorrectionCapacity" TO hotel_saas_runtime;
+
+-- Shared runtime role policies matching the explicit grants above.
+-- These do NOT grant access to PUBLIC, anon, or authenticated and are NOT
+-- a database-level tenant isolation boundary.
+CREATE POLICY "Hotel_runtime" ON public."Hotel"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Subscription_runtime" ON public."Subscription"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "SubscriptionInvoice_runtime" ON public."SubscriptionInvoice"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "HotelMembership_runtime" ON public."HotelMembership"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "User_runtime" ON public."User"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "HotelMealPricing_runtime" ON public."HotelMealPricing"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "MealPlanRate_runtime" ON public."MealPlanRate"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "OccupancyRateRule_runtime" ON public."OccupancyRateRule"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "RoomType_runtime" ON public."RoomType"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Room_runtime" ON public."Room"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Guest_runtime" ON public."Guest"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Reservation_runtime" ON public."Reservation"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "ReservationRoom_runtime" ON public."ReservationRoom"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Folio_runtime" ON public."Folio"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "FolioItem_runtime" ON public."FolioItem"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "PaymentMethod_runtime" ON public."PaymentMethod"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Payment_runtime" ON public."Payment"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "HousekeepingTask_runtime" ON public."HousekeepingTask"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "MaintenanceTicket_runtime" ON public."MaintenanceTicket"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "MenuCategory_runtime" ON public."MenuCategory"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "MenuItem_runtime" ON public."MenuItem"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Order_runtime" ON public."Order"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "OrderItem_runtime" ON public."OrderItem"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "InventoryRequest_runtime" ON public."InventoryRequest"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "InventoryItem_runtime" ON public."InventoryItem"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Recipe_runtime" ON public."Recipe"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "RecipeIngredient_runtime" ON public."RecipeIngredient"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "StockMovement_runtime" ON public."StockMovement"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Purchase_runtime" ON public."Purchase"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Wastage_runtime" ON public."Wastage"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Expense_runtime" ON public."Expense"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "Notification_runtime" ON public."Notification"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "NotificationReceipt_runtime" ON public."NotificationReceipt"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "OccupancyType_runtime" ON public."OccupancyType"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "RoomTypeOccupancy_runtime" ON public."RoomTypeOccupancy"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "MealPlanConfig_runtime" ON public."MealPlanConfig"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "MealPlanRoomType_runtime" ON public."MealPlanRoomType"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "RateAdjustment_runtime" ON public."RateAdjustment"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "ExtraBedRule_runtime" ON public."ExtraBedRule"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "ChildPricingRule_runtime" ON public."ChildPricingRule"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "TaxRule_runtime" ON public."TaxRule"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "HotelPricingSettings_runtime" ON public."HotelPricingSettings"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "ReservationPriceSnapshot_runtime" ON public."ReservationPriceSnapshot"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "ReservationPriceChange_runtime" ON public."ReservationPriceChange"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "ReservationExtension_runtime" ON public."ReservationExtension"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "AuthRateLimitBucket_runtime" ON public."AuthRateLimitBucket"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "AuditLog_runtime_select" ON public."AuditLog"
+  FOR SELECT TO hotel_saas_runtime USING (true);
+CREATE POLICY "AuditLog_runtime_insert" ON public."AuditLog"
+  FOR INSERT TO hotel_saas_runtime WITH CHECK (true);
+CREATE POLICY "FolioAdjustment_runtime_select" ON public."FolioAdjustment"
+  FOR SELECT TO hotel_saas_runtime USING (true);
+CREATE POLICY "FolioAdjustment_runtime_insert" ON public."FolioAdjustment"
+  FOR INSERT TO hotel_saas_runtime WITH CHECK (true);
+CREATE POLICY "FolioFinancialMode_runtime" ON public."FolioFinancialMode"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
+CREATE POLICY "FolioCorrectionCapacity_runtime" ON public."FolioCorrectionCapacity"
+  TO hotel_saas_runtime USING (true) WITH CHECK (true);
 -- The startup gate needs only these columns; the ledger remains non-writable.
 GRANT SELECT (migration_name, checksum, finished_at, rolled_back_at)
   ON TABLE public."_prisma_migrations" TO hotel_saas_runtime;

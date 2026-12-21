@@ -50,11 +50,40 @@ export default function MaintenanceClient({
   staff: Staff[];
 }) {
   const router = useRouter();
+  const [tickets, setTickets] = useState<Ticket[]>(initialTickets);
   const [error, setError] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [selected, setSelected] = useState<Ticket | null>(null);
 
-  function refresh() {
+  useEffect(() => { setTickets(initialTickets); }, [initialTickets]);
+
+  function applyConfirmedTicket(raw?: unknown) {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const t = raw as Record<string, unknown>;
+      if (typeof t.id === "string" && typeof t.title === "string" && typeof t.status === "string") {
+        const roomId = typeof t.roomId === "string" ? t.roomId : null;
+        const confirmed: Ticket = {
+          id: t.id,
+          title: t.title,
+          description: typeof t.description === "string" ? t.description : null,
+          priority: typeof t.priority === "string" ? t.priority : "normal",
+          status: t.status,
+          cost: t.cost !== undefined && t.cost !== null ? Number(t.cost) : null,
+          roomId,
+          roomLinkInvalid: t.roomLinkInvalid === true,
+          roomNumber: typeof t.roomNumber === "string"
+            ? t.roomNumber
+            : roomId ? rooms.find((r) => r.id === roomId)?.number ?? null : null,
+          assigneeId: typeof t.assigneeId === "string" ? t.assigneeId : null,
+          assigneeUnavailable: t.assigneeUnavailable === true,
+          assigneeName: typeof t.assigneeName === "string"
+            ? t.assigneeName
+            : typeof t.assigneeId === "string" ? staff.find((s) => s.id === t.assigneeId)?.name ?? null : null,
+          updatedAt: typeof t.updatedAt === "string" ? t.updatedAt : new Date().toISOString(),
+        };
+        setTickets((prev) => [confirmed, ...prev.filter((item) => item.id !== confirmed.id)]);
+      }
+    }
     router.refresh();
   }
 
@@ -78,7 +107,7 @@ export default function MaintenanceClient({
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {COLUMNS.map((col) => {
-          const items = initialTickets.filter((t) => t.status === col.key);
+          const items = tickets.filter((t) => t.status === col.key);
           return (
             <div key={col.key} className="rounded-2xl border border-border bg-white/50 p-3 sm:p-4">
               <h2 className="mb-4 flex items-center justify-between gap-2 border-b border-border pb-3 text-sm"><span>{col.label}</span><span className="rounded-full bg-white px-2.5 py-1 text-xs text-text-secondary shadow-sm">{items.length}</span></h2>
@@ -104,7 +133,7 @@ export default function MaintenanceClient({
           activeTenantId={activeTenantId}
           activeUserId={activeUserId}
           onClose={() => setNewOpen(false)}
-          onCreated={refresh}
+          onCreated={applyConfirmedTicket}
           onError={setError}
         />
       )}
@@ -116,7 +145,7 @@ export default function MaintenanceClient({
           activeTenantId={activeTenantId}
           activeUserId={activeUserId}
           onClose={() => setSelected(null)}
-          onSaved={refresh}
+          onSaved={applyConfirmedTicket}
           onError={setError}
         />
       )}
@@ -152,7 +181,7 @@ function NewTicketModal({
   activeTenantId: string;
   activeUserId: string;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (raw?: unknown) => void;
   onError: (e: string | null) => void;
 }) {
   const [title, setTitle] = useState("");
@@ -192,7 +221,7 @@ function NewTicketModal({
       if (!ticket || typeof ticket !== "object" || typeof (ticket as { id?: unknown }).id !== "string") throw new Error("Invalid ticket response.");
       try { sessionStorage.removeItem(maintenanceRecoveryKey); if (sessionStorage.getItem(maintenanceRecoveryKey) !== null) throw new Error(); setAttempt(null); }
       catch { setLocalError("The ticket was recorded, but its recovery record could not be cleared. Retry the same request; do not create another."); onCreated(); return; }
-      onCreated(); onClose();
+      onCreated(ticket); onClose();
     } catch (error) {
       const rejected = !existing && error instanceof ApiRequestError && [400, 401, 403, 404, 422].includes(error.status ?? 0);
       if (rejected) {
@@ -291,7 +320,7 @@ function TicketDetailModal({
   activeTenantId: string;
   activeUserId: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (raw?: unknown) => void;
   onError: (e: string | null) => void;
 }) {
   const [status, setStatus] = useState(ticket.status);
@@ -332,7 +361,7 @@ function TicketDetailModal({
       if (!result || typeof result !== "object" || (result as { id?: unknown }).id !== current.ticketId) throw new Error("Invalid ticket response.");
       try { sessionStorage.removeItem(updateRecoveryKey); if (sessionStorage.getItem(updateRecoveryKey) !== null) throw new Error(); setAttempt(null); }
       catch { setLocalError("The update was confirmed but its recovery record could not be cleared. Retry the same update."); onSaved(); return; }
-      onSaved(); onClose();
+      onSaved(result); onClose();
     } catch (error) {
       const rejected = !existing && error instanceof ApiRequestError && [400, 401, 403, 404, 422].includes(error.status ?? 0);
       if (rejected) {

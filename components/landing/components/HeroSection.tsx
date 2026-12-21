@@ -80,9 +80,9 @@ export function HeroSection() {
           </p>
         </div>
 
-        {/* Live Interactive Imarisha Lodge Software Window */}
+        {/* Live Interactive Imarisha Lodge System Software Window */}
         <div className="lp-fade-up-delayed mt-7 sm:mt-8">
-          <h2 className="sr-only">Interactive Imarisha Lodge Software Preview</h2>
+          <h2 className="sr-only">Interactive Imarisha Lodge System Preview</h2>
           <ProductPreview />
         </div>
       </div>

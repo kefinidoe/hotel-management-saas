@@ -145,10 +145,19 @@ async function newSession(label) {
   await page.setViewport({ width: 1440, height: 1000 });
   page.setDefaultTimeout(20_000);
   page.on("pageerror", (error) => log(color(33, `  [pageerror:${label}] ${String(error.message).slice(0, 160)}`)));
+  page.on("requestfailed", (request) => {
+    const reason = request.failure()?.errorText || "unknown";
+    if (reason === "net::ERR_ABORTED") return;
+    log(color(33, `  [reqfail:${label}] ${request.method()} ${request.url().replace(BASE, "")} ${reason}`));
+  });
   page.on("response", async (response) => {
-    if (!response.url().includes("/api/") || response.status() < 400) return;
-    const body = await response.text().catch(() => "");
-    log(color(33, `  [api ${response.status()}:${label}] ${response.url().replace(BASE, "")} ${body.slice(0, 160)}`));
+    if (response.status() < 400) return;
+    if (response.url().includes("/api/")) {
+      const body = await response.text().catch(() => "");
+      log(color(33, `  [api ${response.status()}:${label}] ${response.url().replace(BASE, "")} ${body.slice(0, 160)}`));
+      return;
+    }
+    log(color(33, `  [http ${response.status()}:${label}] ${response.url().replace(BASE, "")}`));
   });
   return { label, page, browser: instance };
 }

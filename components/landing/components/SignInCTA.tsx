@@ -60,7 +60,7 @@ export function SignInCTA({
       <a
         href={signInHref}
         onClick={onClick}
-        aria-label="Sign In to Imarisha Lodge for existing customers and staff"
+        aria-label="Sign In to Imarisha Lodge System for existing customers and staff"
         className={`${outerClasses} ${className}`.trim()}
       >
         {content}
@@ -75,7 +75,7 @@ export function SignInCTA({
         onClick?.();
         onOpenModal?.();
       }}
-      aria-label="Sign In to Imarisha Lodge for existing customers and staff"
+      aria-label="Sign In to Imarisha Lodge System for existing customers and staff"
       className={`${outerClasses} ${className}`.trim()}
     >
       {content}

@@ -26,7 +26,7 @@ export function FAQSection() {
           >
             Clear answers about{' '}
             <em className="font-display italic font-medium text-[#116E68]">
-              Imarisha Lodge’s scope and workflow.
+              Imarisha Lodge System’s scope and workflow.
             </em>
           </h2>
         </div>

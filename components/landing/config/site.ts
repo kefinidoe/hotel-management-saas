@@ -1,6 +1,6 @@
 /**
- * Centralized configuration connecting the Imarisha Lodge landing page
- * directly to the live Imarisha Lodge SaaS routes (/login, /register,
+ * Centralized configuration connecting the Imarisha Lodge System landing page
+ * directly to the live Imarisha Lodge System SaaS routes (/login, /register,
  * /onboarding, /dashboard, /privacy, /terms) and optional enquiry channels.
  */
 
@@ -55,7 +55,7 @@ const salesUrl = normalizeUrlOrPath(process.env.NEXT_PUBLIC_SALES_URL);
 const contactEmail = normalizeEmail(process.env.NEXT_PUBLIC_CONTACT_EMAIL) ?? "info@imarishalodge.com";
 
 const contactMailtoHref = `mailto:${contactEmail}?subject=${encodeURIComponent(
-  "Imarisha Lodge Enquiry"
+  "Imarisha Lodge System Enquiry"
 )}`;
 const contactSalesHref = salesUrl ?? contactMailtoHref;
 
@@ -63,11 +63,11 @@ const whatsappNumber = normalizeWhatsappDigits(process.env.NEXT_PUBLIC_WHATSAPP_
 const whatsappDisplayNumber =
   whatsappNumber === "254759809502" ? "0759 809 502" : `+${whatsappNumber}`;
 const whatsappHref = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-  "Hello Imarisha Lodge, I would like to learn more about the platform."
+  "Hello Imarisha Lodge System, I would like to learn more about the platform."
 )}`;
 
 export const siteConfig = {
-  brandName: "Imarisha Lodge",
+  brandName: "Imarisha Lodge System",
   trialDurationDays: 30,
   trialOfferCopy: "Book a guided walkthrough—every new workspace includes a 30-day free trial.",
   appBaseUrl: null,

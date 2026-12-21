@@ -627,3 +627,30 @@ it("offers a room again after housekeeping changes its post-checkout status to a
   typeGuestName();
   expect(submitButton().disabled).toBe(false);
 });
+
+it("shows the room type name on every room option in the picker", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = url === "/api/settings/hotel" ? { useModularPricing: false } : quoteFor();
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  render(
+    <CreateReservationModal
+      rooms={rooms}
+      roomTypes={roomTypes}
+      defaultRoomId="room-101"
+      defaultDate={new Date()}
+      hotelId="hotel-a"
+      actorId="user-a"
+      currency="KES"
+      canApplyDiscount={false}
+      onClose={() => {}}
+      onCreated={() => {}}
+      onError={() => {}}
+    />
+  );
+  await waitFor(() => expect(screen.getByTestId("occupancy-select")).toBeTruthy());
+  const room101 = screen.getByRole("button", { name: /Room 101/ });
+  const room201 = screen.getByRole("button", { name: /Room 201/ });
+  expect(room101.textContent).toContain("Standard");
+  expect(room201.textContent).toContain("Deluxe Garden");
+});

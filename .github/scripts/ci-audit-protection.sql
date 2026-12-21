@@ -51,6 +51,8 @@ $test$;
 CREATE ROLE ci_audit_runtime NOLOGIN;
 GRANT USAGE ON SCHEMA public TO ci_audit_runtime;
 GRANT SELECT, INSERT ON "AuditLog" TO ci_audit_runtime;
+CREATE POLICY ci_audit_runtime_select ON "AuditLog" FOR SELECT TO ci_audit_runtime USING (true);
+CREATE POLICY ci_audit_runtime_insert ON "AuditLog" FOR INSERT TO ci_audit_runtime WITH CHECK (true);
 SET LOCAL ROLE ci_audit_runtime;
 INSERT INTO "AuditLog" (id, action, entity) VALUES ('ci-audit-runtime-insert', 'TEST', 'Subscription');
 DO $test$
