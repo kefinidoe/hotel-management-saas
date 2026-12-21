@@ -83,7 +83,7 @@ export default function ModularPricingSettings({ currency }: { currency: string 
     {confirm !== null && <div className="fixed inset-0 z-50 bg-navy/45 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pricing-confirm-title">
       <div className="card max-w-md p-5 space-y-4">
         <h3 id="pricing-confirm-title" className="font-semibold">{confirm ? "Enable" : "Disable"} modular pricing?</h3>
-        <p className="text-sm">Existing bookings retain their saved rates. Future reservations use the selected pricing mode. Modular pricing replaces Occupancy tiers with room type base rates and per-person meal surcharges. Single-room modular stays support automatic extensions; modular reservation repricing and multi-room automatic extensions are not yet available.</p>
+        <p className="text-sm">Existing bookings retain their saved rates. Future reservations use the selected pricing mode. Modular pricing replaces Occupancy tiers with room type base rates and per-person meal surcharges. Single-room modular stays support automatic extensions and repricing before check-in; multi-room stays require manager handling.</p>
         <div className="flex gap-2"><button type="button" className="btn-secondary" disabled={busy} onClick={() => setConfirm(null)}>Cancel</button><button type="button" className="btn-primary" disabled={busy} onClick={() => void changeMode(confirm)}>Confirm</button></div>
       </div>
     </div>}
