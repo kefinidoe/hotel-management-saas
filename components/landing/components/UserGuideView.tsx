@@ -119,9 +119,9 @@ export function UserGuideView() {
               <img
                 src="/images/landing/imarisha-logo.png"
                 alt={siteConfig.brandName}
-                width={1535}
-                height={1024}
-                className="h-10 w-auto object-contain sm:h-12"
+                width={1152}
+                height={328}
+                className="h-9 w-auto object-contain sm:h-10"
               />
             </Link>
             <span className="hidden h-5 w-px bg-[#DCD7CC] sm:inline-block" aria-hidden="true" />

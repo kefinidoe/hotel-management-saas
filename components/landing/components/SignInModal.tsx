@@ -53,12 +53,12 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <img
-                src="/images/landing/imarisha-logo.png"
+                src="/images/imarisha-mark.png"
                 alt="Imarisha Lodge System"
-                width={1535}
-                height={1024}
+                width={256}
+                height={256}
                 decoding="async"
-                className="h-14 w-auto shrink-0 object-contain"
+                className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-sm"
               />
               <div>
                 <p className="text-[11px] font-semibold tracking-wider text-[#116E68] uppercase">

@@ -27,10 +27,10 @@ interface BrandLogoProps {
 export function BrandLogo({ variant = 'navbar', onClick }: BrandLogoProps) {
   const imageSizeClasses =
     variant === 'footer'
-      ? 'h-24 w-auto sm:h-28'
+      ? 'h-14 w-auto sm:h-16'
       : variant === 'drawer'
-        ? 'h-14 w-auto'
-        : 'h-12 w-auto sm:h-14';
+        ? 'h-10 w-auto'
+        : 'h-9 w-auto sm:h-11';
 
   return (
     <a
@@ -42,8 +42,8 @@ export function BrandLogo({ variant = 'navbar', onClick }: BrandLogoProps) {
       <img
         src="/images/landing/imarisha-logo.png"
         alt=""
-        width={1535}
-        height={1024}
+        width={1152}
+        height={328}
         loading={variant === 'navbar' ? 'eager' : 'lazy'}
         decoding="async"
         className={`object-contain select-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03] ${imageSizeClasses}`}
