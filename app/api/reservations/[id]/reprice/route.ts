@@ -9,6 +9,11 @@ import { roundMoneyDecimal } from "@/lib/billing";
 import { loadPricingConfig } from "@/lib/pricing/config";
 import { pricingUnavailableResponse } from "@/lib/pricing/http";
 import { priceStay } from "@/lib/pricing/engine";
+import { priceModularStay } from "@/lib/pricing/modular";
+import { CustomPricingError, priceCustomReservation } from "@/lib/pricing/custom-server";
+import { assertModularPricingNumbers } from "@/lib/pricing/numeric-integrity";
+import { UNIVERSAL_MEAL_PLAN_LABELS, UNIVERSAL_MEAL_PLANS, type UniversalMealPlan } from "@/lib/pricing";
+import type { PriceBreakdown } from "@/lib/pricing/types";
 import { currentPriceVersion, nextPriceVersion } from "@/lib/pricing/versions";
 
 /**
@@ -57,7 +62,14 @@ type LockedReservation = {
   children: number;
   discount: unknown;
   rooms: Array<{ id: string; roomId: string; room: { id: string; roomTypeId: string } }>;
-  priceSnapshots: Array<{ version: number; pricingModel?: string; occupancyName: string | null; mealPlanName: string | null; grandTotal: unknown }>;
+  priceSnapshots: Array<{
+    version: number;
+    pricingModel?: string;
+    occupancyName: string | null;
+    mealPlanName: string | null;
+    grandTotal: unknown;
+    breakdown?: unknown;
+  }>;
   folios: Array<{ id: string; items: unknown[]; payments: Array<{ id: string; status: string }> }>;
 };
 
@@ -75,6 +87,27 @@ function isSerializationFailure(error: unknown): boolean {
     return meta?.code === "40001" || meta?.code === "40P01" || /40001|40P01/.test(meta?.message ?? "");
   }
   return false;
+}
+
+function resolveUniversalMealPlan(
+  requested: string,
+  mealPlanName: string | null
+): UniversalMealPlan | null {
+  if (requested && (UNIVERSAL_MEAL_PLANS as readonly string[]).includes(requested)) {
+    return requested as UniversalMealPlan;
+  }
+  if (!mealPlanName) return null;
+  const normalized = mealPlanName.trim().toLowerCase();
+  for (const plan of UNIVERSAL_MEAL_PLANS) {
+    if (UNIVERSAL_MEAL_PLAN_LABELS[plan].toLowerCase() === normalized) return plan;
+  }
+  return null;
+}
+
+function snapshotStringField(breakdown: unknown, key: "occupancyTypeId" | "mealPlanId"): string {
+  if (!breakdown || typeof breakdown !== "object" || Array.isArray(breakdown)) return "";
+  const val = (breakdown as Record<string, unknown>)[key];
+  return typeof val === "string" ? val.trim() : "";
 }
 
 /** Charges or money on a folio mean the price is no longer a paper agreement. */
@@ -110,6 +143,7 @@ export async function POST(
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const requestedOccupancyId = text(body.occupancyTypeId);
   const requestedMealPlanId = text(body.mealPlanId);
+  const requestedModularMealPlan = text(body.mealPlan);
   const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : null;
 
   const runRepricing = () =>
@@ -191,24 +225,12 @@ export async function POST(
 
         const room = reservation.rooms[0].room;
         const current = currentPriceVersion(reservation.priceSnapshots);
-        if (current?.pricingModel === "MODULAR_PRICING" || current?.pricingModel === "CUSTOM_RATE_RULES") {
-          throw new RepriceError("Modular and dynamic-rule reservations cannot yet be repriced. The agreed price remains unchanged.", 400, "MODULAR_REPRICE_UNAVAILABLE");
-        }
         // Participating pricing writers lock/touch the Hotel row before their
         // configuration changes. Hold a shared row lock while loading and
         // freezing pricing so READ COMMITTED cannot mix their generations.
         const pricingHotels = await tx.$queryRaw<Array<{ currency: string }>>`SELECT currency FROM "Hotel" WHERE id = ${hotelId} FOR SHARE`;
         if (pricingHotels.length !== 1) throw new RepriceError("Hotel not found.", 404, "NOT_FOUND");
-        const config = await loadPricingConfig(hotelId, pricingHotels[0].currency, tx);
-
-        const occupancyTypeId =
-          requestedOccupancyId ||
-          config.occupancies.find((option) => option.name === current?.occupancyName)?.id ||
-          null;
-        const mealPlanId =
-          requestedMealPlanId ||
-          config.mealPlans.find((plan) => plan.name === current?.mealPlanName)?.id ||
-          null;
+        const lockedCurrency = pricingHotels[0].currency;
 
         const rawDiscount = body.discount ?? reservation.discount ?? 0;
         let discount: number | undefined;
@@ -222,36 +244,158 @@ export async function POST(
             discount = undefined;
           }
         }
-        const discountPercent =
-          body.discountPercent === undefined || body.discountPercent === null || body.discountPercent === ""
-            ? undefined
-            : Number(body.discountPercent);
+        const adults = body.adults === undefined ? reservation.adults : Number(body.adults);
+        const children = body.children === undefined ? reservation.children : Number(body.children);
 
-        const priced = priceStay(config, {
-          roomTypeId: room.roomTypeId,
-          occupancyTypeId,
-          mealPlanId,
-          checkIn: reservation.checkInDate,
-          checkOut: reservation.checkOutDate,
-          adults: body.adults === undefined ? reservation.adults : Number(body.adults),
-          children: body.children === undefined ? reservation.children : Number(body.children),
-          childAges: Array.isArray(body.childAges)
-            ? (body.childAges as unknown[]).map((age) => Number(age)).filter((age) => Number.isFinite(age))
-            : undefined,
-          extraBeds: Number(body.extraBeds ?? 0),
-          discount,
-          discountPercent,
-        });
+        let priced: PriceBreakdown;
+        let nightlyRate: number;
 
-        if (!priced.ok) {
-          throw new RepriceError(priced.message, 400, priced.code);
+        if (current?.pricingModel === "MODULAR_PRICING") {
+          if (!Number.isSafeInteger(adults) || adults < 1 || !Number.isSafeInteger(children) || children < 0) {
+            throw new RepriceError("Choose valid adult and child counts.", 400, "INVALID_GUESTS");
+          }
+          const mealPlan = resolveUniversalMealPlan(requestedModularMealPlan, current.mealPlanName);
+          if (!mealPlan) {
+            throw new RepriceError(
+              "Could not determine the meal plan for this modular reservation.",
+              409,
+              "INVALID_SNAPSHOT_BREAKDOWN"
+            );
+          }
+          await assertModularPricingNumbers(tx, hotelId, room.roomTypeId, mealPlan);
+          const roomType = await tx.roomType.findUnique({
+            where: { id_hotelId: { id: room.roomTypeId, hotelId } },
+            select: {
+              id: true,
+              name: true,
+              baseRate: true,
+              extraAdultFee: true,
+              maxAdults: true,
+              maxChildren: true,
+            },
+          });
+          if (!roomType) throw new RepriceError("Room type not found.", 404, "NOT_FOUND");
+          const mealRows = await tx.hotelMealPricing.findMany({ where: { hotelId } });
+          try {
+            priced = priceModularStay({
+              currency: lockedCurrency,
+              roomType: {
+                ...roomType,
+                baseRate: String(roomType.baseRate),
+                extraAdultFee: String(roomType.extraAdultFee),
+              },
+              mealPlan,
+              mealRates: mealRows.map((row) => ({
+                ...row,
+                adultSurcharge: String(row.adultSurcharge),
+                childSurcharge: String(row.childSurcharge),
+              })),
+              checkIn: reservation.checkInDate,
+              checkOut: reservation.checkOutDate,
+              adults,
+              children,
+              discount: discount ?? 0,
+            });
+          } catch (error) {
+            throw new RepriceError(
+              error instanceof Error ? error.message : "Could not reprice this modular reservation.",
+              400
+            );
+          }
+          nightlyRate = priced.nightlyRate;
+        } else if (current?.pricingModel === "CUSTOM_RATE_RULES") {
+          if (!Number.isSafeInteger(adults) || adults < 1 || !Number.isSafeInteger(children) || children < 0) {
+            throw new RepriceError("Choose valid adult and child counts.", 400, "INVALID_GUESTS");
+          }
+          let occupancyId =
+            requestedOccupancyId || snapshotStringField(current.breakdown, "occupancyTypeId");
+          let mealId =
+            requestedMealPlanId || snapshotStringField(current.breakdown, "mealPlanId");
+          if (!occupancyId && current.occupancyName) {
+            const matched = await tx.occupancyRateRule.findFirst({
+              where: { hotelId, label: current.occupancyName, isActive: true },
+              select: { id: true },
+            });
+            occupancyId = matched?.id ?? "";
+          }
+          if (!mealId && current.mealPlanName) {
+            const matched = await tx.mealPlanRate.findFirst({
+              where: { hotelId, name: current.mealPlanName, isActive: true },
+              select: { id: true },
+            });
+            mealId = matched?.id ?? "";
+          }
+          if (!occupancyId || !mealId) {
+            throw new RepriceError(
+              "Could not determine the occupancy rule or meal plan for this reservation.",
+              409,
+              "INVALID_SNAPSHOT_BREAKDOWN"
+            );
+          }
+          try {
+            priced = await priceCustomReservation(tx, {
+              hotelId,
+              currency: lockedCurrency,
+              roomTypeId: room.roomTypeId,
+              mealId,
+              occupancyId,
+              adults,
+              children,
+              checkIn: reservation.checkInDate,
+              checkOut: reservation.checkOutDate,
+              discount: discount ?? 0,
+            });
+          } catch (error) {
+            if (error instanceof CustomPricingError) {
+              throw new RepriceError(error.message, 400);
+            }
+            throw error;
+          }
+          nightlyRate = priced.nightlyRate;
+        } else {
+          const config = await loadPricingConfig(hotelId, lockedCurrency, tx);
+
+          const occupancyTypeId =
+            requestedOccupancyId ||
+            config.occupancies.find((option) => option.name === current?.occupancyName)?.id ||
+            null;
+          const mealPlanId =
+            requestedMealPlanId ||
+            config.mealPlans.find((plan) => plan.name === current?.mealPlanName)?.id ||
+            null;
+
+          const discountPercent =
+            body.discountPercent === undefined || body.discountPercent === null || body.discountPercent === ""
+              ? undefined
+              : Number(body.discountPercent);
+
+          const engineResult = priceStay(config, {
+            roomTypeId: room.roomTypeId,
+            occupancyTypeId,
+            mealPlanId,
+            checkIn: reservation.checkInDate,
+            checkOut: reservation.checkOutDate,
+            adults,
+            children,
+            childAges: Array.isArray(body.childAges)
+              ? (body.childAges as unknown[]).map((age) => Number(age)).filter((age) => Number.isFinite(age))
+              : undefined,
+            extraBeds: Number(body.extraBeds ?? 0),
+            discount,
+            discountPercent,
+          });
+
+          if (!engineResult.ok) {
+            throw new RepriceError(engineResult.message, 400, engineResult.code);
+          }
+
+          priced = engineResult;
+          nightlyRate = roundMoneyDecimal(
+            new Decimal(String(priced.totals.room))
+              .plus(String(priced.totals.adjustments))
+              .div(priced.nights)
+          ).toNumber();
         }
-
-        const nightlyRate = roundMoneyDecimal(
-          new Decimal(String(priced.totals.room))
-            .plus(String(priced.totals.adjustments))
-            .div(priced.nights)
-        ).toNumber();
 
         // The previous version is the one read under the lock, so two managers
         // cannot both append version 2 and the unique (reservationId, version)
