@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ArrowRight, Menu } from 'lucide-react';
 import { siteConfig } from '../config/site';
 import { SignInCTA } from './SignInCTA';
@@ -15,6 +16,7 @@ const topNavLinks = [
   { label: 'Solutions', href: '#solutions' },
   { label: 'Pricing', href: '#pricing' },
   { label: 'FAQ', href: '#faq' },
+  { label: 'User Guide', href: '/guide' },
 ];
 
 interface BrandLogoProps {
@@ -59,15 +61,25 @@ export function Navbar({ onOpenMobileMenu, isMobileMenuOpen, onOpenSignInModal }
 
         {/* Zone 2: Concise single-line navigation links (Desktop lg+) */}
         <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-4 xl:gap-6">
-          {topNavLinks.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="relative cursor-pointer rounded-md px-2.5 py-1.5 text-sm font-medium text-[#1E293B]/85 transition-colors duration-150 hover:bg-[#E7F2EF]/80 hover:text-[#116E68] whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83]"
-            >
-              {item.label}
-            </a>
-          ))}
+          {topNavLinks.map((item) =>
+            item.href.startsWith('/') ? (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="relative cursor-pointer rounded-md px-2.5 py-1.5 text-sm font-medium text-[#116E68] transition-colors duration-150 hover:bg-[#E7F2EF]/80 hover:text-[#0E5954] whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83]"
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <a
+                key={item.href}
+                href={item.href}
+                className="relative cursor-pointer rounded-md px-2.5 py-1.5 text-sm font-medium text-[#1E293B]/85 transition-colors duration-150 hover:bg-[#E7F2EF]/80 hover:text-[#116E68] whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168C83]"
+              >
+                {item.label}
+              </a>
+            )
+          )}
         </nav>
 
         {/* Zone 3: Sign In (for existing customers & staff) + Primary CTA + Tablet/Mobile Drawer Toggle */}

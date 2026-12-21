@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { siteConfig } from '../config/site';
 import { navLinks } from '../data/imarishaContent';
 import { BrandLogo } from './Navbar';
@@ -42,6 +43,14 @@ export function Footer({ onOpenSignInModal }: FooterProps) {
                 >
                   Reports
                 </a>
+              </li>
+              <li>
+                <Link
+                  href="/guide"
+                  className="cursor-pointer font-medium text-[#116E68] transition-colors hover:text-[#0E5954]"
+                >
+                  User Guide
+                </Link>
               </li>
             </ul>
           </div>
