@@ -37,7 +37,7 @@ export function BrandLogo({ variant = 'navbar', onClick }: BrandLogoProps) {
       href="#top"
       onClick={onClick}
       className="group inline-flex cursor-pointer items-center py-1 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#168C83]"
-      aria-label="Imarisha Lodge home"
+      aria-label="Imarisha Lodge System home"
     >
       <img
         src="/images/landing/imarisha-logo.png"

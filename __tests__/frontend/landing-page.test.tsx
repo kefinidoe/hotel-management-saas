@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { LandingPage } from "@/components/landing/LandingPage";
 
-describe("Imarisha Lodge integrated landing page", () => {
+describe("Imarisha Lodge System integrated landing page", () => {
   afterEach(() => {
     cleanup();
   });
@@ -17,7 +17,7 @@ describe("Imarisha Lodge integrated landing page", () => {
 
     // Sign In links directly to /login
     const signInLinks = screen.getAllByRole("link", {
-      name: /Sign In to Imarisha Lodge/i,
+      name: /Sign In to Imarisha Lodge System/i,
     });
     expect(signInLinks.length).toBeGreaterThan(0);
     for (const link of signInLinks) {
@@ -91,7 +91,7 @@ describe("Imarisha Lodge integrated landing page", () => {
 
     // Expand/collapse an FAQ item
     const faqButton = screen.getByRole("button", {
-      name: /What is Imarisha Lodge\?/i,
+      name: /What is Imarisha Lodge System\?/i,
     });
     expect(faqButton.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(faqButton);

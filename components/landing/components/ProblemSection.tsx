@@ -51,7 +51,7 @@ export function ProblemSection() {
                     Gap 0{idx + 1}
                   </span>
                   <span className="text-[11px] font-medium text-[#8DDED2]">
-                    Unified in Imarisha Lodge
+                    Unified in Imarisha Lodge System
                   </span>
                 </div>
 

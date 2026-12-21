@@ -9,7 +9,7 @@ vi.mock("next/font/local", () => ({
 
 const ROOT = resolve(__dirname, "../..");
 
-describe("Imarisha Lodge brand icons and web manifest", () => {
+describe("Imarisha Lodge System brand icons and web manifest", () => {
   it("provides all favicon, app icon, apple-icon, manifest, and brand mark assets", () => {
     const requiredAssets = [
       "app/favicon.ico",
@@ -26,10 +26,10 @@ describe("Imarisha Lodge brand icons and web manifest", () => {
     }
   });
 
-  it("exposes Imarisha Lodge web app manifest with 192 and 512 icons", () => {
+  it("exposes Imarisha Lodge System web app manifest with 192 and 512 icons", () => {
     const data = manifest();
-    expect(data.name).toBe("Imarisha Lodge");
-    expect(data.short_name).toBe("Imarisha Lodge");
+    expect(data.name).toBe("Imarisha Lodge System");
+    expect(data.short_name).toBe("Imarisha Lodge System");
     expect(data.start_url).toBe("/");
     expect(data.icons).toEqual(
       expect.arrayContaining([

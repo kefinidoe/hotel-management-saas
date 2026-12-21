@@ -290,7 +290,7 @@ export function ProductPreview() {
 
   return (
     <div ref={previewTopRef} className="relative mx-auto w-full min-w-0 scroll-mt-24">
-      {/* Authentic Imarisha Lodge Live SaaS Application Frame */}
+      {/* Authentic Imarisha Lodge System Live SaaS Application Frame */}
       <div className="overflow-hidden rounded-2xl border border-white/25 bg-[#FAF9F5] text-[#1E293B] shadow-[0_32px_90px_-18px_rgba(0,0,0,0.75)]">
         {/* Mobile & Tablet Horizontal Module Switcher (Dark Midnight Indigo matching SaaS Sidebar) */}
         <div className="border-b border-white/10 bg-[#0D0444] px-3 py-2.5 text-white lg:hidden">
@@ -312,7 +312,7 @@ export function ProductPreview() {
           </div>
           <div
             role="tablist"
-            aria-label="Imarisha Lodge software modules"
+            aria-label="Imarisha Lodge System software modules"
             className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
           >
             {allRoutes.map((item) => {
@@ -576,7 +576,7 @@ export function ProductPreview() {
       </div>
 
       <p className="mt-3.5 text-center text-xs text-white/75">
-        Interactive product preview modeled after the live Imarisha Lodge workspace — try checking
+        Interactive product preview modeled after the live Imarisha Lodge System workspace — try checking
         in a guest, moving housekeeping rooms, or ringing up a restaurant order.
       </p>
     </div>

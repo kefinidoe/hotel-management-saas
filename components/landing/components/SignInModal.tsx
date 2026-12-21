@@ -54,7 +54,7 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
             <div className="flex items-center gap-3.5">
               <img
                 src="/images/landing/imarisha-logo.png"
-                alt="Imarisha Lodge"
+                alt="Imarisha Lodge System"
                 width={1535}
                 height={1024}
                 decoding="async"
@@ -62,7 +62,7 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
               />
               <div>
                 <p className="text-[11px] font-semibold tracking-wider text-[#116E68] uppercase">
-                  Imarisha Lodge Workspace
+                  Imarisha Lodge System Workspace
                 </p>
                 <h2 id="signin-modal-title" className="text-xl font-bold tracking-tight text-[#14263D]">
                   Customer &amp; Staff Sign In
@@ -86,7 +86,7 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#116E68]" aria-hidden="true" />
               <div className="text-sm leading-relaxed text-[#1E293B]">
                 <p className="font-semibold text-[#14263D]">
-                  Sign in directly to your Imarisha Lodge property workspace.
+                  Sign in directly to your Imarisha Lodge System property workspace.
                 </p>
                 <p className="mt-1.5 text-[#556375]">
                   Owners, managers, receptionists, housekeepers, waiters, and accountants use their
@@ -121,7 +121,7 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
                 onClick={onClose}
                 className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1A4B7C] via-[#168C83] to-[#116E68] px-5 py-2 text-sm font-semibold text-white transition-all hover:from-[#215E99] hover:via-[#20A99B] hover:to-[#168C83]"
               >
-                <span>Continue to Imarisha Lodge Login</span>
+                <span>Continue to Imarisha Lodge System Login</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </a>
             ) : (

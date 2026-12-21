@@ -34,7 +34,7 @@ export function FeatureShowcase() {
             </em>
           </h2>
           <p className="mt-3 text-base leading-relaxed text-[#556375]">
-            Explore the core operational modules built into Imarisha Lodge. Select a module below to
+            Explore the core operational modules built into Imarisha Lodge System. Select a module below to
             review its capabilities and an illustrative interface snapshot.
           </p>
         </div>
@@ -42,7 +42,7 @@ export function FeatureShowcase() {
         {/* Interactive Feature Tabs: Single-row swipe on mobile, wrapped on desktop */}
         <div
           role="tablist"
-          aria-label="Imarisha Lodge feature modules"
+          aria-label="Imarisha Lodge System feature modules"
           className="mt-8 flex flex-nowrap gap-2 overflow-x-auto rounded-2xl border border-[#DCD7CC] bg-[#EAE5DA] p-2 sm:flex-wrap sm:overflow-visible"
         >
           {featureTabs.map((tab) => {

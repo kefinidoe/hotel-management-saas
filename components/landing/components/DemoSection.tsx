@@ -181,7 +181,7 @@ export function DemoSection({ selectedPlan = null, onClearSelectedPlan }: DemoSe
                 id="demo-heading"
                 className="mt-2 font-sans text-2xl font-bold tracking-tight text-[#14263D] [text-wrap:balance] sm:text-3xl lg:text-4xl"
               >
-                See how Imarisha Lodge fits{' '}
+                See how Imarisha Lodge System fits{' '}
                 <em className="font-display italic font-medium text-[#116E68]">
                   your property’s workflows.
                 </em>

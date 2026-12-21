@@ -24,7 +24,7 @@ export function WorkflowSection() {
             </h2>
           </div>
           <p className="max-w-md text-sm leading-relaxed text-[#556375]">
-            Four clear steps to bring your property, staff, and daily workflows into Imarisha Lodge.
+            Four clear steps to bring your property, staff, and daily workflows into Imarisha Lodge System.
           </p>
         </div>
 

@@ -266,7 +266,7 @@ export const featureTabs: FeatureTab[] = [
       'Server-resolved room-type rates and meal-plan surcharges per booking',
     ],
     scopeNote:
-      'Built for direct front-desk and hotel operations inside Imarisha Lodge; external OTA channel-manager integrations are not included unless separately configured.',
+      'Built for direct front-desk and hotel operations inside Imarisha Lodge System; external OTA channel-manager integrations are not included unless separately configured.',
     previewTitle: 'Front Desk Queue · Illustrative product preview',
     previewColumns: ['Booking Ref', 'Room / Meal Plan', 'Workflow State', 'Stay Nights'],
     previewRows: [
@@ -298,7 +298,7 @@ export const featureTabs: FeatureTab[] = [
     label: 'Rooms & Housekeeping',
     title: 'Automatic post-checkout turnover across a 4-stage readiness board',
     summary:
-      'When a guest checks out, Imarisha Lodge queues the room automatically so housekeeping and reception share live readiness visibility.',
+      'When a guest checks out, Imarisha Lodge System queues the room automatically so housekeeping and reception share live readiness visibility.',
     capabilities: [
       '4-stage housekeeping board: Needs Cleaning → In Progress → Ready for Inspection → Ready',
       'Room states covering Available, Occupied, Reserved, Dirty, Maintenance, and Out of Order',
@@ -386,7 +386,7 @@ export const featureTabs: FeatureTab[] = [
       'Automated stock status thresholds: In Stock, Low Stock, Critical, and Out of Stock',
     ],
     scopeNote:
-      'Designed inside Imarisha Lodge with idempotent POS checkout handling so dining and stock teams stay in sync.',
+      'Designed inside Imarisha Lodge System with idempotent POS checkout handling so dining and stock teams stay in sync.',
     previewTitle: 'Restaurant POS & Stock · Illustrative product preview',
     previewColumns: ['Order / SKU', 'Channel / Area', 'Status', 'Portions / Total'],
     previewRows: [
@@ -466,7 +466,7 @@ export const featureTabs: FeatureTab[] = [
       'Staff email invitation workflow managed by authorised admins',
     ],
     scopeNote:
-      'Authentication, session isolation, and role authorization run server-side inside the Imarisha Lodge application.',
+      'Authentication, session isolation, and role authorization run server-side inside the Imarisha Lodge System.',
     previewTitle: 'Audit Trail & Role Scopes · Illustrative product preview',
     previewColumns: ['Role / Event', 'Scoped Modules', 'Accountability', 'State'],
     previewRows: [
@@ -538,7 +538,7 @@ export const featureTabs: FeatureTab[] = [
     label: 'Pricing, Meal Plans & Branding',
     title: 'Configure room-type rates, seasonal rules, meal surcharges, and branding',
     summary:
-      'Tailor Imarisha Lodge to your property’s exact room categories, seasonal or extra-bed rules, adult/child meal pricing, operational currency, timezone, and logo.',
+      'Tailor Imarisha Lodge System to your property’s exact room categories, seasonal or extra-bed rules, adult/child meal pricing, operational currency, timezone, and logo.',
     capabilities: [
       'Base room-type tariffs paired with seasonal, extra-bed, and modular rate rules',
       'Per-night adult and child surcharges across Room Only, BB, HB, and FB plans',
@@ -681,15 +681,15 @@ export interface FaqItem {
 export const faqItems: FaqItem[] = [
   {
     id: 'what-is-imarisha-lodge',
-    question: 'What is Imarisha Lodge?',
+    question: 'What is Imarisha Lodge System?',
     answer:
-      'Imarisha Lodge is a multi-tenant hotel management SaaS workspace built to help hospitality teams coordinate daily operations—including Front Desk, Reservations, Rooms & Room Types, Guests, 4-stage Housekeeping, 4-stage Maintenance, Restaurant POS, 5-tab Inventory, Expenses, Reports, Staff Permissions, Pricing & Meal Plans, Property Branding, and Audit Trail—from one system.',
+      'Imarisha Lodge System is a multi-tenant hotel management SaaS workspace built to help hospitality teams coordinate daily operations—including Front Desk, Reservations, Rooms & Room Types, Guests, 4-stage Housekeeping, 4-stage Maintenance, Restaurant POS, 5-tab Inventory, Expenses, Reports, Staff Permissions, Pricing & Meal Plans, Property Branding, and Audit Trail—from one system.',
   },
   {
     id: 'who-is-it-for',
     question: 'Who is it designed for?',
     answer:
-      'Imarisha Lodge serves independent hotels, boutique properties, resorts, lodges, guest houses, and hospitality groups across Kenya, East Africa, wider African markets, and international hospitality businesses.',
+      'Imarisha Lodge System serves independent hotels, boutique properties, resorts, lodges, guest houses, and hospitality groups across Kenya, East Africa, wider African markets, and international hospitality businesses.',
   },
   {
     id: 'modules-included',
@@ -701,7 +701,7 @@ export const faqItems: FaqItem[] = [
     id: 'staff-roles',
     question: 'How do staff roles and access control work?',
     answer:
-      'Imarisha Lodge enforces hotel-scoped access across 9 dedicated staff roles: Hotel Owner, Hotel Admin, Manager, Receptionist, Accountant, Housekeeper, Waiter, Cashier, and Technician. Each team member accesses only the modules relevant to their work, and key operational actions are recorded in the append-only Audit Trail.',
+      'Imarisha Lodge System enforces hotel-scoped access across 9 dedicated staff roles: Hotel Owner, Hotel Admin, Manager, Receptionist, Accountant, Housekeeper, Waiter, Cashier, and Technician. Each team member accesses only the modules relevant to their work, and key operational actions are recorded in the append-only Audit Trail.',
   },
   {
     id: 'pricing-model',

@@ -43,7 +43,7 @@ export function DepartmentWorkflow() {
             </em>
           </h2>
           <p className="mt-3 text-base leading-relaxed text-[#556375]">
-            In Imarisha Lodge, front desk records, room status, housekeeping, maintenance, dining,
+            In Imarisha Lodge System, front desk records, room status, housekeeping, maintenance, dining,
             and staff access share one hotel-scoped model instead of isolated spreadsheets.
           </p>
         </div>

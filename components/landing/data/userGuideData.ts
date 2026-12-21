@@ -188,7 +188,7 @@ export const guideSections: GuideSection[] = [
     eyebrow: "Section 01",
     title: "Getting started & workspace access",
     summary:
-      "Imarisha Lodge isolates every hotel into its own workspace with role-based logins so staff only see the tools their job requires.",
+      "Imarisha Lodge System isolates every hotel into its own workspace with role-based logins so staff only see the tools their job requires.",
     audience: "Owner, Admin, All Staff",
     whereToGo: "Sign In -> Workspace -> Administration -> Staff",
     steps: [
