@@ -11,6 +11,7 @@ import Decimal from "decimal.js";
 import { folioTotalsExact, roundMoneyDecimal, stayNights } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { formatDisplayDate } from "@/lib/dates";
+import { isModularOrDynamicModel, resolveSnapshotExtensionRates } from "@/lib/pricing/extension";
 import { AuditPersistenceError, recordAudit } from "@/lib/audit";
 
 /**
@@ -186,10 +187,21 @@ export async function POST(
         const bookingVersion = await tx.reservationPriceSnapshot.findFirst({
           where: { reservationId: reservation.id, hotelId },
           orderBy: { version: "desc" },
-          select: { version: true, currency: true, nights: true, grandTotal: true, pricingModel: true },
+          select: {
+            version: true,
+            currency: true,
+            nights: true,
+            grandTotal: true,
+            pricingModel: true,
+            breakdown: true,
+          },
         });
-        if (bookingVersion?.pricingModel === "MODULAR_PRICING" || bookingVersion?.pricingModel === "CUSTOM_RATE_RULES") {
-          throw new ExtensionError("Modular and dynamic-rule reservations cannot yet be extended automatically; please contact a manager.", 400, "MODULAR_EXTENSION_UNAVAILABLE");
+        const snapshotExtension =
+          bookingVersion && isModularOrDynamicModel(bookingVersion.pricingModel)
+            ? resolveSnapshotExtensionRates(bookingVersion, reservation.rooms.length)
+            : null;
+        if (snapshotExtension && !snapshotExtension.ok) {
+          throw new ExtensionError(snapshotExtension.message, 409, snapshotExtension.code);
         }
         const currency = bookingVersion?.currency ?? tenant.hotel.currency;
 
@@ -201,34 +213,79 @@ export async function POST(
           nights: number;
           amount: number;
         }> = [];
+        const addons: Array<{
+          type: "OTHER_SERVICE";
+          label: string;
+          nightlyRate: number;
+          nights: number;
+          amount: number;
+        }> = [];
 
         let additionalChargeDecimal = new Decimal(0);
-        for (const reservationRoom of reservation.rooms) {
-          let unitPriceDecimal: Decimal;
-          try {
-            unitPriceDecimal = new Decimal(String(reservationRoom.rate));
-          } catch {
-            throw new ExtensionError(
-              `The agreed rate for room ${reservationRoom.room.number} is invalid.`
-            );
-          }
-          if (!unitPriceDecimal.isFinite() || unitPriceDecimal.isNegative()) {
-            throw new ExtensionError(
-              `The agreed rate for room ${reservationRoom.room.number} is invalid.`
-            );
-          }
-          const lineTotalDecimal = roundMoneyDecimal(unitPriceDecimal.mul(additionalNights));
-          additionalChargeDecimal = roundMoneyDecimal(additionalChargeDecimal.plus(lineTotalDecimal));
+        if (snapshotExtension && snapshotExtension.ok) {
+          const reservationRoom = reservation.rooms[0];
+          const roomRateDecimal = new Decimal(String(snapshotExtension.roomNightlyRate));
+          const roomTotalDecimal = roundMoneyDecimal(roomRateDecimal.mul(additionalNights));
+          additionalChargeDecimal = roundMoneyDecimal(
+            additionalChargeDecimal.plus(roomTotalDecimal)
+          );
           rooms.push({
             roomId: reservationRoom.roomId,
             number: reservationRoom.room.number,
             roomTypeId: reservationRoom.room.roomTypeId,
-            nightlyRate: unitPriceDecimal.toNumber(),
+            nightlyRate: snapshotExtension.roomNightlyRate,
             nights: additionalNights,
-            amount: lineTotalDecimal.toNumber(),
+            amount: roomTotalDecimal.toNumber(),
           });
+
+          for (const addon of snapshotExtension.addons) {
+            const addonRateDecimal = new Decimal(String(addon.nightlyRate));
+            const addonTotalDecimal = roundMoneyDecimal(addonRateDecimal.mul(additionalNights));
+            additionalChargeDecimal = roundMoneyDecimal(
+              additionalChargeDecimal.plus(addonTotalDecimal)
+            );
+            addons.push({
+              type: addon.type,
+              label: addon.label,
+              nightlyRate: addon.nightlyRate,
+              nights: additionalNights,
+              amount: addonTotalDecimal.toNumber(),
+            });
+          }
+        } else {
+          for (const reservationRoom of reservation.rooms) {
+            let unitPriceDecimal: Decimal;
+            try {
+              unitPriceDecimal = new Decimal(String(reservationRoom.rate));
+            } catch {
+              throw new ExtensionError(
+                `The agreed rate for room ${reservationRoom.room.number} is invalid.`
+              );
+            }
+            if (!unitPriceDecimal.isFinite() || unitPriceDecimal.isNegative()) {
+              throw new ExtensionError(
+                `The agreed rate for room ${reservationRoom.room.number} is invalid.`
+              );
+            }
+            const lineTotalDecimal = roundMoneyDecimal(unitPriceDecimal.mul(additionalNights));
+            additionalChargeDecimal = roundMoneyDecimal(
+              additionalChargeDecimal.plus(lineTotalDecimal)
+            );
+            rooms.push({
+              roomId: reservationRoom.roomId,
+              number: reservationRoom.room.number,
+              roomTypeId: reservationRoom.room.roomTypeId,
+              nightlyRate: unitPriceDecimal.toNumber(),
+              nights: additionalNights,
+              amount: lineTotalDecimal.toNumber(),
+            });
+          }
         }
         const additionalCharge = additionalChargeDecimal.toNumber();
+        const extensionNightlyRate =
+          snapshotExtension && snapshotExtension.ok
+            ? snapshotExtension.totalNightlyRate
+            : rooms[0].nightlyRate;
 
         // Every charge line is created inside this transaction; if anything
         // below fails they vanish with it.
@@ -247,6 +304,20 @@ export async function POST(
           });
           folioItemIds.push(item.id);
         }
+        for (const addon of addons) {
+          const item = await tx.folioItem.create({
+            data: {
+              folioId: folio.id,
+              type: addon.type,
+              description: `${addon.label} — extension: ${additionalNights} night(s)`,
+              quantity: additionalNights,
+              unitPrice: addon.nightlyRate,
+              taxRate: 0,
+              total: addon.amount,
+            },
+          });
+          folioItemIds.push(item.id);
+        }
 
         await advanceFinancialRevisionForFolio(tx, hotelId, folio.id);
 
@@ -257,7 +328,7 @@ export async function POST(
             previousCheckOut: reservation.checkOutDate,
             newCheckOut,
             additionalNights,
-            nightlyRate: rooms[0].nightlyRate,
+            nightlyRate: extensionNightlyRate,
             additionalCharge,
             currency,
             rooms: rooms as unknown as Prisma.InputJsonValue,
@@ -288,7 +359,16 @@ export async function POST(
               newCheckOut: newCheckOut.toISOString(),
               additionalNights,
               rooms,
-              nightlyRate: rooms[0].nightlyRate,
+              ...(snapshotExtension && snapshotExtension.ok
+                ? {
+                    pricingModel: snapshotExtension.pricingModel,
+                    roomNightlyRate: snapshotExtension.roomNightlyRate,
+                    mealNightlyRate: snapshotExtension.mealNightlyRate,
+                    totalNightlyRate: snapshotExtension.totalNightlyRate,
+                    addons,
+                  }
+                : {}),
+              nightlyRate: extensionNightlyRate,
               additionalCharge,
               currency,
               folioId: folio.id,
@@ -311,7 +391,14 @@ export async function POST(
           folioId: folio.id,
           additionalNights,
           additionalCharge,
-          nightlyRate: rooms[0].nightlyRate,
+          nightlyRate: extensionNightlyRate,
+          ...(snapshotExtension && snapshotExtension.ok
+            ? {
+                roomNightlyRate: snapshotExtension.roomNightlyRate,
+                mealNightlyRate: snapshotExtension.mealNightlyRate,
+                totalNightlyRate: snapshotExtension.totalNightlyRate,
+              }
+            : {}),
           currency,
           previousCheckOut: reservation.checkOutDate.toISOString(),
           required: required.toNumber(),

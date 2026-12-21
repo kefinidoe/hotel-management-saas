@@ -16,6 +16,16 @@ type ExtendableStay = {
   requiredAmount: number;
   paidAmount: number;
   nightlyRateTotal: number;
+  extensionPricing?:
+    | {
+        roomNightlyRate: number;
+        mealNightlyRate: number;
+        mealLabel: string | null;
+        totalNightlyRate: number;
+      }
+    | {
+        error: string;
+      };
 };
 
 type ExtensionRecord = {
@@ -92,8 +102,17 @@ export default function ExtendStayModal({
     additionalNights = 0;
   }
 
+  const extensionPricing = reservation.extensionPricing;
+  const extensionPricingError =
+    extensionPricing && "error" in extensionPricing ? extensionPricing.error : null;
+  const validSnapshotPricing =
+    extensionPricing && "totalNightlyRate" in extensionPricing ? extensionPricing : null;
+  const effectiveNightlyRate = validSnapshotPricing
+    ? validSnapshotPricing.totalNightlyRate
+    : reservation.nightlyRateTotal;
+
   const additionalChargeDecimal = roundMoneyDecimal(
-    new Decimal(String(reservation.nightlyRateTotal)).mul(additionalNights)
+    new Decimal(String(effectiveNightlyRate)).mul(additionalNights)
   );
   const newRequiredDecimal = roundMoneyDecimal(
     new Decimal(String(reservation.requiredAmount)).plus(additionalChargeDecimal)
@@ -107,6 +126,7 @@ export default function ExtendStayModal({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (extensionPricingError) { setError(extensionPricingError); return; }
     if (historyState !== "ready") { setError("Review the extension history before continuing."); return; }
     if (additionalNights < 1) {
       setError("Choose a date after the current check-out date.");
@@ -172,10 +192,33 @@ export default function ExtendStayModal({
           </div>
 
           <div className="rounded-control border border-border bg-bg px-3 py-3 text-sm space-y-2">
-            <div className="flex justify-between">
-              <span className="text-text-secondary">Original agreed nightly rate</span>
-              <span>{money(reservation.nightlyRateTotal, currency)}</span>
-            </div>
+            {validSnapshotPricing ? (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-text-secondary">Original agreed room rate</span>
+                  <span>{money(validSnapshotPricing.roomNightlyRate, currency)}</span>
+                </div>
+                {validSnapshotPricing.mealNightlyRate > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-text-secondary">
+                      {validSnapshotPricing.mealLabel || "Meal plan"}
+                    </span>
+                    <span>{money(validSnapshotPricing.mealNightlyRate, currency)}</span>
+                  </div>
+                )}
+                {validSnapshotPricing.mealNightlyRate > 0 && (
+                  <div className="flex justify-between font-medium">
+                    <span className="text-text-secondary">Total agreed nightly rate</span>
+                    <span>{money(validSnapshotPricing.totalNightlyRate, currency)}</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex justify-between">
+                <span className="text-text-secondary">Original agreed nightly rate</span>
+                <span>{money(reservation.nightlyRateTotal, currency)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-text-secondary">Additional nights</span>
               <span>{additionalNights}</span>
@@ -230,6 +273,15 @@ export default function ExtendStayModal({
             </div>
           )}
 
+          {extensionPricingError && (
+            <p
+              role="alert"
+              className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2"
+            >
+              {extensionPricingError}
+            </p>
+          )}
+
           {error && (
             <p className="text-sm text-danger bg-danger/5 border border-danger/20 rounded-control px-3 py-2">
               {error}
@@ -242,7 +294,12 @@ export default function ExtendStayModal({
             </button>
             <button
               type="submit"
-              disabled={loading || historyState !== "ready" || additionalNights < 1}
+              disabled={
+                loading ||
+                historyState !== "ready" ||
+                additionalNights < 1 ||
+                Boolean(extensionPricingError)
+              }
               className="btn-primary"
             >
               {loading

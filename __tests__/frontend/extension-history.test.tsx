@@ -21,3 +21,78 @@ it("requires verified extension history, retries failures, and labels historical
   await screen.findByText(/USD 30\.00/); expect(screen.getAllByText(/EUR/).length).toBeGreaterThan(0);
   expect(save.disabled).toBe(false); expect(screen.getByText(/Manager/)).toBeTruthy();
 });
+
+it("shows room, meal plan, and true extension totals for modular or dynamic stays", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ id: "res-2", stayExtensions: [] })))
+  );
+  render(
+    <ExtendStayModal
+      hotelId="hotel-a"
+      actorId="user-a"
+      currency="USD"
+      reservation={{
+        id: "res-2",
+        code: "R2",
+        guestName: "James Guest",
+        roomNumbers: "101",
+        checkOutDate: "2026-12-22T00:00:00.000Z",
+        requiredAmount: 2400,
+        paidAmount: 2000,
+        nightlyRateTotal: 2000,
+        extensionPricing: {
+          roomNightlyRate: 2000,
+          mealNightlyRate: 400,
+          mealLabel: "Half Board",
+          totalNightlyRate: 2400,
+        },
+      }}
+      onClose={() => {}}
+      onExtended={() => {}}
+    />
+  );
+
+  await screen.findByText("No previous extensions recorded.");
+  expect(screen.getByText("Original agreed room rate")).toBeTruthy();
+  expect(screen.getByText("Half Board")).toBeTruthy();
+  expect(screen.getByText("Total agreed nightly rate")).toBeTruthy();
+  expect(screen.getByText(/USD 4,800\.00/)).toBeTruthy();
+  expect(screen.getByText(/USD 2,800\.00/)).toBeTruthy();
+  const save = screen.getByRole("button", { name: /Add 1 Night/ }) as HTMLButtonElement;
+  expect(save.disabled).toBe(false);
+});
+
+it("disables submission and shows the error when snapshot extension pricing is unavailable", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ id: "res-3", stayExtensions: [] })))
+  );
+  render(
+    <ExtendStayModal
+      hotelId="hotel-a"
+      actorId="user-a"
+      currency="USD"
+      reservation={{
+        id: "res-3",
+        code: "R3",
+        guestName: "Multi Guest",
+        roomNumbers: "101, 102",
+        checkOutDate: "2026-12-22T00:00:00.000Z",
+        requiredAmount: 4800,
+        paidAmount: 2000,
+        nightlyRateTotal: 4000,
+        extensionPricing: {
+          error: "Multi-room modular or dynamic-rule stays cannot be extended automatically; please contact a manager.",
+        },
+      }}
+      onClose={() => {}}
+      onExtended={() => {}}
+    />
+  );
+
+  await screen.findByText("No previous extensions recorded.");
+  expect(screen.getByRole("alert").textContent).toContain("Multi-room modular or dynamic-rule stays");
+  const save = screen.getByRole("button", { name: /Add 1 Night/ }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+});
