@@ -10,6 +10,7 @@ import { financialChargeSelect, financialPaymentSelect, folioFinancialFingerprin
 import { assertFrontDeskInputs } from "@/lib/frontdesk-financial-integrity";
 import { hotelBusinessDay } from "@/lib/business-day";
 import { assertRoomTypeNumbers } from "@/lib/pricing/numeric-integrity";
+import { isModularOrDynamicModel, resolveSnapshotExtensionRates } from "@/lib/pricing/extension";
 import { financialRevisionsEnabled } from "@/lib/financial-revision";
 import {
   stayNights,
@@ -135,6 +136,20 @@ function serializeReservation(reservation: FrontDeskReservation) {
     paidAmount: totals.paid,
     balance: totals.balance,
     nightlyRateTotal: boardNumber(nightly),
+    ...(snapshot && isModularOrDynamicModel(snapshot.pricingModel)
+      ? {
+          extensionPricing: (() => {
+            const resolved = resolveSnapshotExtensionRates(snapshot, reservation.rooms.length);
+            if (!resolved.ok) return { error: resolved.message };
+            return {
+              roomNightlyRate: boardNumber(resolved.roomNightlyRate),
+              mealNightlyRate: boardNumber(resolved.mealNightlyRate),
+              mealLabel: resolved.mealLabel,
+              totalNightlyRate: boardNumber(resolved.totalNightlyRate),
+            };
+          })(),
+        }
+      : {}),
   };
 }
 

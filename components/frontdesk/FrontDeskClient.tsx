@@ -61,6 +61,16 @@ type ResRow = {
   paidAmount: number;
   balance: number;
   nightlyRateTotal: number;
+  extensionPricing?:
+    | {
+        roomNightlyRate: number;
+        mealNightlyRate: number;
+        mealLabel: string | null;
+        totalNightlyRate: number;
+      }
+    | {
+        error: string;
+      };
 };
 
 type Room = {
