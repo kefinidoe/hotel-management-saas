@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { BRAND_COLORS, PRODUCT_NAME } from "@/lib/brand";
+import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import {
   buildSoftwareApplicationJsonLd,
   getAppMetadataBase,
@@ -25,6 +26,12 @@ const jetbrainsMono = localFont({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: BRAND_COLORS.primary,
+  width: "device-width",
+  initialScale: 1,
+};
+
 export function generateMetadata(): Metadata {
   return {
     metadataBase: getAppMetadataBase(),
@@ -34,6 +41,11 @@ export function generateMetadata(): Metadata {
     },
     description: SEO_DESCRIPTION,
     applicationName: PRODUCT_NAME,
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: "Imarisha",
+    },
     keywords: SEO_KEYWORDS,
     authors: [{ name: PRODUCT_NAME }],
     openGraph: {
@@ -78,6 +90,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: structuredData }}
         />
         {children}
+        <PWAInstallPrompt />
       </body>
     </html>
   );

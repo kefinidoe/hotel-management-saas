@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import PropertyLogo from "@/components/PropertyLogo";
+import { PWAInstallButton } from "@/components/PWAInstallPrompt";
 import { usePathname } from "next/navigation";
 import type { HotelRole } from "@prisma/client";
 import {
@@ -212,6 +213,14 @@ export default function Sidebar({
           </Link>
         </div>
       )}
+
+      <div className="px-2 pb-2">
+        <PWAInstallButton
+          variant="sidebar"
+          collapsed={collapsed}
+          onAction={() => setMobileOpen(false)}
+        />
+      </div>
 
       <button
         onClick={() => setCollapsed((c) => !c)}

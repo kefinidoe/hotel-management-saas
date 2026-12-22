@@ -29,7 +29,9 @@ describe("Imarisha Lodge System brand icons and web manifest", () => {
   it("exposes Imarisha Lodge System web app manifest with 192 and 512 icons", () => {
     const data = manifest();
     expect(data.name).toBe("Imarisha Lodge System");
-    expect(data.short_name).toBe("Imarisha Lodge System");
+    expect(data.id).toBe("/");
+    expect(data.scope).toBe("/");
+    expect(data.short_name).toBe("Imarisha");
     expect(data.start_url).toBe("/");
     expect(data.icons).toEqual(
       expect.arrayContaining([

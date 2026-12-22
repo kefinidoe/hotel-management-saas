@@ -6,6 +6,7 @@ import { navLinks } from '../data/imarishaContent';
 import { BrandLogo } from './Navbar';
 import { SignInCTA } from './SignInCTA';
 import { TrialCTA } from './TrialCTA';
+import { PWAInstallButton } from '@/components/PWAInstallPrompt';
 
 interface MobileNavigationProps {
   isOpen: boolean;
@@ -87,6 +88,7 @@ export function MobileNavigation({ isOpen, onClose, onOpenSignInModal }: MobileN
         </div>
 
         <div className="flex flex-col gap-3 border-t border-[#DCD7CC] pt-5">
+          <PWAInstallButton variant="landing" onAction={onClose} />
           <SignInCTA
             variant="drawer"
             onClick={onClose}
