@@ -1,0 +1,89 @@
+# Imarisha Lodge System — Complete Product Reference
+
+> Imarisha Lodge System is a multi-tenant cloud hotel, lodge, and resort property management system (PMS) designed to help hospitality teams run daily operations from one connected workspace. It is built for properties across Kenya, East Africa, wider African markets, and international hospitality businesses.
+
+Canonical website: https://www.imarishalodge.com
+Operations manual: https://www.imarishalodge.com/guide
+Email: info@imarishalodge.com
+WhatsApp: +254 759 809 502
+
+## Who Imarisha Lodge System Is For
+
+- **Independent hotels**: Replace spreadsheets and shift binders with structured front desk, room-type pricing, and multi-folio workflows.
+- **Boutique properties**: Configure custom room categories, per-person adult and child meal-plan surcharges, local currency, timezone, and custom logo branding.
+- **Resorts**: Synchronize room wings, Restaurant POS (Pay Now and Charge to Room), recipe portions, low-stock reorder alerts, and maintenance tickets.
+- **Lodges & safari camps**: Track occupancy, full-board packages, property expenses, and exportable Excel, PDF, and CSV management reports.
+- **Guest houses & B&Bs**: Run check-in, 4-stage housekeeping turnover, and recorded receipts with all core modules unlocked starting from the 1–10 room tier.
+- **Hospitality groups**: Standardize tenant-isolated property workspaces, 9 department-scoped staff roles, and append-only audit trails.
+
+## Core Modules Included on Every Plan
+
+All 8 operational modules are included in every pricing band with no core features withheld from smaller properties:
+
+1. **Reservations & Front Desk**: Booking intake, arrival/departure boards, room readiness verification before check-in, stay extensions, and room-type pricing resolution.
+2. **Guest Folios & Recorded Payments**: Separate open and closed guest folios tracking Charges, Paid, Outstanding Balance, and Guest Credit alongside receipts, invoices, and multi-currency property operations.
+3. **Housekeeping Readiness Board**: 4-stage Kanban workflow (`Needs Cleaning` → `Cleaning` → `Inspection` → `Ready`) automatically triggered on guest checkout.
+4. **Restaurant POS (Pay Now & Charge to Room)**: Direct order settlement or posting dining charges straight onto an open guest folio so restaurant revenue is not misplaced before checkout.
+5. **Inventory, Recipes, Purchases & Wastage**: 5-tab stock ledger with SKU tracking, reorder thresholds, purchase logs, wastage tracking, and recipe portion deductions connected to POS orders.
+6. **Maintenance Ticketing & Room Holds**: 4-stage repair tracking (`Open` → `In Progress` → `Waiting Parts` → `Completed`) with Out-of-Order room holds that prevent reception from double-assigning affected rooms.
+7. **Property Expenses & Operational Reports**: Categorized property expense tracking and exportable management reports in Excel, PDF, and CSV formats.
+8. **Role-Based Staff Access & Audit Trail**: Hotel-scoped multi-tenant isolation across 9 dedicated staff roles plus an append-only Audit Trail recording sensitive actions (payments, checkouts with balance, settings, and staff changes).
+
+Additional configuration capabilities include modular adult and child meal-plan pricing (`RO` Room Only, `BB` Bed & Breakfast, `HB` Half Board, `FB` Full Board), custom property branding (name, logo, email, phone, address), and installable Progressive Web App (PWA) support on desktop and mobile phones.
+
+## Staff Roles (9 Dedicated Permission Scopes)
+
+1. Hotel Owner
+2. Hotel Admin
+3. Manager
+4. Receptionist
+5. Accountant
+6. Housekeeper
+7. Waiter
+8. Cashier
+9. Technician
+
+Each staff member sees only the modules relevant to their department, preventing unscoped access to financial reports, tariffs, or administrative settings.
+
+## Pricing Tiers (KES and USD)
+
+Subscriptions scale by active billable room count. Every room band includes a **30-day free trial** and unlocks all 8 operational modules. Annual billing gives **2 months free** (10 months billed per year). Properties record daily operations in their local currency while subscriptions are billed in KES or USD. Displayed rates exclude applicable local taxes.
+
+| Room Band | Audience | Staff Limit | Monthly (KES) | Yearly (KES) | Monthly (USD) | Yearly (USD) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1–10 rooms | Boutique properties, B&Bs, small lodges | Up to 10 staff | KSh 3,500 | KSh 35,000 | $28 | $280 |
+| 11–25 rooms (Popular) | Independent hotels, guest houses, safari camps | Up to 25 staff | KSh 6,500 | KSh 65,000 | $52 | $520 |
+| 26–50 rooms | Commercial hotels, town lodges, resort wings | Up to 50 staff | KSh 11,000 | KSh 110,000 | $88 | $880 |
+| 51–100 rooms | Full-service hotels, conference venues, large lodges | Up to 100 staff | KSh 18,500 | KSh 185,000 | $148 | $1,480 |
+| 101–200 rooms | Resorts, club hotels, major hospitality establishments | Up to 200 staff | KSh 28,000 | KSh 280,000 | $224 | $2,240 |
+| 201+ rooms | Large hotel complexes, multi-property groups, chains | Unlimited staff | Custom quote | Custom quote | Custom quote | Custom quote |
+
+## Frequently Asked Questions
+
+### What is Imarisha Lodge System?
+Imarisha Lodge System is a multi-tenant hotel management SaaS workspace built to help hospitality teams coordinate daily operations—including Front Desk, Reservations, Rooms & Room Types, Guests, 4-stage Housekeeping, 4-stage Maintenance, Restaurant POS, 5-tab Inventory, Expenses, Reports, Staff Permissions, Pricing & Meal Plans, Property Branding, and Audit Trail—from one system.
+
+### Who is it designed for?
+Imarisha Lodge System serves independent hotels, boutique properties, resorts, lodges, guest houses, and hospitality groups across Kenya, East Africa, wider African markets, and international hospitality businesses.
+
+### Are Restaurant POS, Inventory, and Reports included on smaller plans?
+Yes. All 8 core operational modules—Reservations, Guest Folios, Housekeeping, Restaurant POS, Inventory & Recipes, Expenses, Maintenance, and Reports—are included across every room band, including the 1–10 rooms tier.
+
+### How do staff roles and access control work?
+Imarisha Lodge System enforces hotel-scoped access across 9 dedicated staff roles: Hotel Owner, Hotel Admin, Manager, Receptionist, Accountant, Housekeeper, Waiter, Cashier, and Technician. Each team member accesses only the modules relevant to their work, and key operational actions are recorded in the append-only Audit Trail.
+
+### How is pricing determined and what currencies are supported?
+Subscriptions scale by active billable room count across 6 bands—from 1–10 rooms (KSh 3,500 / $28 per month) up to 101–200 rooms (KSh 28,000 / $224 per month), plus Custom Quotes for 201+ rooms. Annual billing provides 2 months free (10 months billed per year). Your hotel can record daily operations in your local currency while subscriptions are billed in KES or USD.
+
+### How do I start the 30-day free trial or request a walkthrough?
+Every room band includes a 30-day free trial. Submit the Request a Demo form at https://www.imarishalodge.com/#demo, email info@imarishalodge.com, or message WhatsApp +254 759 809 502 to schedule a guided walkthrough, configure rooms, rates, and staff roles, and activate your property workspace.
+
+## Useful Links
+
+- Homepage & Demo Request: https://www.imarishalodge.com/
+- Pricing Calculator: https://www.imarishalodge.com/#pricing
+- Operations Manual / User Guide: https://www.imarishalodge.com/guide
+- Concise AI Summary: https://www.imarishalodge.com/llms.txt
+- Privacy Policy: https://www.imarishalodge.com/privacy
+- Terms of Service: https://www.imarishalodge.com/terms
+- Sitemap: https://www.imarishalodge.com/sitemap.xml

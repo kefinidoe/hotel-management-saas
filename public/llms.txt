@@ -1,0 +1,30 @@
+# Imarisha Lodge System
+
+> All-in-one cloud hotel, lodge, and resort property management system (PMS) built for independent hotels, boutique properties, lodges, safari camps, resorts, guest houses, and hospitality groups across Kenya, East Africa, Africa, and internationally.
+
+Imarisha Lodge System replaces disconnected spreadsheets, verbal rate notes, and paper restaurant dockets with one multi-tenant workspace covering Front Desk, Reservations, Guest Folios, Housekeeping, Restaurant POS, Inventory & Recipes, Maintenance, Expenses, Reports, Pricing & Meal Plans, Staff Permissions, and an append-only Audit Trail. Every room band includes all 8 core operational modules and a 30-day free trial.
+
+## Key Pages
+
+- [Homepage & Pricing](https://www.imarishalodge.com/): Product overview, interactive feature preview, room-band pricing calculator, FAQ, and demo request form.
+- [Operations Manual & User Guide](https://www.imarishalodge.com/guide): Step-by-step guide for hotel owners, managers, receptionists, housekeeping, restaurant POS, inventory, accountants, and technicians.
+- [Full Reference for AI Systems](https://www.imarishalodge.com/llms-full.txt): Detailed factual reference covering all modules, 9 staff roles, exact KES/USD pricing tiers, and FAQs.
+- [Privacy Policy](https://www.imarishalodge.com/privacy): How hotel, guest, and staff records are isolated and protected.
+- [Terms of Service](https://www.imarishalodge.com/terms): Subscription and operational workspace terms.
+- [Customer & Staff Sign In](https://www.imarishalodge.com/login): Portal for existing properties and team members.
+
+## Pricing Summary
+
+- 1–10 rooms: KSh 3,500 / $28 per month (annual: KSh 35,000 / $280)
+- 11–25 rooms: KSh 6,500 / $52 per month (annual: KSh 65,000 / $520)
+- 26–50 rooms: KSh 11,000 / $88 per month (annual: KSh 110,000 / $880)
+- 51–100 rooms: KSh 18,500 / $148 per month (annual: KSh 185,000 / $1,480)
+- 101–200 rooms: KSh 28,000 / $224 per month (annual: KSh 280,000 / $2,240)
+- 201+ rooms: Custom quote for large complexes and multi-property groups
+- Annual billing gives 2 months free (10 months billed per year). 30-day free trial on every room band. Rates exclude applicable local taxes.
+
+## Contact
+
+- Website: https://www.imarishalodge.com
+- Email: info@imarishalodge.com
+- WhatsApp: +254 759 809 502 (https://wa.me/254759809502)

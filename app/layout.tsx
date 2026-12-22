@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import { BRAND_COLORS, PRODUCT_NAME } from "@/lib/brand";
 import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 import {
-  buildSoftwareApplicationJsonLd,
+  buildRootStructuredDataGraph,
   getAppMetadataBase,
   SEO_DESCRIPTION,
   SEO_KEYWORDS,
@@ -36,11 +36,13 @@ export function generateMetadata(): Metadata {
   return {
     metadataBase: getAppMetadataBase(),
     title: {
-      default: PRODUCT_NAME,
+      default: SEO_TITLE,
       template: `%s | ${PRODUCT_NAME}`,
     },
     description: SEO_DESCRIPTION,
     applicationName: PRODUCT_NAME,
+    category: "Business Software",
+    classification: "Hotel Property Management System (PMS)",
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
@@ -48,15 +50,31 @@ export function generateMetadata(): Metadata {
     },
     keywords: SEO_KEYWORDS,
     authors: [{ name: PRODUCT_NAME }],
+    creator: PRODUCT_NAME,
+    publisher: PRODUCT_NAME,
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
+    },
     openGraph: {
       type: "website",
       siteName: PRODUCT_NAME,
       title: SEO_TITLE,
       description: SEO_DESCRIPTION,
       url: "/",
+      locale: "en_US",
       images: [
         {
-          url: "/images/hospitality-interior.jpg",
+          url: "/og-image.jpg",
+          width: 1200,
+          height: 630,
           alt: `${PRODUCT_NAME} hospitality management workspace`,
         },
       ],
@@ -65,7 +83,7 @@ export function generateMetadata(): Metadata {
       card: "summary_large_image",
       title: SEO_TITLE,
       description: SEO_DESCRIPTION,
-      images: ["/images/hospitality-interior.jpg"],
+      images: ["/og-image.jpg"],
     },
     icons: {
       icon: [
@@ -80,7 +98,7 @@ export function generateMetadata(): Metadata {
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const structuredData = serializeJsonLd(buildSoftwareApplicationJsonLd());
+  const structuredData = serializeJsonLd(buildRootStructuredDataGraph());
 
   return (
     <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>

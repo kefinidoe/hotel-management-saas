@@ -1,5 +1,10 @@
 import type { MetadataRoute } from "next";
-import { getAppBaseUrl } from "@/lib/seo";
+import {
+  AI_SEARCH_CRAWLERS,
+  getAppBaseUrl,
+  PRIVATE_ROBOTS_DISALLOW_PATHS,
+  PUBLIC_ROBOTS_ALLOW_PATHS,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -9,19 +14,16 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/login", "/register", "/privacy", "/terms"],
-        disallow: [
-          "/api/",
-          "/dashboard/",
-          "/platform/",
-          "/access",
-          "/onboarding",
-          "/select-hotel",
-          "/forgot-password",
-          "/reset-password",
-        ],
+        allow: PUBLIC_ROBOTS_ALLOW_PATHS,
+        disallow: PRIVATE_ROBOTS_DISALLOW_PATHS,
       },
+      ...AI_SEARCH_CRAWLERS.map((userAgent) => ({
+        userAgent,
+        allow: PUBLIC_ROBOTS_ALLOW_PATHS,
+        disallow: PRIVATE_ROBOTS_DISALLOW_PATHS,
+      })),
     ],
+    host: baseUrl,
     sitemap: `${baseUrl}/sitemap.xml`,
   };
 }
