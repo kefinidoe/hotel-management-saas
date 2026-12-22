@@ -58,4 +58,30 @@ describe("notification bell receipt integration", () => {
     expect(await screen.findByText(/Could not confirm notification read state/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Notifications, 2 unread/ })).toBeTruthy();
   });
+  it("portals the notification panel to document.body with a close button on phone screens", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      fetchMock.mockImplementation(async () => response({ unread: 2, broadcastReadState: "available", notifications: items }));
+      const { container } = render(<NotificationBell />);
+      fireEvent.click(await screen.findByRole("button", { name: /Notifications, 2 unread/ }));
+      const dialog = await screen.findByRole("dialog", { name: "Notifications" });
+      expect(container.contains(dialog)).toBe(false);
+      expect(document.body.contains(dialog)).toBe(true);
+      expect(await within(dialog).findByText("Hotel notice")).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close notifications" }));
+      expect(screen.queryByRole("dialog", { name: "Notifications" })).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });
