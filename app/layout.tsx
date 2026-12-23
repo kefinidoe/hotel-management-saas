@@ -72,9 +72,10 @@ export function generateMetadata(): Metadata {
       locale: "en_US",
       images: [
         {
-          url: "/og-image.jpg",
+          url: "/og-image.jpg?v=2",
           width: 1200,
           height: 630,
+          type: "image/jpeg",
           alt: `${PRODUCT_NAME} hospitality management workspace`,
         },
       ],
@@ -83,7 +84,7 @@ export function generateMetadata(): Metadata {
       card: "summary_large_image",
       title: SEO_TITLE,
       description: SEO_DESCRIPTION,
-      images: ["/og-image.jpg"],
+      images: ["/og-image.jpg?v=2"],
     },
     icons: {
       icon: [
