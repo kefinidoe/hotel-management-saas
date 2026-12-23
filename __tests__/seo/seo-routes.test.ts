@@ -187,4 +187,10 @@ describe("SEO utilities, robots, sitemap, AI discovery, and root metadata", () =
     expect(llmsFull).toContain("30-day free trial");
     expect(llmsFull).toContain("9 Dedicated Permission Scopes");
   });
+
+  it("ships an optimized branded og-image.jpg share card under 300 KB", () => {
+    const ogStats = fs.statSync(path.join(process.cwd(), "public/og-image.jpg"));
+    expect(ogStats.size).toBeGreaterThan(20_000);
+    expect(ogStats.size).toBeLessThan(300_000);
+  });
 });

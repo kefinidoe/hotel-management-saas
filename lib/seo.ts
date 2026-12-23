@@ -202,7 +202,7 @@ function getSoftwareApplicationNode(origin: string) {
     description: PRODUCT_DESCRIPTION || SEO_DESCRIPTION,
     url: origin,
     image: new URL("/images/hospitality-interior.jpg", origin).toString(),
-    screenshot: new URL("/og-image.jpg", origin).toString(),
+    screenshot: new URL("/og-image.jpg?v=2", origin).toString(),
     areaServed: ["Kenya", "East Africa", "Africa", "Worldwide"],
     audience: {
       "@type": "BusinessAudience",
@@ -292,7 +292,7 @@ export function buildGuideStructuredDataGraph(baseUrl = getAppBaseUrl()) {
           "Step-by-step hotel operations guide for owners, receptionists, housekeeping, restaurant POS, inventory, maintenance, and accounting teams using Imarisha Lodge System.",
         url: guideUrl,
         inLanguage: "en",
-        image: new URL("/og-image.jpg", origin).toString(),
+        image: new URL("/og-image.jpg?v=2", origin).toString(),
         author: { "@id": `${origin}/#organization` },
         publisher: { "@id": `${origin}/#organization` },
         about: { "@id": `${origin}/#software` },
