@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isDatabaseConfigured } from "@/lib/db-safety-guard";
+import { getNewHotelAdminEmailConfig, sendNewHotelOnboardedEmail } from "@/lib/transactional-email";
 import {
   BillingInterval as PlansBillingInterval,
   calculateBandPricing,
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
   // Verify user is active in database
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, isActive: true },
+    select: { id: true, isActive: true, name: true, email: true },
   });
 
   if (!user || !user.isActive) {
@@ -239,6 +240,43 @@ export async function POST(req: Request) {
 
       return { hotel, membership, subscription };
     }, { maxWait: 10_000, timeout: 30_000 });
+
+    // 3b. Best-effort admin alert (never fails hotel onboarding)
+    try {
+      const adminEmailConfig = getNewHotelAdminEmailConfig();
+      if (adminEmailConfig.enabled) {
+        const notifyResult = await sendNewHotelOnboardedEmail(
+          {
+            hotelId: result.hotel.id,
+            hotelName: result.hotel.name,
+            hotelSlug: result.hotel.slug,
+            ownerName: user.name || session.user.name || "Hotel Owner",
+            ownerEmail: user.email || session.user.email || "",
+            hotelEmail: email,
+            phone,
+            address,
+            currency: result.hotel.currency,
+            timezone: result.hotel.timezone,
+            planId: result.subscription.planId,
+            trialEndsAt: result.subscription.trialEndsAt?.toISOString() ?? null,
+            idempotencyKey: `hotel-onboarded/${result.hotel.id}`,
+          },
+          adminEmailConfig
+        );
+        if (notifyResult.status !== "accepted") {
+          console.error("New hotel onboarding email delivery was not accepted", {
+            hotelId: result.hotel.id,
+            status: notifyResult.status,
+            httpStatus: "httpStatus" in notifyResult ? notifyResult.httpStatus : undefined,
+          });
+        }
+      }
+    } catch (emailError) {
+      console.error("New hotel onboarding email notification failed", {
+        hotelId: result.hotel.id,
+        error: emailError instanceof Error ? emailError.message : "unknown",
+      });
+    }
 
     // 4. Set Active Hotel Cookie & Return Context
     const response = NextResponse.json(
